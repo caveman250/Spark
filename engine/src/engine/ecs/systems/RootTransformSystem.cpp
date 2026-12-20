@@ -1,6 +1,7 @@
 #include "spark.h"
 
 #include "RootTransformSystem.h"
+#include "TransformSystem.h"
 #include "easy/profiler.h"
 #include "engine/ecs/components/RootComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
@@ -16,7 +17,8 @@ namespace se::ecs::systems
     {
         return ecs::SystemDeclaration("RootTransformSystem")
                 .WithComponent<TransformComponent>()
-                .WithComponent<const RootComponent>();
+                .WithComponent<const RootComponent>()
+                .WithDependency<TransformSystem>();
     }
 
     void RootTransformSystem::OnUpdate(const QueryResults& results)

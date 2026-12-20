@@ -1,0 +1,15 @@
+SSL_VERTEX
+
+port(VertexPos) in vec3 inPos;
+
+port(FinalVertexPos) out vec4 outPos;
+
+uniform internal mat4 model;
+uniform internal mat4 view;
+uniform internal mat4 proj;
+
+void main()
+{
+    mat4 MVP = proj * view * model;
+    outPos = MVP * vec4(inPos, 1.0);
+}

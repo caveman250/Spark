@@ -952,6 +952,11 @@ namespace se::ecs
     }
 #endif
 
+    void World::UnloadDefaultScene()
+    {
+        UnloadScene(GetDefaultScene());
+    }
+
     void World::SaveScene(const Id& scene, const std::string& path, const math::Vec3& editorCameraPos, const math::Vec3& editorCameraDir, bool binary)
     {
         auto it = m_SceneRecords.find(scene);
@@ -1301,8 +1306,10 @@ namespace se::ecs
     void World::DestroyEntity(const Id& entity)
     {
         auto guard = std::lock_guard(m_EntityMutex);
-        SPARK_ASSERT(!std::ranges::contains(m_PendingEntityDeletions, entity));
-        m_PendingEntityDeletions.push_back(entity);
+        if (!std::ranges::contains(m_PendingEntityDeletions, entity))
+        {
+            m_PendingEntityDeletions.push_back(entity);
+        }
     }
 
     Id World::DuplicateEntity(const Id& entity)

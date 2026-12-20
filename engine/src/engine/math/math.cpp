@@ -51,4 +51,15 @@ namespace se::math
 
         return { Degrees(-T1), Degrees(-T2), Degrees(-T3) };
     }
+
+    float DirToYawDegrees(const math::Vec3& direction)
+    {
+        const auto horizontal = Normalized(direction);
+        return math::Degrees(std::atan2(horizontal.x, horizontal.z));
+    }
+
+    float SignedDeltaDegrees(const float targetDegrees, const float currentDegrees)
+    {
+        return std::remainder(targetDegrees - currentDegrees, 360.f);
+    }
 }

@@ -4,6 +4,7 @@
 #include "engine/asset/AssetReference.h"
 #include "engine/asset/mesh/Model.h"
 #include "engine/ecs/Component.h"
+#include "engine/geo/OBB.h"
 #include "engine/render/MaterialInstance.h"
 
 namespace se::render
@@ -33,7 +34,7 @@ namespace se::ecs::components
             }
             vertexBuffer = other.vertexBuffer;
             indexBuffer = other.indexBuffer;
-            aabb = other.aabb;
+            obb = other.obb;
         }
 
         SPARK_MEMBER(Serialized)
@@ -57,6 +58,6 @@ namespace se::ecs::components
 
         std::shared_ptr<render::VertexBuffer> vertexBuffer = {};
         std::shared_ptr<render::IndexBuffer> indexBuffer = {};
-        geo::AABB aabb = {};
+        geo::OBB obb = {};
     };
 }

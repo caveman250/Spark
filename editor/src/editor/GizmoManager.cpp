@@ -263,17 +263,17 @@ namespace se::editor
         gizmo->quarterVertBuffer->CreatePlatformResource();
         gizmo->quarterIndexBuffer = render::IndexBuffer::CreateIndexBuffer(quarterMesh);
         gizmo->quarterIndexBuffer->CreatePlatformResource();
-        gizmo->quarterAABB = quarterMesh.aabb;
+        gizmo->quarterOBB = quarterMesh.obb;
 
         gizmo->fullVertBuffer = render::VertexBuffer::CreateVertexBuffer(fullMesh);
         gizmo->fullVertBuffer->CreatePlatformResource();
         gizmo->fullIndexBuffer = render::IndexBuffer::CreateIndexBuffer(fullMesh);
         gizmo->fullIndexBuffer->CreatePlatformResource();
-        gizmo->fullAABB = fullMesh.aabb;
+        gizmo->fullOBB = fullMesh.obb;
 
         mesh->vertexBuffer = gizmo->quarterVertBuffer;
         mesh->indexBuffer = gizmo->quarterIndexBuffer;
-        mesh->aabb = gizmo->quarterAABB;
+        mesh->obb = gizmo->quarterOBB;
 
         world->AddChild(m_Gizmo, entity);
         m_GizmoAxisEntities.push_back(entity);

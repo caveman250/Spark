@@ -1,7 +1,7 @@
 #pragma once
 
 #include "spark.h"
-#include "engine/geo/AABB.h"
+#include "engine/geo/OBB.h"
 #include "engine/math/math.h"
 
 namespace se::asset
@@ -23,6 +23,6 @@ namespace se::asset
         std::vector<uint32_t> indices;
 
         SPARK_MEMBER(Serialized)
-        geo::AABB aabb;
+        geo::OBB obb;
     };
 }

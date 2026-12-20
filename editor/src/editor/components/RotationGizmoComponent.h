@@ -3,7 +3,7 @@
 #include "spark.h"
 #include "engine/ecs/Component.h"
 #include "engine/ecs/Signal.h"
-#include "engine/geo/AABB.h"
+#include "engine/geo/OBB.h"
 #include "engine/math/math.h"
 #include "engine/render/IndexBuffer.h"
 #include "engine/render/VertexBuffer.h"
@@ -37,10 +37,10 @@ namespace se::editor::components
 
         std::shared_ptr<render::VertexBuffer> quarterVertBuffer = {};
         std::shared_ptr<render::IndexBuffer> quarterIndexBuffer = {};
-        geo::AABB quarterAABB = {};
+        geo::OBB quarterOBB = {};
 
         std::shared_ptr<render::VertexBuffer> fullVertBuffer = {};
         std::shared_ptr<render::IndexBuffer> fullIndexBuffer = {};
-        geo::AABB fullAABB = {};
+        geo::OBB fullOBB = {};
     };
 }

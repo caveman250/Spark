@@ -121,9 +121,9 @@ namespace se::ecs
 #if SPARK_EDITOR
         void SaveSceneToTemp(const Id& id);
         Id ReloadSceneFromTemp(const Id& id);
-
         std::vector<std::pair<ecs::Id, reflect::Class*>> GetAllComponentTypes();
 #endif
+        void UnloadDefaultScene();
 
         Id CreateEntity(const std::string& name);
         Id CreateEntity(const Id& scene,

@@ -15,6 +15,16 @@ namespace se::input
 
 namespace se::editor::util
 {
+    inline math::Vec2 GetViewportRelativeMousePosition(int mouseX,
+                                                       int mouseY,
+                                                       const math::IntVec2& viewportTopLeft)
+    {
+        return {
+            static_cast<float>(mouseX - viewportTopLeft.x),
+            static_cast<float>(mouseY - viewportTopLeft.y)
+        };
+    }
+
     math::IntVec2 ScreenSpaceToGameViewportSpace(int mouseX,
                                                  int mouseY);
     bool PosWithinViewport(int mouseX,

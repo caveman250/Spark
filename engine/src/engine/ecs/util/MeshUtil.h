@@ -1,4 +1,5 @@
 #pragma once
+#include "DetourNavMesh.h"
 
 namespace se::asset
 {
@@ -13,4 +14,5 @@ namespace se::ecs::components
 namespace se::ecs::util
 {
     void InitMeshComponentFromMesh(components::MeshComponent* meshComp, const asset::StaticMesh& mesh);
+    void InitMeshComponentFromRecast(components::MeshComponent* meshComp, const dtNavMesh* mesh);
 }

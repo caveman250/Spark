@@ -40,8 +40,8 @@ namespace se::editor::util
 
     geo::Ray GetEditorMouseRay(const input::InputComponent* inputComp, const camera::ActiveCameraComponent* cameraComp)
     {
-        const auto mousePos = util::ScreenSpaceToGameViewportSpace(inputComp->mouseX, inputComp->mouseY);
         const auto viewportRect = Application::Get()->GetEditor()->GetViewportRect();
+        const auto mousePos = GetViewportRelativeMousePosition(inputComp->mouseX, inputComp->mouseY, viewportRect.topLeft);
         const math::Vec3 mouseRay = math::util::ScreenRay(mousePos
                                                                         , cameraComp->pos
                                                                         , cameraComp->view

@@ -5,7 +5,6 @@
 #include "engine/camera/ActiveCameraComponent.h"
 #include "engine/ecs/components/MeshComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
-#include "engine/geo/AABB.h"
 #include "engine/geo/Plane.h"
 #include "engine/input/InputComponent.h"
 #include "engine/input/InputUtil.h"
@@ -13,6 +12,7 @@
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/geo/Ray.h"
 #include "engine/geo/util/CollisionUtil.h"
+#include "engine/render/systems/MeshRenderSystem.h"
 
 namespace se::editor::systems
 {
@@ -23,7 +23,8 @@ namespace se::editor::systems
             .WithComponent<ecs::components::TransformComponent>()
             .WithComponent<ecs::components::MeshComponent>()
             .WithSingletonComponent<const camera::ActiveCameraComponent>()
-            .WithSingletonComponent<input::InputComponent>();
+            .WithSingletonComponent<input::InputComponent>()
+            .WithDependency<render::systems::MeshRenderSystem>();
     }
 
     void RotationGizmoSystem::OnUpdate(const ecs::QueryResults& results)
@@ -115,7 +116,7 @@ namespace se::editor::systems
 
                 gizmo.mouseDown &= inputComp->mouseButtonStates[static_cast<int>(input::MouseButton::Left)] == input::KeyState::Down;
 
-                auto hit = geo::util::RayCastAABB(ray, transform);
+                auto hit = geo::util::RayCastOBB(ray, transform.obb);
                 if (hit.has_value())
                 {
                     gizmo.wasHovered = true;
@@ -138,7 +139,7 @@ namespace se::editor::systems
                                     gizmo.mouseDown = true;
                                     mesh.vertexBuffer = gizmo.fullVertBuffer;
                                     mesh.indexBuffer = gizmo.fullIndexBuffer;
-                                    mesh.aabb = gizmo.fullAABB;
+                                    mesh.obb = gizmo.fullOBB;
                                     gizmo.initialClickPos = planeHit.value().intersectionPoint;
                                     mesh.materialInstance->SetUniform("uniform_color", 1, &gizmo.selectedColor);
                                     gizmo.onBeginRotate.Broadcast();
@@ -157,7 +158,7 @@ namespace se::editor::systems
                     gizmo.wasMouseDown = false;
                     mesh.vertexBuffer = gizmo.quarterVertBuffer;
                     mesh.indexBuffer = gizmo.quarterIndexBuffer;
-                    mesh.aabb = gizmo.quarterAABB;
+                    mesh.obb = gizmo.quarterOBB;
                     math::Vec3 gizmoData = {0.f, 1.f, 0.f };
                     mesh.materialInstance->SetUniform("gizmo_data", 1, &gizmoData);
                     gizmo.hasSetVisualisationDir = false;

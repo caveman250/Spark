@@ -1,6 +1,5 @@
 #include "TransformSystem.h"
 
-#include "RootTransformSystem.h"
 #include "spark.h"
 #include "easy/profiler.h"
 #include "engine/Application.h"
@@ -16,8 +15,7 @@ namespace se::ecs::systems
     SystemDeclaration TransformSystem::GetSystemDeclaration()
     {
         return SystemDeclaration("TransformSystem")
-                .WithComponent<TransformComponent>()
-                .WithDependency<RootTransformSystem>();
+                .WithComponent<TransformComponent>();
     }
 
     void TransformSystem::OnUpdate(const QueryResults& results)

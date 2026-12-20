@@ -392,6 +392,7 @@ namespace se::editor
         if (!m_GameMode)
         {
             m_LoadedScene = world->ReloadSceneFromTemp(m_LoadedScene);
+            world->UnloadDefaultScene();
             m_GizmoManager.CreateGizmo();
             CreateEditorPlane();
         }

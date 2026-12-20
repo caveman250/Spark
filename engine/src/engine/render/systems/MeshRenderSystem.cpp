@@ -7,7 +7,9 @@
 #include "engine/camera/ActiveCameraComponent.h"
 #include "engine/ecs/components/MeshComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
+#include "engine/ecs/systems/RootTransformSystem.h"
 #include "engine/ecs/util/SystemUtil.h"
+#include "engine/geo/util/MeshUtil.h"
 #include "engine/render/MaterialInstance.h"
 #include "engine/render/Renderer.h"
 #include "engine/render/VertexBuffer.h"
@@ -24,7 +26,8 @@ namespace se::render::systems
                     .WithComponent<TransformComponent>()
                     .WithComponent<MeshComponent>()
                     .WithSingletonComponent<const camera::ActiveCameraComponent>()
-                    .WithSingletonComponent<singleton_components::MeshRenderComponent>();
+                    .WithSingletonComponent<singleton_components::MeshRenderComponent>()
+                    .WithDependency<ecs::systems::RootTransformSystem>();
     }
 
     void MeshRenderSystem::OnUpdate(const ecs::QueryResults& results)
@@ -85,13 +88,14 @@ namespace se::render::systems
 
                         mesh.vertexBuffer = newVertBuffer;
                         mesh.indexBuffer = newIndexBuffer;
-                        mesh.aabb = staticMesh.aabb;
+                        mesh.obb = geo::util::GetMeshOBB(staticMesh.obb, staticMesh.vertices);
                     }
                     else
                     {
                         mesh.vertexBuffer = vertBuffer;
                         mesh.indexBuffer = indexBuffer;
-                        mesh.aabb = modelAsset->GetMesh().aabb;
+                        const auto& staticMesh = modelAsset->GetMesh();
+                        mesh.obb = geo::util::GetMeshOBB(staticMesh.obb, staticMesh.vertices);
                     }
                 }
 
@@ -107,8 +111,6 @@ namespace se::render::systems
 
                 if (isOutOfDate)
                 {
-                    transform.aabb = mesh.aabb;
-
                     EASY_BLOCK("Create Material Instance")
                     if (mesh.materialInstanceAsset.IsSet())
                     {
@@ -123,6 +125,10 @@ namespace se::render::systems
                         mesh.materialInstance = std::make_shared<MaterialInstance>(mesh.model.GetAsset()->GetMaterialReference());
                     }
                 }
+
+                transform.obb = geo::OBB::FromExtentsAndTransform(mesh.obb.extents,
+                                                                  transform.worldTransform,
+                                                                  mesh.obb.center);
             }
         });
     }

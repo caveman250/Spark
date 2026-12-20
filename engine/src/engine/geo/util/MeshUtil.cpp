@@ -2,6 +2,34 @@
 
 namespace se::geo::util
 {
+    OBB CalculateMeshOBB(const std::vector<math::Vec3>& vertices)
+    {
+        if (vertices.empty()) return {};
+
+        math::Vec3 min = math::Vec3::Max();
+        math::Vec3 max(std::numeric_limits<float>::lowest());
+        for (const auto& vertex : vertices)
+        {
+            min = math::Min(min, vertex);
+            max = math::Max(max, vertex);
+        }
+
+        OBB obb;
+        obb.center = (min + max) / 2.f;
+        obb.extents = (max - min) / 2.f;
+        return obb;
+    }
+
+    OBB GetMeshOBB(const OBB& storedOBB, const std::vector<math::Vec3>& vertices)
+    {
+        if (storedOBB.center != math::Vec3{} || storedOBB.extents != math::Vec3{})
+        {
+            return storedOBB;
+        }
+
+        return CalculateMeshOBB(vertices);
+    }
+
     asset::StaticMesh CreateRectMesh(const math::Vec2& topLeft, const math::Vec2& size)
     {
         asset::StaticMesh mesh;
@@ -27,6 +55,7 @@ namespace se::geo::util
             { 0.f, 0.f, 1.0f },
             { 0.f, 0.f, 1.0f },
         };
+        mesh.obb = CalculateMeshOBB(mesh.vertices);
         return mesh;
     }
 
@@ -41,7 +70,6 @@ namespace se::geo::util
             endIndex = steps;
         }
 
-        math::Vec3 min = std::numeric_limits<float>::min(), max = std::numeric_limits<float>::max();
         for (size_t i = startIndex; i <= endIndex; ++i)
         {
             float angle = static_cast<float>(2.0f * M_PI * i / steps);
@@ -51,8 +79,6 @@ namespace se::geo::util
             mesh.uvs.push_back(math::Vec2(0.5f + x / (2.0f * radius), 0.5f + y / (2.0f * radius)));
             mesh.normals.push_back(math::Vec3(0.f, 0.f, 1.0f));
 
-            min = math::Min(min, mesh.vertices.back());
-            max = math::Max(max, mesh.vertices.back());
         }
 
         for (size_t i = 1; i <= steps; ++i)
@@ -62,12 +88,7 @@ namespace se::geo::util
             mesh.indices.push_back(static_cast<int>(i + 1));
         }
 
-        math::Vec3 size = max - min;
-        mesh.aabb = geo::AABB
-        {
-            .center = min + size / 2,
-            .size = size
-        };
+        mesh.obb = CalculateMeshOBB(mesh.vertices);
 
         return mesh;
     }
@@ -79,9 +100,6 @@ namespace se::geo::util
         {
             endIndex = steps;
         }
-
-        math::Vec3 min = std::numeric_limits<float>::max();
-        math::Vec3 max = std::numeric_limits<float>::lowest();
 
         for (size_t i = startIndex; i <= endIndex; ++i)
         {
@@ -102,10 +120,6 @@ namespace se::geo::util
             mesh.uvs.push_back(math::Vec2(0.5f + innerX / (2.0f * radius), 0.5f + innerY / (2.0f * radius)));
             mesh.normals.push_back(math::Vec3(0.f, 0.f, 1.0f));
 
-            min = math::Min(min, mesh.vertices[mesh.vertices.size() - 2]);
-            min = math::Min(min, mesh.vertices.back());
-            max = math::Max(max, mesh.vertices[mesh.vertices.size() - 2]);
-            max = math::Max(max, mesh.vertices.back());
         }
 
         for (size_t i = 0; i < (endIndex - startIndex); ++i)
@@ -124,12 +138,8 @@ namespace se::geo::util
             mesh.indices.push_back(inner1);
         }
 
-        math::Vec3 size = max - min + math::Vec3(0.f, 0.f, 0.1f);
-        mesh.aabb = geo::AABB
-        {
-            .center = min + size / 2.f,
-            .size = size
-        };
+        mesh.obb = CalculateMeshOBB(mesh.vertices);
+        mesh.obb.extents.z = 0.05f;
 
         return mesh;
     }

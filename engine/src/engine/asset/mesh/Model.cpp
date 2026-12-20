@@ -87,6 +87,8 @@ namespace se::asset
         // i want 1, 1, 1
 
         const int mesh_count = fbxScene->getMeshCount();
+        math::Vec3 boundsMin = math::Vec3::Max();
+        math::Vec3 boundsMax(std::numeric_limits<float>::lowest());
 
         // output unindexed geometry
         for (int mesh_idx = 0; mesh_idx < mesh_count; ++mesh_idx)
@@ -98,26 +100,9 @@ namespace se::asset
             const ofbx::Vec3Attributes normals = geom.getNormals();
             const ofbx::Vec2Attributes uvs = geom.getUVs();
 
-            //const ofbx::DMatrix transform = mesh.getGlobalTransform();
-
-            // if (transform.aabb.size == 0)
-            // {
-            //     float minX = std::numeric_limits<float>::max(), minY = std::numeric_limits<float>::max(), minZ = std::numeric_limits<float>::max();
-            //     float maxX = std::numeric_limits<float>::min(), maxY = std::numeric_limits<float>::min(), maxZ = std::numeric_limits<float>::min();
-            //     for (const auto& vert : mesh.model.GetAsset()->GetMesh().vertices)
-            //     {
-            //
-            //     }
-            //
-            //     transform.aabb = { {minX, minY, minZ}, { maxX - minX, maxY - minY, maxZ - minZ }};
-            // }
-
             for (int partition_idx = 0; partition_idx < geom.getPartitionCount(); ++partition_idx)
             {
                 //SPARK_ASSERT(partition_idx == 0); // TODO multiple meshes
-
-                float minX = std::numeric_limits<float>::max(), minY = std::numeric_limits<float>::max(), minZ = std::numeric_limits<float>::max();
-                float maxX = std::numeric_limits<float>::min(), maxY = std::numeric_limits<float>::min(), maxZ = std::numeric_limits<float>::min();
 
                 const ofbx::GeometryPartition& partition = geom.getPartition(partition_idx);
 
@@ -141,30 +126,8 @@ namespace se::asset
                             math::Vec3 pos = ConvertPosition(upAxis, positions.get(pv), meta);
                             staticMesh.vertices.emplace_back(pos);
 
-                            if (pos.x < minX)
-                            {
-                                minX = pos.x;
-                            }
-                            if (pos.y < minY)
-                            {
-                                minY = pos.y;
-                            }
-                            if (pos.z < minZ)
-                            {
-                                minZ = pos.z;
-                            }
-                            if (pos.x > maxX)
-                            {
-                                maxX = pos.x;
-                            }
-                            if (pos.y > maxY)
-                            {
-                                maxY = pos.y;
-                            }
-                            if (pos.z > maxZ)
-                            {
-                                maxZ = pos.z;
-                            }
+                            boundsMin = math::Min(boundsMin, pos);
+                            boundsMax = math::Max(boundsMax, pos);
 
                             if (normals.values)
                             {
@@ -189,11 +152,13 @@ namespace se::asset
                     }
                 }
 
-                math::Vec3 min = {minX, minY, minZ};
-                math::Vec3 max = {maxX, maxY, maxZ};
-                math::Vec3 size = max - min;
-                staticMesh.aabb = { min + size / 2.f, size };
             }
+        }
+
+        if (!staticMesh.vertices.empty())
+        {
+            staticMesh.obb.center = (boundsMin + boundsMax) / 2.f;
+            staticMesh.obb.extents = (boundsMax - boundsMin) / 2.f;
         }
 
         return ret;

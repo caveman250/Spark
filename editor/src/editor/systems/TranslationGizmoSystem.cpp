@@ -8,6 +8,7 @@
 #include "engine/geo/Plane.h"
 #include "engine/geo/Ray.h"
 #include "engine/geo/util/CollisionUtil.h"
+#include "engine/render/systems/MeshRenderSystem.h"
 #include "engine/input/InputComponent.h"
 #include "engine/input/InputUtil.h"
 
@@ -20,7 +21,8 @@ namespace se::editor::systems
             .WithComponent<ecs::components::TransformComponent>()
             .WithComponent<ecs::components::MeshComponent>()
             .WithSingletonComponent<const camera::ActiveCameraComponent>()
-            .WithSingletonComponent<input::InputComponent>();
+            .WithSingletonComponent<input::InputComponent>()
+            .WithDependency<render::systems::MeshRenderSystem>();
     }
 
     void TranslationGizmoSystem::OnUpdate(const ecs::QueryResults& results)
@@ -58,7 +60,7 @@ namespace se::editor::systems
                 gizmo.wasMouseDown = gizmo.mouseDown;
                 gizmo.mouseDown &= inputComp->mouseButtonStates[static_cast<int>(input::MouseButton::Left)] == input::KeyState::Down;
 
-                if (geo::util::RayCastAABB(ray, transform))
+                if (geo::util::RayCastOBB(ray, transform.obb))
                 {
                     math::Vec4 yellow = math::Vec4(1.f, 1.f, 0.f, 1.f);
                     mesh.materialInstance->SetUniform("uniform_color", 1, &yellow);
@@ -88,6 +90,10 @@ namespace se::editor::systems
                              sin(cameraComp->rot.x),
                              cos(cameraComp->rot.x) * cos(cameraComp->rot.y));
                     math::Vec3 worldPos = { transform.worldTransform[3].x, transform.worldTransform[3].y, transform.worldTransform[3].z };
+                    if (worldPos.x == std::numeric_limits<float>::max())
+                    {
+                        continue;
+                    }
                     geo::Plane plane = {
                         .normal = forward,
                         .center = worldPos

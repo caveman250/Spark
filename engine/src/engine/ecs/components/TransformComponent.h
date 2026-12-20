@@ -2,7 +2,7 @@
 
 #include "spark.h"
 #include "engine/ecs/Component.h"
-#include "engine/geo/AABB.h"
+#include "engine/geo/OBB.h"
 #include "engine/math/math.h"
 
 namespace se::ecs::components
@@ -27,7 +27,7 @@ namespace se::ecs::components
         math::Mat4 worldTransform = math::Translation(math::Vec3::Max());
 
         SPARK_MEMBER()
-        geo::AABB aabb = {};
+        geo::OBB obb = {};
 
         SPARK_MEMBER()
         const TransformComponent* parent = nullptr;

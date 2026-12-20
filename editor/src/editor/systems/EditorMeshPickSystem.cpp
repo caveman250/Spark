@@ -8,7 +8,6 @@
 #include "engine/camera/ActiveCameraComponent.h"
 #include "engine/ecs/components/MeshComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
-#include "engine/geo/AABB.h"
 #include "engine/geo/Plane.h"
 #include "engine/input/InputComponent.h"
 #include "engine/input/InputUtil.h"
@@ -16,6 +15,7 @@
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/geo/Ray.h"
 #include "engine/geo/util/CollisionUtil.h"
+#include "engine/render/systems/MeshRenderSystem.h"
 
 namespace se::editor::systems
 {
@@ -27,6 +27,7 @@ namespace se::editor::systems
             .WithSingletonComponent<const camera::ActiveCameraComponent>()
             .WithSingletonComponent<input::InputComponent>()
             .WithSingletonComponent<singleton_components::EditorPickComponent>()
+            .WithDependency<render::systems::MeshRenderSystem>()
             .WithDependency<TranslationGizmoSystem>()
             .WithDependency<RotationGizmoSystem>();
     }
@@ -72,7 +73,7 @@ namespace se::editor::systems
                     continue;
                 }
 
-                auto hit = geo::util::RayCastAABB(ray, transform);
+                auto hit = geo::util::RayCastOBB(ray, transform.obb);
                 if (hit.has_value())
                 {
                     input::InputUtil::ProcessMouseEvents(entity, inputComp, [entity, pickComp, hit](const input::MouseEvent& mouseEvent)

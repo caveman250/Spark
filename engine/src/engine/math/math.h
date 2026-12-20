@@ -18,4 +18,6 @@ namespace se::math
     float InverseSqrt(float f);
     Mat4 AxisAngle(Vec3 axis, float angle);
     Vec3 EulerFromMat4(const Mat4& mat);
+    float DirToYawDegrees(const math::Vec3& direction);
+    float SignedDeltaDegrees(const float targetDegrees, const float currentDegrees);
 }

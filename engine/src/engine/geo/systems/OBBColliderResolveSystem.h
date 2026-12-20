@@ -1,11 +1,10 @@
 #pragma once
 
-#include "spark.h"
 #include "engine/ecs/System.h"
 
 namespace se::geo::systems
 {
-    class AABBColliderSystem : public ecs::EngineSystem
+    class OBBColliderResolveSystem : public ecs::EngineSystem
     {
         SPARK_SYSTEM()
 
