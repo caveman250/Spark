@@ -70,4 +70,15 @@ namespace se::asset::shader::ast
 
         outShader += "}\n";
     }
+
+    std::shared_ptr<ASTNode> IfNode::TakeLastChild()
+    {
+        if (!m_Children.empty())
+        {
+            return ASTNode::TakeLastChild();
+        }
+        auto node = m_Condition;
+        m_Condition.reset();
+        return node;
+    }
 }

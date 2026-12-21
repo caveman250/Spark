@@ -414,4 +414,26 @@ namespace se::asset
         static std::shared_ptr<shader::ast::MainNode> nullRet = nullptr;
         return {-1, nullRet };
     }
+
+    bool Shader::RegisterFunction(const std::string& name, const FunctionSignature& sig, std::string& outError)
+    {
+        if (m_Functions.contains(name))
+        {
+            outError = std::format("Function {} has already been declared!", name);
+            return false;
+        }
+
+        m_Functions[name] = sig;
+        return true;
+    }
+
+    std::optional<FunctionSignature> Shader::FindFunction(const std::string& name) const
+    {
+        auto it = m_Functions.find(name);
+        if (it != m_Functions.end())
+        {
+            return it->second;
+        }
+        return std::nullopt;
+    }
 }

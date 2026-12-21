@@ -10,7 +10,7 @@ namespace se::asset::shader::ast
 
     public:
         VariableDeclarationNode() = default;
-        VariableDeclarationNode(const std::string& name, const Variable& var);
+        VariableDeclarationNode(const std::string& name, const Variable& var, bool isConst);
         std::string GetDebugString() const override;
         void ToGlsl(ShaderCompileContext& context, string::ArenaString& outShader) const override;
         void ToMtl(ShaderCompileContext& context, string::ArenaString& outShader) const override;
@@ -29,5 +29,8 @@ namespace se::asset::shader::ast
 
         SPARK_MEMBER(Serialized)
         std::string m_Name = {};
+
+        SPARK_MEMBER(Serialized)
+        bool m_IsConst = false;
     };
 }

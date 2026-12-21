@@ -100,23 +100,25 @@ namespace se::asset::shader::ast
         std::string variableName = {};
         for (const auto& node : expression)
         {
-            if (variableName.size() == 0)
+            if (auto* decNode = dynamic_cast<VariableDeclarationNode*>(node.get()))
             {
-                if (auto* decNode = dynamic_cast<VariableDeclarationNode*>(node.get()))
+                variableName = decNode->GetName();
+                if (!decNode->m_Children.empty())
                 {
-                    variableName = decNode->GetName();
+                    if (auto* constantNode = dynamic_cast<ConstantNodeBase*>(decNode->m_Children[0].get()))
+                    {
+                        return constantNode->GetValue();
+                    }
                 }
             }
 
             if (auto* binaryExpression = dynamic_cast<BinaryExpressionNode*>(node.get()))
             {
                 SPARK_ASSERT(variableName.size() > 0);
-                // we expect the lhs to be variableName
                 [[maybe_unused]] auto* refNode = dynamic_cast<VariableReferenceNode*>(binaryExpression->m_Children[0].get());
                 SPARK_ASSERT(refNode);
                 SPARK_ASSERT(strcmp(refNode->GetName().c_str(), variableName.data()) == 0);
 
-                // TODO support for more complex expressions (also parser should catch this)
                 auto* constantNode = dynamic_cast<ConstantNodeBase*>(binaryExpression->m_Children[1].get());
                 if (SPARK_VERIFY(constantNode))
                 {
@@ -205,5 +207,32 @@ namespace se::asset::shader::ast
         }
 
         context.tempRenames.clear();
+    }
+
+    std::shared_ptr<ASTNode> ForLoopNode::TakeLastChild()
+    {
+        if (!m_Children.empty())
+        {
+            return ASTNode::TakeLastChild();
+        }
+        if (m_Expression)
+        {
+            auto node = m_Expression;
+            m_Expression.reset();
+            return node;
+        }
+        if (m_Condition)
+        {
+            auto node = m_Condition;
+            m_Condition.reset();
+            return node;
+        }
+        if (!m_Declaration.empty())
+        {
+            auto node = m_Declaration.back();
+            m_Declaration.pop_back();
+            return node;
+        }
+        return nullptr;
     }
 }

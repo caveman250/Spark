@@ -29,6 +29,8 @@ namespace se::asset::shader::ast
         virtual void ApplyNameRemapping(const std::map<std::string, std::string>& newNames);
         virtual void ForEachChild(const std::function<void(ASTNode*)>& func);
 
+        virtual std::shared_ptr<ASTNode> TakeLastChild();
+
         SPARK_MEMBER(Serialized)
         std::vector<std::shared_ptr<ASTNode>> m_Children;
 

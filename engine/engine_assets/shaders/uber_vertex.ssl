@@ -8,6 +8,9 @@ port(FinalVertexPos) out vec4 outPos;
 port(FragmentWorldPos) out vec4 outWorldPos;
 port(FragmentNormal) out vec3 outNormal;
 port(FragmentUV) out vec2 outUV;
+port(FragMetallic) out float outMetal;
+port(FragEmission) out vec3 outEmission;
+port(FragSmoothness) out float outSmoothness;
 
 uniform internal mat4 inverseModel;
 uniform internal mat4 model;
@@ -19,10 +22,14 @@ void main()
     mat4 MVP = proj * view * model;
     outPos = MVP * vec4(inPos, 1.0);
 
-    outWorldPos = model * vec4(inPos, 1);
+    outWorldPos = model * vec4(inPos, 1.0);
     mat3 inv3 = mat3(inverseModel[0].xyz, inverseModel[1].xyz, inverseModel[2].xyz);
     mat3 transposedInverse = transpose(inv3);
-    outNormal = transposedInverse * inNormal;
-    outNormal = normalize(outNormal);
+    vec3 worldNormal = transposedInverse * inNormal;
+    outNormal = normalize(worldNormal);
     outUV = inUV;
+
+    outMetal = 0.f;
+    outSmoothness = 0.2f;
+    outEmission = vec3(0.f, 0.f, 0.f);
 }

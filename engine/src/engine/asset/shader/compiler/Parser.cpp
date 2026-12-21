@@ -21,6 +21,7 @@
 #include "engine/asset/shader/ast/Vec2Node.h"
 #include "engine/asset/shader/ast/Vec3Node.h"
 #include "engine/asset/shader/ast/Vec4Node.h"
+#include "engine/asset/shader/ast/FunctionNode.h"
 
 namespace se::asset::shader::compiler
 {
@@ -373,10 +374,18 @@ namespace se::asset::shader::compiler
                     peek = m_Lexer.PeekTokenAt(1);
                     if (std::holds_alternative<Token>(peek))
                     {
-                        nextToken = std::get<Token>(peek);
-                        if (nextToken.type == TokenType::Syntax && (nextToken.value == "=" || nextToken.value == ";"))
+                        auto lookahead = std::get<Token>(peek);
+                        if (lookahead.type == TokenType::Syntax)
                         {
-                            return ProcessVariableDeclaration(token, outError);
+                            if (lookahead.value == "=" || lookahead.value == ";")
+                            {
+                                return ProcessVariableDeclaration(token, false, outError);
+                            }
+                            else if (lookahead.value == "(")
+                            {
+                                returnType = ast::TypeUtil::GlslToType(token.value);
+                                return ProcessFunctionDeclaration(token, outError);
+                            }
                         }
                     }
                 }
@@ -642,6 +651,21 @@ namespace se::asset::shader::compiler
                       std::array {
                           ast::AstType::Mat3 | ast::AstType::Mat4
                       });
+        }
+        else if (token.value == "const")
+        {
+            Token typeToken;
+            if (!ExpectedGetAndConsume({TokenType::Builtin}, ast::TypeUtil::GetTypeStrings(), typeToken, outError))
+            {
+                return false;
+            }
+            returnType = ast::TypeUtil::GlslToType(typeToken.value);
+            return ProcessVariableDeclaration(typeToken, true, outError);
+        }
+        else if (token.value == "return")
+        {
+            returnType = ast::AstType::Void;
+            return ProcessReturnStatement(outError);
         }
 
         outError = {token.line, token.pos, std::format("Unexpected token {}", token.value)};
@@ -938,7 +962,7 @@ namespace se::asset::shader::compiler
         return Peek({ TokenType::Syntax }, { "*", "/", "-", "+", "*=", "/=", "-=", "+="});
     }
 
-    bool Parser::ProcessFunctionDeclaration(const Token&, ParseError& outError)
+    bool Parser::ProcessFunctionDeclaration(const Token& returnTypeToken, ParseError& outError)
     {
         Token nameToken;
         if (!ExpectedGetAndConsume({TokenType::Identifier}, {}, nameToken, outError))
@@ -960,63 +984,94 @@ namespace se::asset::shader::compiler
                 return false;
             }
         }
+        else if (m_Shader.ScopeDepth() > 0)
+        {
+            outError = {nameToken.line, nameToken.pos, "Functions must be declared in the root scope of the shader"};
+            return false;
+        }
 
         if (!ExpectAndConsume({TokenType::Syntax}, {"("}, outError))
         {
             return false;
         }
 
-        auto peek = m_Lexer.PeekToken();
-        if (std::holds_alternative<Token>(peek))
+        std::vector<ast::FunctionParam> params;
+        while (!Peek({TokenType::Syntax}, {")"}))
         {
-            auto nextToken = std::get<Token>(peek);
-            if (nextToken.type == TokenType::Syntax && nextToken.value == ")")
+            if (isMain)
             {
-                //no args
-                m_Lexer.ConsumeToken(); // )
-                if (!ProcessEndOfFunctionDeclaration(nextToken, outError))
-                {
-                    return false;
-                }
-
-                if (isMain)
-                {
-                    auto main = m_Shader.AddNode<ast::MainNode>();
-                    m_Shader.PushScope(main);
-                }
-                else
-                {
-                    outError = {nameToken.line, nameToken.pos, "Function declarations not supported yet."};
-                    return false;
-                }
-            }
-            else if (nextToken.type == TokenType::Builtin)
-            {
-                if (isMain)
-                {
-                    outError = {nextToken.line, nextToken.pos, "function arguments not supported for main"};
-                    return false;
-                }
-
-                outError = {nameToken.line, nameToken.pos, "Function declarations not supported yet."};
+                outError = {nameToken.line, nameToken.pos, "function arguments not supported for main"};
                 return false;
             }
-            else
+
+            Token paramTypeToken;
+            if (!ExpectedGetAndConsume({TokenType::Builtin}, ast::TypeUtil::GetTypeStrings(), paramTypeToken, outError))
             {
-                outError = {nextToken.line, nextToken.pos, std::format("Unexpected Token: {}", nextToken.value)};
                 return false;
             }
+
+            Token paramNameToken;
+            if (!ExpectedGetAndConsume({TokenType::Identifier}, {}, paramNameToken, outError))
+            {
+                return false;
+            }
+
+            ast::AstType paramType = ast::TypeUtil::GlslToType(paramTypeToken.value);
+            params.push_back({paramNameToken.value, ast::Variable(paramType, 0)});
+
+            if (!Peek({TokenType::Syntax}, {")"}))
+            {
+                if (!ExpectAndConsume({TokenType::Syntax}, {","}, outError))
+                {
+                    return false;
+                }
+            }
+        }
+
+        if (!ExpectAndConsume({TokenType::Syntax}, {")"}, outError))
+        {
+            return false;
+        }
+
+        if (!ProcessEndOfFunctionDeclaration(nameToken, outError))
+        {
+            return false;
+        }
+
+        if (isMain)
+        {
+            auto main = m_Shader.AddNode<ast::MainNode>();
+            m_Shader.PushScope(main);
         }
         else
         {
-            outError = {nameToken.line, nameToken.pos, std::get<std::string>(peek)};
-            return false;
+            ast::AstType returnType = ast::TypeUtil::GlslToType(returnTypeToken.value);
+            std::string regError;
+            if (!m_Shader.RegisterFunction(nameToken.value, {returnType, params}, regError))
+            {
+                outError = {nameToken.line, nameToken.pos, regError};
+                return false;
+            }
+
+            auto funcNode = m_Shader.AddNode<ast::FunctionNode>(nameToken.value, returnType, params);
+            m_Shader.PushScope(funcNode);
+
+            // Register parameters into the function scope so body expressions resolve them
+            for (const auto& param : params)
+            {
+                std::string varError;
+                if (!m_Shader.RecordVariableForScope(param.name, param.var, varError))
+                {
+                    outError = {nameToken.line, nameToken.pos, varError};
+                    return false;
+                }
+            }
         }
 
         return true;
     }
 
-    bool Parser::ProcessVariableDeclaration(const Token& token, ParseError& outError)
+    bool Parser::ProcessVariableDeclaration(const Token& token, bool isConst, ParseError& outError)
     {
         Token nameToken;
         if (!ExpectedGet({TokenType::Identifier}, {}, nameToken, outError))
@@ -1025,8 +1080,7 @@ namespace se::asset::shader::compiler
         }
 
         ast::AstType declarationType = ast::TypeUtil::GlslToType(token.value);
-        m_Shader.AddNode<ast::VariableDeclarationNode>(nameToken.value, ast::Variable(declarationType, 0));
-        m_Shader.AddNode<ast::EndOfExpressionNode>();
+        auto varDeclNode = m_Shader.AddNode<ast::VariableDeclarationNode>(nameToken.value, ast::Variable(declarationType, 0), isConst);
 
         std::string error;
         if (!m_Shader.RecordVariableForScope(nameToken.value, ast::Variable(declarationType, 0), error))
@@ -1035,11 +1089,27 @@ namespace se::asset::shader::compiler
             return false;
         }
 
-        ast::AstType expressionType;
-        if (!ProcessExpression(expressionType, outError))
+        m_Lexer.ConsumeToken(); // consume nameToken
+
+        // Handle uninitialized declarations like: float x;
+        if (Peek({TokenType::Syntax}, {";"}))
+        {
+            return true;
+        }
+
+        if (!ExpectAndConsume({TokenType::Syntax}, {"="}, outError))
         {
             return false;
         }
+
+        m_Shader.PushScope(varDeclNode);
+        ast::AstType expressionType;
+        if (!ProcessExpression(expressionType, outError))
+        {
+            m_Shader.PopScope();
+            return false;
+        }
+        m_Shader.PopScope();
 
         if (declarationType != expressionType)
         {
@@ -1140,205 +1210,128 @@ namespace se::asset::shader::compiler
         return true;
     }
 
+    static int GetOperatorPrecedence(ast::OperatorType op)
+    {
+        switch (op)
+        {
+        case ast::OperatorType::Multiply:
+        case ast::OperatorType::Divide:
+            return 6;
+        case ast::OperatorType::Add:
+        case ast::OperatorType::Subtract:
+            return 5;
+        case ast::OperatorType::Less:
+        case ast::OperatorType::LessEquals:
+        case ast::OperatorType::Greater:
+        case ast::OperatorType::GreaterEquals:
+        case ast::OperatorType::Compare:
+            return 4;
+        case ast::OperatorType::And: // adjust if named differently in Operators.h
+            return 3;
+        case ast::OperatorType::Or:  // adjust if named differently in Operators.h
+            return 2;
+        case ast::OperatorType::Equals:
+        case ast::OperatorType::AddEquals:
+        case ast::OperatorType::SubtractEquals:
+        case ast::OperatorType::MultiplyEquals:
+        case ast::OperatorType::DivideEquals:
+            return 1;
+        default:
+            return 0;
+        }
+    }
+
     bool Parser::ProcessExpression(ast::AstType& outType, ParseError& outError)
     {
-        ast::AstType expressionType = ast::AstType::Invalid;
-        ast::AstType currentVariableType = ast::AstType::Invalid;
-        int numBinaryExpressions = 0;
-        while (true)
+        auto parsePrimary = [&](ast::AstType& primaryType) -> bool
         {
-            Token binaryOpToken;
-            if (Peek({ TokenType::Syntax }, ast::OperatorUtil::GetOperatorStrings(), binaryOpToken))
+            if (Peek({ TokenType::Syntax }, {"("}))
             {
-                auto binaryOp = m_Shader.AddNode<ast::BinaryExpressionNode>(ast::OperatorUtil::StringToOperatorType(binaryOpToken.value));
-                m_Shader.PushScope(binaryOp);
-                numBinaryExpressions++;
                 m_Lexer.ConsumeToken();
+                if (!ProcessExpression(primaryType, outError))
+                {
+                    return false;
+                }
+                return ExpectAndConsume({ TokenType::Syntax }, {")"}, outError);
+            }
+
+            if (Peek({ TokenType::Syntax }, {"-"}))
+            {
+                m_Lexer.ConsumeToken();
+                auto negNode = m_Shader.AddNode<ast::BinaryExpressionNode>(ast::OperatorType::Subtract);
+                m_Shader.PushScope(negNode);
+                if (!ProcessExpression(primaryType, outError))
+                {
+                    m_Shader.PopScope();
+                    return false;
+                }
+                m_Shader.PopScope();
+                return true;
             }
 
             Token nextToken;
             if (!ExpectedGetAndConsume(
-                {
-                    TokenType::NumericLiteral, TokenType::Identifier,
-                    TokenType::StringLiteral,
-                    TokenType::Builtin
-                },
+                { TokenType::NumericLiteral, TokenType::Identifier, TokenType::StringLiteral, TokenType::Builtin },
                 {}, nextToken, outError))
             {
                 return false;
             }
 
-            bool deferBinaryOpConsume = false;
-            int binaryOpPeekOffset = 0;
-
-            // handle func or constructor in binary op
-            if (Peek({ TokenType::Syntax }, {"("}))
-            {
-                std::variant<Token, std::string> peekVal = m_Lexer.PeekTokenAt(binaryOpPeekOffset);
-                while (std::holds_alternative<Token>(peekVal))
-                {
-                    peekVal = m_Lexer.PeekTokenAt(binaryOpPeekOffset);
-                    binaryOpPeekOffset++;
-
-                    Token peekToken = std::get<Token>(peekVal);
-                    if (peekToken.value == ")")
-                    {
-                        break;
-                    }
-                }
-
-                if (!std::holds_alternative<Token>(peekVal))
-                {
-                    outError = {0, 0, "Unexpected End of File!"};
-                    return false;
-                }
-            }
-
-            // handle prop access in binary op
-            if (Peek(binaryOpPeekOffset, {TokenType::Syntax}, {"."}))
-            {
-                binaryOpPeekOffset += 2; // skip propery access
-            }
-
-            // handle array access in binary op
-            if (Peek(binaryOpPeekOffset, {TokenType::Syntax}, {"["}))
-            {
-                binaryOpPeekOffset += 3; // skip array access
-
-                // handle property access chained from array access
-                if (Peek(binaryOpPeekOffset, {TokenType::Syntax}, {"."}))
-                {
-                    binaryOpPeekOffset += 2; // skip property access
-                }
-            }
-
-            if (Peek(binaryOpPeekOffset, { TokenType::Syntax }, ast::OperatorUtil::GetOperatorStrings(), binaryOpToken))
-            {
-                auto opType = ast::OperatorUtil::StringToOperatorType(binaryOpToken.value);
-                if (opType == ast::OperatorType::Less ||
-                    opType == ast::OperatorType::LessEquals ||
-                    opType == ast::OperatorType::Greater ||
-                    opType == ast::OperatorType::GreaterEquals ||
-                    opType == ast::OperatorType::Compare)
-                {
-                    expressionType = ast::AstType::Bool;
-                }
-                auto binaryOp = m_Shader.AddNode<ast::BinaryExpressionNode>(opType);
-                m_Shader.PushScope(binaryOp);
-                numBinaryExpressions++;
-                if (binaryOpPeekOffset == 0)
-                {
-                    m_Lexer.ConsumeToken();
-                }
-                else
-                {
-                    deferBinaryOpConsume = true;
-                }
-            }
-
             if (nextToken.type == TokenType::Identifier)
             {
+                if (Peek({ TokenType::Syntax }, {"("}))
+                {
+                    return ProcessFunctionCall(nextToken, primaryType, outError);
+                }
+
                 auto varInfo = m_Shader.FindVariable(nextToken.value);
                 if (!varInfo.has_value())
                 {
-                    outError = {nextToken.line, nextToken.pos, std::format("Undefined variable {}", nextToken.value)};
+                    outError = { nextToken.line, nextToken.pos, std::format("Undefined variable {}", nextToken.value) };
                     return false;
                 }
 
-                // check for property access
+                primaryType = varInfo.value().type;
                 bool isPropertyAccess = false;
-                auto peek = m_Lexer.PeekToken();
-                if (std::holds_alternative<Token>(peek) && std::get<Token>(peek).value == ".")
-                {
-                    ast::AstType propertyType;
-                    if (!ProcessPropertyAccess(nextToken, propertyType, outError))
-                    {
-                        return false;
-                    }
-
-                    isPropertyAccess = true;
-
-                    if (expressionType == ast::AstType::Invalid)
-                    {
-                        expressionType = propertyType;
-                    }
-
-                    currentVariableType = propertyType;
-                }
-                else if (expressionType == ast::AstType::Invalid)
-                {
-                    expressionType = varInfo.value().type;
-                    currentVariableType = expressionType;
-                }
-                else
-                {
-                    currentVariableType = varInfo.value().type;
-                }
-
                 int arrayIndex = -1;
-                std::string arrayIndexVar = "";
-                if (Peek({TokenType::Syntax}, {"["}))
+                std::string arrayIndexVar;
+
+                if (Peek({ TokenType::Syntax }, {"["}))
                 {
-                    //array
-                    if (!ExpectAndConsume({TokenType::Syntax}, {"["}, outError))
-                    {
-                        return false;
-                    }
-
+                    m_Lexer.ConsumeToken(); // '['
                     Token sizeArg;
-                    if (!ExpectedGetAndConsume({TokenType::Identifier, TokenType::NumericLiteral}, {}, sizeArg, outError))
+                    if (!ExpectedGetAndConsume({ TokenType::Identifier, TokenType::NumericLiteral }, {}, sizeArg, outError))
+                    {
+                        return false;
+                    }
+                    if (sizeArg.type == TokenType::NumericLiteral) arrayIndex = std::stoi(sizeArg.value);
+                    else arrayIndexVar = sizeArg.value;
+
+                    if (!ExpectAndConsume({ TokenType::Syntax }, {"]"}, outError))
                     {
                         return false;
                     }
 
-                    if (sizeArg.type == TokenType::NumericLiteral)
+                    if (varInfo.value().arraySizeConstant == 0 && varInfo->arraySizeVariable.empty())
                     {
-                        arrayIndex = std::stoi(sizeArg.value);
+                        if (primaryType == ast::AstType::Vec2 || primaryType == ast::AstType::Vec3 || primaryType == ast::AstType::Vec4)
+                            primaryType = ast::AstType::Float;
+                        else if (primaryType == ast::AstType::Mat3)
+                            primaryType = ast::AstType::Vec3;
+                        else if (primaryType == ast::AstType::Mat4)
+                            primaryType = ast::AstType::Vec4;
                     }
-                    else
-                    {
-                        arrayIndexVar = sizeArg.value;
-                    }
+                }
 
-                    if (!ExpectAndConsume({TokenType::Syntax}, {"]"}, outError))
+                if (Peek({ TokenType::Syntax }, {"."}))
+                {
+                    ast::AstType propType;
+                    if (!ProcessPropertyAccess(nextToken, propType, outError))
                     {
                         return false;
                     }
-
-                    // check for property access
-                    auto peek = m_Lexer.PeekToken();
-                    if (std::holds_alternative<Token>(peek) && std::get<Token>(peek).value == ".")
-                    {
-                        if (!ProcessPropertyAccess(nextToken, expressionType, outError))
-                        {
-                            return false;
-                        }
-
-                        isPropertyAccess = true;
-                    }
-                    else if (varInfo.value().arraySizeConstant == 0 && varInfo->arraySizeVariable.empty())
-                    {
-                        if (currentVariableType == ast::AstType::Vec2)
-                        {
-                            expressionType =  ast::AstType::Float;
-                        }
-                        else if (currentVariableType == ast::AstType::Vec3)
-                        {
-                            expressionType = ast::AstType::Float;
-                        }
-                        else if (currentVariableType == ast::AstType::Vec4)
-                        {
-                            expressionType = ast::AstType::Float;
-                        }
-                        else if (currentVariableType == ast::AstType::Mat3)
-                        {
-                            expressionType = ast::AstType::Vec3;
-                        }
-                        else if (currentVariableType == ast::AstType::Mat4)
-                        {
-                            expressionType = ast::AstType::Vec4;
-                        }
-                    }
+                    isPropertyAccess = true;
+                    primaryType = propType;
                 }
 
                 m_Shader.AddNode<ast::VariableReferenceNode>(nextToken.value, m_Shader, arrayIndex, arrayIndexVar);
@@ -1346,6 +1339,7 @@ namespace se::asset::shader::compiler
                 {
                     m_Shader.PopScope();
                 }
+                return true;
             }
             else if (nextToken.type == TokenType::NumericLiteral)
             {
@@ -1353,47 +1347,29 @@ namespace se::asset::shader::compiler
                 {
                     return false;
                 }
-                if (expressionType == ast::AstType::Invalid)
-                {
-                    expressionType = IsInteger(nextToken.value) ? ast::AstType::Int : ast::AstType::Float;
-                }
+                primaryType = IsInteger(nextToken.value) ? ast::AstType::Int : ast::AstType::Float;
+                return true;
             }
             else if (nextToken.type == TokenType::StringLiteral)
             {
-                if (!ProcessStringLiteral(nextToken, outError))
-                {
-                    return false;
-                }
+                return ProcessStringLiteral(nextToken, outError);
             }
             else if (nextToken.type == TokenType::Builtin)
             {
-                ast::AstType builtinType;
-                if (!ProcessBuiltin(nextToken, builtinType, outError))
+                if (!ProcessBuiltin(nextToken, primaryType, outError))
                 {
                     return false;
                 }
 
-                // check for property access
-                bool isPropertyAccess = false;
-                auto peek = m_Lexer.PeekToken();
-                if (std::holds_alternative<Token>(peek) && std::get<Token>(peek).value == ".")
+                if (Peek({ TokenType::Syntax }, {"."}))
                 {
-                    if (!ProcessPropertyAccess(nextToken, expressionType, outError))
+                    ast::AstType propType;
+                    if (!ProcessPropertyAccess(nextToken, propType, outError))
                     {
                         return false;
                     }
+                    primaryType = propType;
 
-                    isPropertyAccess = true;
-                }
-                else if (expressionType == ast::AstType::Invalid)
-                {
-                    expressionType = builtinType;
-                }
-
-                if (isPropertyAccess)
-                {
-                    // we need to move the builtin to a child of the property access.
-                    // This would ideally be refactored to add them in the correct order in the first place.
                     auto currentParentNode = (m_Shader.GetScopeStack().end() - 2)->m_Node;
                     auto propertyAccess = currentParentNode->m_Children.back();
                     auto builtinIt = currentParentNode->m_Children.end() - 2;
@@ -1403,35 +1379,92 @@ namespace se::asset::shader::compiler
 
                     m_Shader.PopScope();
                 }
+                return true;
             }
-            else
+
+            outError = { nextToken.line, nextToken.pos, std::format("Unexpected token {}", nextToken.value) };
+            return false;
+        };
+
+        std::function<bool(ast::AstType&, int)> parseBinary = [&](ast::AstType& lhsType, int minPrecedence) -> bool
+        {
+            if (!parsePrimary(lhsType))
             {
-                outError = {nextToken.line, nextToken.pos, std::format("Unexpected token {}", nextToken.value)};
                 return false;
             }
 
-            if (deferBinaryOpConsume)
+            while (true)
             {
-                if (SPARK_VERIFY(Peek({ TokenType::Syntax }, ast::OperatorUtil::GetOperatorStrings())))
+                Token opToken;
+                if (!Peek({ TokenType::Syntax }, ast::OperatorUtil::GetOperatorStrings(), opToken))
                 {
-                    m_Lexer.ConsumeToken();
+                    break;
+                }
+
+                auto opType = ast::OperatorUtil::StringToOperatorType(opToken.value);
+                int prec = GetOperatorPrecedence(opType);
+                if (prec < minPrecedence)
+                {
+                    break;
+                }
+
+                m_Lexer.ConsumeToken(); // consume operator
+
+                auto parentScope = m_Shader.GetScopeStack().back().m_Node;
+                auto lhsNode = parentScope->TakeLastChild();
+                if (!lhsNode)
+                {
+                    outError = {
+                        opToken.line, opToken.pos,
+                        std::format("Parser error: missing left-hand side before operator '{}'", opToken.value)
+                    };
+                    return false;
+                }
+
+                auto binNode = m_Shader.AddNode<ast::BinaryExpressionNode>(opType);
+                binNode->m_Children.push_back(lhsNode);
+
+                m_Shader.PushScope(binNode);
+                ast::AstType rhsType;
+                // Left-associative: pass prec + 1 for next operator
+                if (!parseBinary(rhsType, prec + 1))
+                {
+                    m_Shader.PopScope();
+                    return false;
+                }
+                m_Shader.PopScope();
+
+                // Update result type
+                if (opType == ast::OperatorType::Less ||
+                    opType == ast::OperatorType::LessEquals ||
+                    opType == ast::OperatorType::Greater ||
+                    opType == ast::OperatorType::GreaterEquals ||
+                    opType == ast::OperatorType::Compare ||
+                    opType == ast::OperatorType::And ||
+                    opType == ast::OperatorType::Or)
+                {
+                    lhsType = ast::AstType::Bool;
+                }
+                else if (opType == ast::OperatorType::Multiply ||
+                         opType == ast::OperatorType::Divide ||
+                         opType == ast::OperatorType::Add ||
+                         opType == ast::OperatorType::Subtract)
+                {
+                    const bool lhsIsScalar = (lhsType == ast::AstType::Float || lhsType == ast::AstType::Int);
+                    const bool rhsIsVec = (rhsType == ast::AstType::Vec2 || rhsType == ast::AstType::Vec3 || rhsType == ast::AstType::Vec4);
+                    if (lhsIsScalar && rhsIsVec)
+                        lhsType = rhsType;
+                    else if (lhsType == ast::AstType::Mat3 && rhsType == ast::AstType::Vec3)
+                        lhsType = ast::AstType::Vec3;
+                    else if (lhsType == ast::AstType::Mat4 && rhsType == ast::AstType::Vec4)
+                        lhsType = ast::AstType::Vec4;
                 }
             }
 
-            if (Peek({ TokenType::Syntax }, {")", ",", ";"}))
-            {
-                break;
-            }
-        }
+            return true;
+        };
 
-        for (int i = 0; i < numBinaryExpressions; ++i)
-        {
-            m_Shader.PopScope();
-        }
-
-        outType = expressionType;
-
-        return true;
+        return parseBinary(outType, 0);
     }
 
     bool Parser::ProcessForLoop(ParseError& outError)
@@ -1457,7 +1490,7 @@ namespace se::asset::shader::compiler
             return false;
         }
 
-        if (!ProcessVariableDeclaration(itToken, outError))
+        if (!ProcessVariableDeclaration(itToken, false, outError))
         {
             return false;
         }
@@ -1667,6 +1700,83 @@ namespace se::asset::shader::compiler
 
         auto propertyAccessNode = m_Shader.AddNode<ast::PropertyAccessNode>(propertyNameToken.value);
         m_Shader.PushScope(propertyAccessNode);
+        return true;
+    }
+
+    bool Parser::ProcessReturnStatement(ParseError& outError)
+    {
+        auto returnNode = m_Shader.AddNode<ast::ReturnNode>();
+        m_Shader.PushScope(returnNode);
+
+        if (!Peek({TokenType::Syntax}, {";"}))
+        {
+            ast::AstType exprType;
+            if (!ProcessExpression(exprType, outError))
+            {
+                return false;
+            }
+        }
+
+        m_Shader.PopScope();
+        return true;
+    }
+
+    bool Parser::ProcessFunctionCall(const Token& nameToken, ast::AstType& outReturnType, ParseError& outError)
+    {
+        auto sig = m_Shader.FindFunction(nameToken.value);
+        if (!sig.has_value())
+        {
+            outError = {nameToken.line, nameToken.pos, std::format("Undefined function {}", nameToken.value)};
+            return false;
+        }
+
+        if (!ExpectAndConsume({TokenType::Syntax}, {"("}, outError))
+        {
+            return false;
+        }
+
+        auto callNode = m_Shader.AddNode<ast::FunctionCallNode>(nameToken.value);
+        m_Shader.PushScope(callNode);
+
+        size_t argIndex = 0;
+        while (!Peek({TokenType::Syntax}, {")"}))
+        {
+            ast::AstType argType;
+            if (!ProcessExpression(argType, outError))
+            {
+                return false;
+            }
+
+            if (argIndex >= sig->params.size())
+            {
+                outError = {nameToken.line, nameToken.pos, std::format("Too many arguments for function {}", nameToken.value)};
+                return false;
+            }
+
+            argIndex++;
+
+            if (!Peek({TokenType::Syntax}, {")"}))
+            {
+                if (!ExpectAndConsume({TokenType::Syntax}, {","}, outError))
+                {
+                    return false;
+                }
+            }
+        }
+
+        if (!ExpectAndConsume({TokenType::Syntax}, {")"}, outError))
+        {
+            return false;
+        }
+
+        if (argIndex != sig->params.size())
+        {
+            outError = {nameToken.line, nameToken.pos, std::format("Incorrect number of arguments for function {}", nameToken.value)};
+            return false;
+        }
+
+        m_Shader.PopScope();
+        outReturnType = sig->returnType;
         return true;
     }
 }

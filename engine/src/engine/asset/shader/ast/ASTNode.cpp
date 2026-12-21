@@ -77,4 +77,12 @@ namespace se::asset::shader::ast
             func(child.get());
         }
     }
+
+    std::shared_ptr<ASTNode> ASTNode::TakeLastChild()
+    {
+        if (m_Children.empty()) return nullptr;
+        auto node = m_Children.back();
+        m_Children.pop_back();
+        return node;
+    }
 }

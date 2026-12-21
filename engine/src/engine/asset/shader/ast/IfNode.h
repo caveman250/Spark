@@ -24,6 +24,8 @@ namespace se::asset::shader::ast
         void ToGlsl(ShaderCompileContext& context, string::ArenaString& outShader) const override;
         void ToMtl(ShaderCompileContext& context, string::ArenaString& outShader) const override;
 
+        std::shared_ptr<ASTNode> TakeLastChild() override;
+
         SPARK_MEMBER(Serialized)
         std::shared_ptr<ASTNode> m_Condition = nullptr;
     };

@@ -9,6 +9,7 @@
 #include "ast/Variable.h"
 #include "engine/asset/Asset.h"
 #include "engine/reflect/Reflect.h"
+#include "ast/FunctionNode.h"
 
 namespace se::asset::shader::compiler
 {
@@ -65,6 +66,24 @@ namespace se::asset
         bool internal = false;
     };
 
+    struct FunctionSignature : reflect::ObjectBase
+    {
+        SPARK_CLASS()
+        FunctionSignature() = default;
+
+        FunctionSignature(const shader::ast::AstType& _type, std::vector<shader::ast::FunctionParam> _params)
+            : returnType(_type), params(_params)
+        {
+
+        }
+
+        SPARK_MEMBER(Serialized)
+        shader::ast::AstType returnType = shader::ast::AstType::Void;
+
+        SPARK_MEMBER(Serialized)
+        std::vector<shader::ast::FunctionParam> params;
+    };
+
     class Shader : public Asset
     {
         SPARK_CLASS()
@@ -79,6 +98,7 @@ namespace se::asset
             int arraySizeConstant = 0;
             std::string arraySizeVariable = {};
         };
+
         std::optional<ShaderVariable> FindVariable(const std::string& name) const;
         const std::map<std::string, std::shared_ptr<shader::ast::InputNode>>& GetInputs() const { return m_Inputs; }
         const std::map<std::string, std::shared_ptr<shader::ast::OutputNode>>& GetOutputs() const { return m_Outputs; }
@@ -96,6 +116,10 @@ namespace se::asset
         void RemoveOutputPort(const std::string& varName);
         void AddInput(const std::shared_ptr<shader::ast::InputNode>& node);
         void AddOutput(const std::shared_ptr<shader::ast::OutputNode>& node);
+
+        bool RegisterFunction(const std::string& name, const FunctionSignature& sig, std::string& outError);
+        std::optional<FunctionSignature> FindFunction(const std::string& name) const;
+        const std::map<std::string, FunctionSignature>& GetFunctions() const { return m_Functions; }
 
         template <typename T, typename... Args>
         std::shared_ptr<T> AddNode(Args&&... args);
@@ -158,6 +182,9 @@ namespace se::asset
 
         SPARK_MEMBER(Serialized)
         std::map<std::string, SerializedVariable> m_Settings;
+
+        SPARK_MEMBER(Serialized)
+        std::map<std::string, FunctionSignature> m_Functions;
 
         friend class shader::ShaderCompiler;
     };

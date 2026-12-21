@@ -9,6 +9,11 @@ port(FragmentNormal) in vec3 inNormal;
 port(FragmentUV) in vec2 UV;
 port(FragmentWorldPos) in vec4 inWorldPos;
 
+port(FragMetallic) in float inMetallic;
+port(FragSmoothness) in float inSmoothness;
+port(FragOcclusion) in float inOcclusion;
+port(FragEmission) in vec3 inEmission;
+
 port(FragColor) out vec4 color;
 
 uniform internal vec3 viewPos;
@@ -17,47 +22,116 @@ uniform internal vec3 pointLightColors[numPointLights];
 uniform internal float pointLightPowers[numPointLights];
 uniform internal vec3 dirLights[numDirLights];
 uniform internal vec3 dirLightColors[numDirLights];
-uniform float shininess;
+
+const float PI = 3.14159265359;
+const float MIN_ROUGHNESS = 0.045;
+
+float DistributionGGX(vec3 N, vec3 H, float roughness)
+{
+    float a = roughness * roughness;
+    float a2 = a * a;
+    float NdotH = dot(N, H);
+    NdotH = max(NdotH, 0.0);
+    float NdotH2 = NdotH * NdotH;
+
+    float denom = NdotH2 * (a2 - 1.0) + 1.0;
+    denom = PI * denom * denom;
+
+    return a2 / max(denom, 0.0000001);
+}
+
+float GeometrySchlickGGX(float NdotV, float roughness)
+{
+    float r = (roughness + 1.0);
+    float k = (r * r) / 8.0;
+
+    float denom = NdotV * (1.0 - k) + k;
+    return NdotV / max(denom, 0.0000001);
+}
+
+float GeometrySmith(vec3 N, vec3 V, vec3 L, float roughness)
+{
+    float NdotV = max(dot(N, V), 0.0);
+    float NdotL = max(dot(N, L), 0.0);
+    float ggx2 = GeometrySchlickGGX(NdotV, roughness);
+    float ggx1 = GeometrySchlickGGX(NdotL, roughness);
+
+    return ggx1 * ggx2;
+}
+
+vec3 FresnelSchlick(float cosTheta, vec3 F0)
+{
+    return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+}
+
+vec3 EvaluatePBR(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness, vec3 F0)
+{
+    vec3 H = normalize(V + L);
+
+    float NdotL = max(dot(N, L), 0.0);
+    float NdotV = max(dot(N, V), 0.0);
+    if (NdotL <= 0.0)
+    {
+        return vec3(0.0, 0.0, 0.0);
+    }
+
+    float D = DistributionGGX(N, H, roughness);
+    float G = GeometrySmith(N, V, L, roughness);
+    vec3  F = FresnelSchlick(max(dot(H, V), 0.0), F0);
+
+    vec3 numerator = D * G * F;
+    float denominator = 4.0 * NdotV * NdotL + 0.0001;
+    vec3 specular = numerator / denominator;
+
+    vec3 kS = F;
+    vec3 kD = vec3(1.0, 1.0, 1.0) - kS;
+    kD *= 1.0 - metallic;
+
+    vec3 diffuse = (kD * albedo) / PI;
+
+    return (diffuse + specular) * radiance * NdotL;
+}
 
 void main()
 {
-    color = ambientStr * inColor;
-    vec3 norm = normalize(inNormal);
+    vec3 albedo = inColor.rgb;
+    float metallic = clamp(inMetallic, 0.0, 1.0);
+    float smoothness = clamp(inSmoothness, 0.0, 1.0);
+    float occlusion = clamp(inOcclusion, 0.0, 1.0);
+
+    float perceptualRoughness = 1.0 - smoothness;
+    float roughness = max(perceptualRoughness * perceptualRoughness, MIN_ROUGHNESS);
+
+    vec3 F0 = vec3(0.04, 0.04, 0.04);
+    F0 = lerp(F0, albedo, metallic);
+
+    vec3 N = normalize(inNormal);
+    vec3 V = normalize(viewPos - inWorldPos.xyz);
+
+    vec3 Lo = vec3(0.0, 0.0, 0.0);
 
     for (int i = 0; i < numDirLights; i += 1)
     {
-        vec3 lightDir = normalize(-dirLights[i]);
-        float diff = max(dot(norm, lightDir), 0.0);
-        vec3 diffuse = dirLightColors[i] * diff * inColor.rgb;
-
-        vec3 viewDir = normalize(viewPos - inWorldPos.xyz);
-        vec3 reflectDir = reflect(-lightDir, norm);
-        float spec = pow(max(dot(viewDir, reflectDir), 0.0), shininess);
-        vec3 specular = dirLightColors[i] * spec * vec3(0.5, 0.5, 0.5);
-
-        vec3 result = diffuse + specular;
-        color += vec4(result, 1.0);
+        vec3 L = normalize(-dirLights[i]);
+        vec3 radiance = dirLightColors[i];
+        Lo += EvaluatePBR(N, V, L, radiance, albedo, metallic, roughness, F0);
     }
 
     for (int i = 0; i < numPointLights; i += 1)
     {
-        vec3 lightDir = normalize(pointLightPos[i] - inWorldPos.xyz);
-        float diff = max(dot(norm, lightDir), 0.0);
-        vec3 diffuse = pointLightColors[i] * diff * inColor.rgb;
+        vec3 toLight = pointLightPos[i] - inWorldPos.xyz;
+        float distance = length(toLight);
+        vec3 L = toLight / max(distance, 0.0001);
 
-        vec3 viewDir = normalize(viewPos - inWorldPos.xyz);
-        vec3 reflectDir = reflect(-lightDir, norm);
-        float spec = pow(max(dot(viewDir, reflectDir), 0.0), shininess);
-        vec3 specular = pointLightColors[i] * spec * vec3(0.5, 0.5, 0.5);
-
-        float distance = length(pointLightPos[i] - inWorldPos.xyz);
-        float distSq = distance * distance;
-
+        float distSq = max(distance * distance, 0.0001);
         float attenuation = 1.0 / distSq;
-        diffuse = diffuse * pointLightPowers[i] * attenuation;
-        specular = specular * pointLightPowers[i] * attenuation;
+        vec3 radiance = pointLightColors[i] * pointLightPowers[i] * attenuation;
 
-        vec3 result = diffuse + specular;
-        color += vec4(result, 1.0);
+        Lo += EvaluatePBR(N, V, L, radiance, albedo, metallic, roughness, F0);
     }
+
+    vec3 ambient = ambientStr.rgb * albedo * (1.0 - metallic * 0.5) * occlusion;
+    vec3 finalColor = ambient + Lo + inEmission;
+
+    color = vec4(finalColor, inColor.a);
 }

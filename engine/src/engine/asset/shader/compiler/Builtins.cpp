@@ -4,7 +4,7 @@
 
 namespace se::asset::shader::compiler
 {
-    std::array<std::string, 46> Builtins::s_Builtins =
+    std::array<std::string, 48> Builtins::s_Builtins =
         {
             "int",
             "float",
@@ -51,7 +51,9 @@ namespace se::asset::shader::compiler
             "lerp",
             "transpose",
             "mat3",
-            "internal"
+            "internal",
+            "return",
+            "const"
         };
 
     bool Builtins::IsBuiltin(const std::string& str)

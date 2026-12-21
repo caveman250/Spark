@@ -38,7 +38,7 @@ namespace se::asset::shader::compiler
                     }
 
                     // insert local variable declaration for port being removed
-                    main.second->m_Children.insert(main.second->m_Children.begin(), std::make_shared<ast::VariableDeclarationNode>(newName, port->GetVar()));
+                    main.second->m_Children.insert(main.second->m_Children.begin(), std::make_shared<ast::VariableDeclarationNode>(newName, port->GetVar(), false));
                     main.second->m_Children.insert(main.second->m_Children.begin() + 1, std::make_shared<ast::EndOfExpressionNode>());
 
                     // mark for removal

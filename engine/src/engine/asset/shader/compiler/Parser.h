@@ -28,10 +28,12 @@ namespace se::asset::shader::compiler
         bool ProcessUniformDeclaration(const Token& token, ast::AstType& returnType, ParseError& outError);
         bool ProcessSettingDeclaration(const Token& token, ast::AstType& returnType, ParseError& outError);
         bool ProcessTextureRead(const Token& token, ParseError& outError);
-        bool ProcessVariableDeclaration(const Token& token, ParseError& outError);
+        bool ProcessVariableDeclaration(const Token& token, bool isConst, ParseError& outError);
         bool ProcessFunctionDeclaration(const Token& token, ParseError& outError);
         bool ProcessEndOfFunctionDeclaration(const Token& token, ParseError& outError);
         bool ProcessPropertyAccess(const Token& token, ast::AstType& returnType, ParseError& outError);
+        bool ProcessReturnStatement(ParseError& outError);
+        bool ProcessFunctionCall(const Token& nameToken, ast::AstType& outReturnType, ParseError& outError);
 
         template <typename T, size_t Size>
         bool ProcessFunc(const Token& token,
