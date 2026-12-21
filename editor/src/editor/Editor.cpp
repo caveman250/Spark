@@ -170,13 +170,13 @@ namespace se::editor
     void Editor::Render()
     {
         auto* renderer = render::Renderer::Get<render::Renderer>();
-        m_OffscreenRenderGroup = renderer->AllocRenderGroup(0);
+        m_OffscreenRenderGroup = renderer->AllocRenderGroup(render::RenderStage::Main3D, 0);
         renderer->SetFrameBuffer(m_OffscreenRenderGroup, m_FrameBuffer);
         renderer->Submit<render::commands::Clear>(m_OffscreenRenderGroup, true, true, math::Vec4(0.1f, 0.1f, 0.1f, 1.0f));
 
         if (m_Mode == EditorMode::Prefab)
         {
-            m_PrefabRenderGroup = renderer->AllocRenderGroup(0);
+            m_PrefabRenderGroup = renderer->AllocRenderGroup(render::RenderStage::Main3D, 0);
             renderer->SetFrameBuffer(m_PrefabRenderGroup, m_PrefabFrameBuffer);
             renderer->Submit<render::commands::Clear>(m_PrefabRenderGroup, true, true, math::Vec4(0.2f, 0.2f, 0.6f, 1.0f));
         }
@@ -375,13 +375,13 @@ namespace se::editor
         {
             m_FrameBuffer.reset();
         }
-        m_FrameBuffer = render::FrameBuffer::CreateFrameBuffer({ x, y });
+        m_FrameBuffer = render::FrameBuffer::CreateFrameBuffer(asset::texture::Format::BGRA8, asset::texture::Format::Depth16, { x, y });
 
         if (m_PrefabFrameBuffer)
         {
             m_PrefabFrameBuffer.reset();
         }
-        m_PrefabFrameBuffer = render::FrameBuffer::CreateFrameBuffer({ x, y });
+        m_PrefabFrameBuffer = render::FrameBuffer::CreateFrameBuffer(asset::texture::Format::BGRA8, asset::texture::Format::Depth16, { x, y });
     }
 
     void Editor::ToggleGameMode()

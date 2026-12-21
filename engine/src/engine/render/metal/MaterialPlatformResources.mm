@@ -31,7 +31,9 @@ namespace se::render::metal
 
     void MaterialPlatformResources::CreatePlatformResources(const std::string& vert,
                                                             const std::string& frag,
-                                                            const render::RenderState& rs)
+                                                            const render::RenderState& rs,
+                                                            asset::texture::Format colorFormat,
+                                                            asset::texture::Format depthFormat)
     {
         EASY_FUNCTION();
 
@@ -63,13 +65,28 @@ namespace se::render::metal
         [desc setVertexFunction:vertexFn];
         [desc setFragmentFunction:fragFn];
 
-        MTLRenderPipelineColorAttachmentDescriptor* colorAttachment = [[desc colorAttachments] objectAtIndexedSubscript:0];
-        [colorAttachment setPixelFormat:MTLPixelFormatBGRA8Unorm];
-        [desc setDepthAttachmentPixelFormat:MTLPixelFormatDepth16Unorm];
+        if (colorFormat != se::asset::texture::Format::None)
+        {
+            MTLRenderPipelineColorAttachmentDescriptor* colorAttachment = [[desc colorAttachments] objectAtIndexedSubscript:0];
+            [colorAttachment setPixelFormat:TextureFormatToMetalFormat(colorFormat)];
+            [colorAttachment setBlendingEnabled:rs.dstBlend != BlendMode::None];
+            [colorAttachment setSourceRGBBlendFactor:BlendModeToMtl(rs.srcBlend)];
+            [colorAttachment setDestinationRGBBlendFactor:BlendModeToMtl(rs.dstBlend)];
+        }
+        else
+        {
+            MTLRenderPipelineColorAttachmentDescriptor* colorAttachment = [[desc colorAttachments] objectAtIndexedSubscript:0];
+            [colorAttachment setPixelFormat:MTLPixelFormatInvalid];
+        }
 
-        [colorAttachment setBlendingEnabled:rs.dstBlend != BlendMode::None];
-        [colorAttachment setSourceRGBBlendFactor:BlendModeToMtl(rs.srcBlend)];
-        [colorAttachment setDestinationRGBBlendFactor:BlendModeToMtl(rs.dstBlend)];
+        if (depthFormat != se::asset::texture::Format::None)
+        {
+            [desc setDepthAttachmentPixelFormat:TextureFormatToMetalFormat(depthFormat)];
+        }
+        else
+        {
+            [desc setDepthAttachmentPixelFormat:MTLPixelFormatInvalid];
+        }
 
         m_RenderPipelineState = [device newRenderPipelineStateWithDescriptor:desc error:&error];
         if (!m_RenderPipelineState)

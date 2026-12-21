@@ -6,6 +6,7 @@
 #include "engine/asset/AssetReference.h"
 #include "engine/asset/shader/Shader.h"
 #include "engine/asset/shader/ShaderSettings.h"
+#include "engine/asset/texture/Format.h"
 
 namespace se::asset::shader::ast
 {
@@ -61,6 +62,12 @@ namespace se::render
 
         SPARK_MEMBER(Serialized)
         UniformStorage m_UniformDefaults = {};
+
+        SPARK_MEMBER(Serialized)
+        asset::texture::Format m_ColorFormat = asset::texture::Format::BGRA8;
+
+        SPARK_MEMBER(Serialized)
+        asset::texture::Format m_DepthFormat = asset::texture::Format::Depth16;
 
         LightSetup m_CachedLightSetup = {};
         bool m_PlatformResourcesCreated = false;

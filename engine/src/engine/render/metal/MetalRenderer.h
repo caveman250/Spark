@@ -17,6 +17,9 @@ namespace se::render::metal
         void Render() override;
         bool SupportsMultiThreadedRendering() const override;
 
+        void BeginDebugEvent(const char* name) override;
+        void EndDebugEvent() override;
+
         void SetClearColour(const math::Vec4& colour);
 
         MTLDevicePtr GetDevice() const { return m_Device; }
@@ -26,6 +29,7 @@ namespace se::render::metal
     private:
         MTLDevicePtr m_Device = nullptr;
         MTLCommandQueuePtr m_CommandQueue = nullptr;
+        MTLCommandBufferPtr m_CommandBuffer = nullptr;
         MTLRenderCommandEncoderPtr m_CommandEncoder = nullptr;
         MTLRenderPassDescriptorPtr m_CurrentRenderPassDescriptor = nullptr;
     };

@@ -15,6 +15,13 @@ namespace se::render::components
         SPARK_MEMBER(Serialized)
         math::Vec3 color;
 
+        SPARK_MEMBER(Serialized)
+        bool castShadow;
+
+        std::shared_ptr<FrameBuffer> shadowMap = nullptr;
+        uint64_t shadowMapOwner = 0;
+        size_t renderGroup = 0;
+
 #if SPARK_EDITOR
         std::shared_ptr<MaterialInstance> iconMaterial = {};
         std::shared_ptr<VertexBuffer> vertBuffer = {};

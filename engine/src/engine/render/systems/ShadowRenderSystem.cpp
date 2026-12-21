@@ -1,0 +1,92 @@
+#include "spark.h"
+
+#include "ShadowRenderSystem.h"
+
+#include "MeshRenderSystem.h"
+#include "MeshUpdateSystem.h"
+#include "engine/Application.h"
+#include "engine/asset/AssetManager.h"
+#include "engine/camera/ActiveCameraComponent.h"
+#include "engine/ecs/components/MeshComponent.h"
+#include "engine/ecs/components/TransformComponent.h"
+#include "engine/ecs/util/SystemUtil.h"
+#include "engine/render/MaterialInstance.h"
+#include "engine/render/Renderer.h"
+#include "engine/render/singleton_components/MeshRenderComponent.h"
+
+using namespace se;
+using namespace se::ecs::components;
+
+namespace se::render::systems
+{
+    ecs::SystemDeclaration ShadowRenderSystem::GetSystemDeclaration()
+    {
+        return ecs::SystemDeclaration("ShadowRenderSystem")
+                    .WithComponent<const TransformComponent>()
+                    .WithComponent<MeshComponent>()
+                    .WithSingletonComponent<const camera::ActiveCameraComponent>()
+                    .WithSingletonComponent<singleton_components::MeshRenderComponent>();
+    }
+
+    void ShadowRenderSystem::OnRender(const ecs::QueryResults& results)
+    {
+        EASY_BLOCK("ShadowRenderSystem::OnRender");
+        auto renderer = Renderer::Get<Renderer>();
+        const auto updateMode = renderer->SupportsMultiThreadedRendering() ? ecs::UpdateMode::MultiThreaded : ecs::UpdateMode::SingleThreaded;
+
+        const auto& lightSetup = renderer->GetLightSetup();
+        for (size_t lightIndex = 0; lightIndex < lightSetup.dirLights.size(); ++lightIndex)
+        {
+            const auto& dirLight = lightSetup.dirLights[lightIndex];
+            if (!dirLight.castShadow)
+            {
+                continue;
+            }
+
+            renderer->SetFrameBuffer(dirLight.renderGroup, dirLight.shadowMap);
+
+            const math::Mat4 lightView = dirLight.view;
+            const math::Mat4 lightProj = dirLight.proj;
+
+            ecs::ForEachArcheType(results, updateMode, false, [renderer, lightIndex, &dirLight, &lightView, &lightProj](const ecs::SystemUpdateData& updateData)
+            {
+                auto* meshes = updateData.GetComponentArray<MeshComponent>();
+                const auto* transforms = updateData.GetComponentArray<const TransformComponent>();
+                const auto* camera = updateData.GetSingletonComponent<const camera::ActiveCameraComponent>();
+                const auto& entities = updateData.GetEntities();
+                for (size_t i = 0; i < entities.size(); ++i)
+                {
+                    const auto& transform = transforms[i];
+                    auto& meshComp = meshes[i];
+
+                    if (!meshComp.visible || !meshComp.vertexBuffer || !meshComp.indexBuffer)
+                    {
+                        continue;
+                    }
+
+                    if (meshComp.shadowMaterialInstances.size() <= lightIndex)
+                    {
+                        meshComp.shadowMaterialInstances.resize(lightIndex + 1);
+                    }
+
+                    auto& shadowMaterial = meshComp.shadowMaterialInstances[lightIndex];
+                    if (!shadowMaterial)
+                    {
+                        shadowMaterial = std::make_shared<MaterialInstance>(asset::AssetManager::Get()->GetAsset<Material>("/engine_assets/materials/M_DefaultShadow.sass"));
+                    }
+
+                    EASY_BLOCK("Set Uniforms")
+
+                    math::Mat4 inverseModel = transform.worldTransform;
+                    inverseModel = math::Inverse(inverseModel);
+                    shadowMaterial->SetUniform("inverseModel", 1, &inverseModel, true);
+                    shadowMaterial->SetUniform("model", 1, &transform.worldTransform, true);
+                    shadowMaterial->SetUniform("view", 1, &lightView, true);
+                    shadowMaterial->SetUniform("proj", 1, &lightProj, true);
+
+                    renderer->Submit<commands::SubmitGeo>(dirLight.renderGroup, shadowMaterial, meshComp.vertexBuffer, meshComp.indexBuffer, transform.pos);
+                }
+            });
+        }
+    }
+}

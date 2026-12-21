@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark.h"
+#include "engine/asset/texture/Format.h"
 #include "engine/math/math.h"
 
 namespace se::asset
@@ -13,9 +14,9 @@ namespace se::render
     class FrameBuffer
     {
     public:
-        explicit FrameBuffer(const math::IntVec2& size);
+        explicit FrameBuffer(asset::texture::Format colorFormat, asset::texture::Format depthFormat, const math::IntVec2& size);
         virtual ~FrameBuffer() = default;
-        static std::shared_ptr<FrameBuffer> CreateFrameBuffer(const math::IntVec2& size);
+        static std::shared_ptr<FrameBuffer> CreateFrameBuffer(asset::texture::Format colorFormat, asset::texture::Format depthFormat, const math::IntVec2& size);
         virtual void PreRender() = 0;
         virtual void Bind() = 0;
         virtual void UnBind() = 0;

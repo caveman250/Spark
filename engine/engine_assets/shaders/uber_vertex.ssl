@@ -11,6 +11,7 @@ port(FragmentUV) out vec2 outUV;
 port(FragMetallic) out float outMetal;
 port(FragEmission) out vec3 outEmission;
 port(FragSmoothness) out float outSmoothness;
+port(FragOcclusion) out float outOcclusion;
 
 uniform internal mat4 inverseModel;
 uniform internal mat4 model;
@@ -32,4 +33,5 @@ void main()
     outMetal = 0.f;
     outSmoothness = 0.2f;
     outEmission = vec3(0.f, 0.f, 0.f);
+    outOcclusion = 1.f;
 }

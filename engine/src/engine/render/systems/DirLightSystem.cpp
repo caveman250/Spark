@@ -36,7 +36,7 @@ namespace se::render::systems
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [renderer](const ecs::SystemUpdateData& updateData)
         {
             const auto* transforms = updateData.GetComponentArray<const ecs::components::TransformComponent>();
-            const auto* dirLights = updateData.GetComponentArray<components::DirLightComponent>();
+            auto* dirLights = updateData.GetComponentArray<components::DirLightComponent>();
             const auto& entities = updateData.GetEntities();
             for (size_t i = 0; i < entities.size(); ++i)
             {
@@ -44,7 +44,37 @@ namespace se::render::systems
 
                 math::Vec3 forward(transform.transform[2][0], transform.transform[2][1], transform.transform[2][2]);
 
-                renderer->AddDirLight( DirLight{ forward, dirLights[i].color });
+                if (dirLights[i].castShadow)
+                {
+                    const uint64_t ownerId = entities[i];
+                    if (!dirLights[i].shadowMap || dirLights[i].shadowMapOwner != ownerId)
+                    {
+                        dirLights[i].shadowMapOwner = ownerId;
+                        dirLights[i].shadowMap = FrameBuffer::CreateFrameBuffer(asset::texture::Format::None, asset::texture::Format::Depth16, math::IntVec2(1024, 1024));
+                    }
+                    dirLights[i].renderGroup = renderer->AllocRenderGroup(RenderStage::Shadows, 0);
+                }
+
+                const math::Vec3 lightDir = math::Normalized(forward); // (-0.42, -0.64, 0.64)
+                const math::Vec3 target = math::Vec3(0.f, 0.f, 0.f);        // or camera->pos
+                const math::Vec3 lightPos = target - lightDir * 50.f;
+                const math::Vec3 up = (std::abs(lightDir.y) > 0.99f)
+                    ? math::Vec3(0.f, 0.f, 1.f)
+                    : math::Vec3(0.f, 1.f, 0.f);
+
+                const math::Mat4 lightView = math::LookAt(lightPos, target, up);
+
+                // Build orthographic projection matrix for the directional light
+                constexpr float halfSize = 40.0f;
+                constexpr int shadowMapSize = 1024;
+                constexpr float nearPlane = 1.0f;
+                constexpr float farPlane = 150.0f;
+                const math::Mat4 lightProj = math::Ortho(-halfSize, halfSize, -halfSize, halfSize, nearPlane, farPlane);
+
+                const math::Mat4 lightViewProj = lightProj * lightView;
+
+                renderer->AddDirLight( DirLight{ lightDir, dirLights[i].color, dirLights[i].castShadow, dirLights[i].shadowMap, dirLights[i].renderGroup, lightView, lightProj, lightViewProj,
+                                              (2.f * halfSize) / static_cast<float>(shadowMapSize), 1.f / (farPlane - nearPlane) } );
             }
         });
     }

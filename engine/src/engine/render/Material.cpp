@@ -93,7 +93,7 @@ namespace se::render
         m_VertUniforms = context.vertShader->GetUniformVariables();
         m_FragUniforms = context.fragShader->GetUniformVariables();
 
-        m_PlatformResources->CreatePlatformResources(vert.value(), frag.value(), m_RenderState);
+        m_PlatformResources->CreatePlatformResources(vert.value(), frag.value(), m_RenderState, m_ColorFormat, m_DepthFormat);
         m_PlatformResourcesCreated = true;
     }
 

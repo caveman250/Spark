@@ -56,6 +56,8 @@ namespace se::ecs::components
         SPARK_MEMBER()
         std::shared_ptr<render::MaterialInstance> materialInstance = {};
 
+        std::vector<std::shared_ptr<render::MaterialInstance>> shadowMaterialInstances = {};
+
         std::shared_ptr<render::VertexBuffer> vertexBuffer = {};
         std::shared_ptr<render::IndexBuffer> indexBuffer = {};
         geo::OBB obb = {};

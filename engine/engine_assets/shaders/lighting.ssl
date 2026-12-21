@@ -23,8 +23,17 @@ uniform internal float pointLightPowers[numPointLights];
 uniform internal vec3 dirLights[numDirLights];
 uniform internal vec3 dirLightColors[numDirLights];
 
+uniform internal sampler2DDepth dirShadowMap[numDirLights];
+uniform internal mat4 dirLightViewProj[numDirLights];
+uniform internal vec3 dirShadowParams[numDirLights];
+uniform internal int dirLightCastShadow[numDirLights];
+
 const float PI = 3.14159265359;
 const float MIN_ROUGHNESS = 0.045;
+
+const float SHADOW_NORMAL_BIAS_TEXELS = 3.0;
+const float SHADOW_DEPTH_BIAS_TEXELS = 2.0;
+const float SHADOW_SLOPE_BIAS_TEXELS = 2.0;
 
 float DistributionGGX(vec3 N, vec3 H, float roughness)
 {
@@ -114,6 +123,60 @@ void main()
     {
         vec3 L = normalize(-dirLights[i]);
         vec3 radiance = dirLightColors[i];
+
+        float shadowAtten = 1.0;
+        if (dirLightCastShadow[i] > 0)
+        {
+            vec3 shadowParams = dirShadowParams[i];
+            float texelWorld = shadowParams.x;
+            float depthPerWorld = shadowParams.y;
+            float cosTheta = clamp(dot(N, L), 0.0, 1.0);
+            float sinTheta = sqrt(1.0 - cosTheta * cosTheta);
+            float tanTheta = min(sinTheta / max(cosTheta, 0.05), 4.0);
+
+            vec3 shadowWorldPos = inWorldPos.xyz + N * (texelWorld * SHADOW_NORMAL_BIAS_TEXELS * sinTheta);
+            vec4 lightSpacePos = dirLightViewProj[i] * vec4(shadowWorldPos, 1.0);
+            vec3 projCoords = lightSpacePos.xyz / lightSpacePos.w;
+            vec2 shadowUV = vec2(projCoords.x * 0.5 + 0.5, 1.0 - (projCoords.y * 0.5 + 0.5));
+            float currentDepth = projCoords.z;
+
+            if (shadowUV.x >= 0.0 && shadowUV.x <= 1.0 && shadowUV.y >= 0.0 && shadowUV.y <= 1.0 && currentDepth >= 0.0 && currentDepth <= 1.0)
+            {
+                float bias = texelWorld * depthPerWorld * (SHADOW_DEPTH_BIAS_TEXELS + SHADOW_SLOPE_BIAS_TEXELS * tanTheta);
+                float compareDepth = currentDepth - bias;
+
+                float tx = 1.0 / 1024.0;
+                float ty = 1.0 / 1024.0;
+
+                vec2 uv0 = shadowUV + vec2(-tx, -ty);
+                vec2 uv1 = shadowUV + vec2(0.0, -ty);
+                vec2 uv2 = shadowUV + vec2( tx, -ty);
+                vec2 uv3 = shadowUV + vec2(-tx, 0.0);
+                vec2 uv5 = shadowUV + vec2( tx, 0.0);
+                vec2 uv6 = shadowUV + vec2(-tx,  ty);
+                vec2 uv7 = shadowUV + vec2(0.0,  ty);
+                vec2 uv8 = shadowUV + vec2( tx,  ty);
+
+                float shadow = 0.0;
+                shadow += textureCompare(dirShadowMap[i], uv0, compareDepth) * 1.0;
+                shadow += textureCompare(dirShadowMap[i], uv1, compareDepth) * 2.0;
+                shadow += textureCompare(dirShadowMap[i], uv2, compareDepth) * 1.0;
+
+                shadow += textureCompare(dirShadowMap[i], uv3, compareDepth) * 2.0;
+                shadow += textureCompare(dirShadowMap[i], shadowUV, compareDepth) * 4.0;
+                shadow += textureCompare(dirShadowMap[i], uv5, compareDepth) * 2.0;
+
+                shadow += textureCompare(dirShadowMap[i], uv6, compareDepth) * 1.0;
+                shadow += textureCompare(dirShadowMap[i], uv7, compareDepth) * 2.0;
+                shadow += textureCompare(dirShadowMap[i], uv8, compareDepth) * 1.0;
+
+                shadow = shadow / 16.0;
+                shadowAtten = lerp(1.0, shadow, clamp(1.0, 0.0, 1.0));
+            }
+        }
+
+        radiance *= shadowAtten;
+
         Lo += EvaluatePBR(N, V, L, radiance, albedo, metallic, roughness, F0);
     }
 

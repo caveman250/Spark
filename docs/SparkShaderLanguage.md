@@ -54,6 +54,7 @@
     - [mat3](#mat3)
     - [mat4](#mat4)
     - [sampler2D](#sampler2d)
+    - [sampler2DDepth](#sampler2ddepth)
   - [Methods](#methods)
     - [clamp](#clamp)
       - [Parameters](#parameters)
@@ -99,6 +100,7 @@
         - [t](#t)
       - [Description](#description-8)
     - [texture](#texture)
+    - [textureCompare](#texturecompare)
 
 ## Language Syntax
 
@@ -534,6 +536,15 @@ void main()
 
 See [texture](#texture) for more details.
 
+### sampler2DDepth
+
+Represents a sampler for a 2d depth texture, such as a shadow map. Only supported as a uniform value and can be declared as an array.
+Depth samplers can only be read with [textureCompare](#texturecompare).
+
+```glsl
+uniform sampler2DDepth shadowMap;
+```
+
 ## Methods
 
 Spark provides several built in methods outlined below.
@@ -778,3 +789,22 @@ float opacity = smoothstep(edgeDistance, edgeDistance, t);
 ### texture
 
 TODO
+
+### textureCompare
+
+Compares a reference depth against a depth texture using hardware filtering, returning a float between 0 and 1.
+A result of 1 means the reference depth is less than or equal to the stored depth (lit), 0 means it is greater (in shadow).
+Values between are produced by bilinear filtering of the comparison results.
+
+```glsl
+uniform sampler2DDepth shadowMap;
+
+void main()
+{
+  vec2 uv = vec2(0.5, 0.5);
+  float refDepth = 0.4;
+  float lit = textureCompare(shadowMap, uv, refDepth);
+}
+```
+
+The sampler must be a `sampler2DDepth`, and the uv and reference depth must be variables.

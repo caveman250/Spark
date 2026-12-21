@@ -54,7 +54,7 @@ namespace se::render
     {
         EASY_BLOCK("Renderer::Update");
         m_LightSetup.Reset();
-        m_DefaultRenderGroup = AllocRenderGroup(0);
+        m_DefaultRenderGroup = AllocRenderGroup(render::RenderStage::Main3D, 0);
         Submit<commands::Clear>(true, true, math::Vec4(0.1f, 0.1f, 0.1f, 1.f));
     }
 
@@ -122,11 +122,16 @@ namespace se::render
     void Renderer::ExecuteDrawCommands()
     {
         EASY_FUNCTION();
-        std::set<render::FrameBuffer*> frameBuffers = {};
+        std::vector<render::FrameBuffer*> frameBuffers = {};
 
         EASY_BLOCK("Sort Draw Calls")
         std::ranges::sort(m_RenderGroups, [](const RenderGroup& lhs, const RenderGroup& rhs)
         {
+            if (lhs.stage != rhs.stage)
+            {
+                return lhs.stage > rhs.stage;
+            }
+
             if (lhs.frameBuffer != rhs.frameBuffer)
             {
                 return lhs.frameBuffer < rhs.frameBuffer;
@@ -137,11 +142,12 @@ namespace se::render
         EASY_END_BLOCK
 
         EASY_BLOCK("Prepare framebuffers")
-        for (const auto& renderGroup : m_RenderGroups)
+        for (int i = static_cast<int>(m_RenderGroups.size()) - 1; i >= 0; --i)
         {
-            if (renderGroup.frameBuffer)
+            auto* frameBuffer = m_RenderGroups[i].frameBuffer.get();
+            if (frameBuffer && std::ranges::find(frameBuffers, frameBuffer) == frameBuffers.end())
             {
-                frameBuffers.insert(renderGroup.frameBuffer.get());
+                frameBuffers.push_back(frameBuffer);
             }
         }
 
@@ -156,6 +162,22 @@ namespace se::render
             EASY_BLOCK("Render Group")
             auto& renderGroup = m_RenderGroups[i];
             m_ActiveRenderGroup = i;
+            m_CachedRenderState = {};
+
+            const char* groupName = "Render Group";
+            switch (renderGroup.stage)
+            {
+            case RenderStage::Shadows:
+                groupName = "Shadows";
+                break;
+            case RenderStage::Main3D:
+                groupName = "Main3D";
+                break;
+            case RenderStage::UI:
+                groupName = "UI";
+                break;
+            }
+            BeginDebugEvent(groupName);
             if (renderGroup.frameBuffer)
             {
                 EASY_BLOCK("Bind Framebuffer")
@@ -173,6 +195,7 @@ namespace se::render
                 renderGroup.frameBuffer->UnBind();
             }
             EASY_END_BLOCK
+            EndDebugEvent();
         }
 
         EASY_BLOCK("Commit framebuffers")
@@ -190,12 +213,13 @@ namespace se::render
         m_RenderCommandMutex.unlock();
     }
 
-    size_t Renderer::AllocRenderGroup(int layer)
+    size_t Renderer::AllocRenderGroup(RenderStage stage, int layer)
     {
         m_RenderGroupMutex.lock();
         auto& renderGroup = m_RenderGroups.emplace_back();
         m_RenderGroupMutex.unlock();
         renderGroup.layer = layer;
+        renderGroup.stage = stage;
         return m_RenderGroups.size() - 1;
     }
 

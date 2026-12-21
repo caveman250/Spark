@@ -17,5 +17,8 @@ namespace se::render
 
         SPARK_MEMBER(Serialized)
         float power;
+
+        SPARK_MEMBER(Serialized)
+        bool castShadow;
     };
 }

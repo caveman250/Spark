@@ -19,6 +19,9 @@ namespace se::render::components
         SPARK_MEMBER(Serialized)
         float power = 5.f;
 
+        SPARK_MEMBER(Serialized)
+        bool castShadow = false;
+
 #if SPARK_EDITOR
         std::shared_ptr<MaterialInstance> iconMaterial = {};
         std::shared_ptr<VertexBuffer> vertBuffer = {};

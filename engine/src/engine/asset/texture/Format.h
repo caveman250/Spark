@@ -7,6 +7,7 @@ namespace se::asset::texture
     SPARK_ENUM()
     enum class Format
     {
+        None,
         R8,
         BGRA8,
         RGBA8,

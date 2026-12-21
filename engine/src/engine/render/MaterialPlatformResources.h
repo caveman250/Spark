@@ -3,6 +3,7 @@
 #include "RenderState.h"
 #include "spark.h"
 #include "VertexBuffer.h"
+#include "engine/asset/texture/Format.h"
 
 namespace se::render
 {
@@ -13,7 +14,9 @@ namespace se::render
         virtual void Bind() = 0;
         virtual void CreatePlatformResources(const std::string& vert,
             const std::string& frag,
-            const RenderState& rs) = 0;
+            const RenderState& rs,
+            asset::texture::Format colorFormat,
+            asset::texture::Format depthFormat) = 0;
         virtual void DestroyPlatformResources() = 0;
         virtual void ApplyDepthStencil(const RenderState& rs) = 0;
         virtual void ApplyBlendMode(BlendMode src, BlendMode dest) = 0;

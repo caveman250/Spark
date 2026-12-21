@@ -27,7 +27,7 @@ namespace se::asset::shader::compiler
         bool ProcessPortDeclaration(const Token& token, ast::AstType& returnType, ParseError& outError);
         bool ProcessUniformDeclaration(const Token& token, ast::AstType& returnType, ParseError& outError);
         bool ProcessSettingDeclaration(const Token& token, ast::AstType& returnType, ParseError& outError);
-        bool ProcessTextureRead(const Token& token, ParseError& outError);
+        bool ProcessTextureRead(const Token& token, bool compare, ParseError& outError);
         bool ProcessVariableDeclaration(const Token& token, bool isConst, ParseError& outError);
         bool ProcessFunctionDeclaration(const Token& token, ParseError& outError);
         bool ProcessEndOfFunctionDeclaration(const Token& token, ParseError& outError);

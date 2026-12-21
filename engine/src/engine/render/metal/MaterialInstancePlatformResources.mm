@@ -27,9 +27,12 @@ namespace se::render::metal
         auto commandEncoder = (id<MTLRenderCommandEncoder>)renderer->GetCurrentCommandEncoder();
         auto device = (id<MTLDevice>)renderer->GetDevice();
 
-        for (size_t i = 0; i < m_Textures.size(); ++i)
+        for (size_t i = 0; i < m_BoundTextures.size(); ++i)
         {
-            m_Textures[i].second->Bind(i);
+            if (m_BoundTextures[i])
+            {
+                m_BoundTextures[i]->Bind(i);
+            }
         }
 
         if (m_VertexUniformsSize > 0 && !m_VertexUniformBufferGpu)
@@ -74,6 +77,10 @@ namespace se::render::metal
             {
                 auto varSize = asset::shader::ast::TypeUtil::GetTypePaddedSize(uniform.var.type);
                 auto alignment = asset::shader::ast::TypeUtil::GetTypeMetalAlignment(uniform.var.type);
+                if (alignment == 0)
+                {
+                    continue;
+                }
                 int remainder = m_VertexUniformsSize % static_cast<int>(alignment);
                 if (remainder > 0)
                 {
@@ -98,6 +105,10 @@ namespace se::render::metal
             {
                 auto varSize = asset::shader::ast::TypeUtil::GetTypePaddedSize(uniform.var.type);
                 auto alignment = asset::shader::ast::TypeUtil::GetTypeMetalAlignment(uniform.var.type);
+                if (alignment == 0)
+                {
+                    continue;
+                }
                 int remainder = m_FragmentUniformsSize % static_cast<int>(alignment);
                 if (remainder > 0)
                 {
@@ -113,6 +124,33 @@ namespace se::render::metal
             }
         }
         m_FragmentUniformBufferCpu = static_cast<uint8_t*>(malloc(m_FragmentUniformsSize));
+
+        size_t nextTextureSlot = 0;
+        for (const auto& [name, uniform] : fragUniforms)
+        {
+            const bool isDepth = uniform.var.type == asset::shader::ast::AstType::Sampler2DDepth;
+            if (uniform.var.type != asset::shader::ast::AstType::Sampler2D && !isDepth)
+            {
+                continue;
+            }
+
+            TextureSlot slot;
+            slot.first = nextTextureSlot;
+            slot.count = uniform.var.arraySizeConstant > 0 ? static_cast<size_t>(uniform.var.arraySizeConstant) : 1;
+            slot.depth = isDepth;
+            m_TextureSlots[name] = slot;
+            nextTextureSlot += slot.count;
+        }
+
+        m_BoundTextures.assign(nextTextureSlot, nullptr);
+        m_BoundTextureIsDepth.assign(nextTextureSlot, false);
+        for (const auto& slot : m_TextureSlots | std::views::values)
+        {
+            for (size_t i = 0; i < slot.count; ++i)
+            {
+                m_BoundTextureIsDepth[slot.first + i] = slot.depth;
+            }
+        }
     }
 
     void MaterialInstancePlatformResources::DestroyPlatformResources()
@@ -134,45 +172,47 @@ namespace se::render::metal
         switch (type)
         {
         case asset::shader::ast::AstType::Sampler2D:
-        {
-            SPARK_ASSERT(count == 1, "Setting arrays of texture uniforms not supported.");
-            const auto& texture = *reinterpret_cast<const std::shared_ptr<asset::Texture>*>(value);
-            if (!texture)
-            {
-                return;
-            }
-
-            const auto& platformResource = texture->GetPlatformResource();
-            auto it = std::ranges::find_if(m_Textures, [name](const auto& kvp){ return kvp.first == name; });
-            if (it != m_Textures.end())
-            {
-                it->second = platformResource;
-            }
-            else
-            {
-                m_Textures.push_back(std::make_pair(name, platformResource));
-            }
-            break;
-        }
         case asset::shader::ast::AstType::Sampler2DReference:
         {
-            SPARK_ASSERT(count == 1, "Setting arrays of texture uniforms not supported.");
-            const asset::AssetReference<asset::Texture>* textureRef = static_cast<const asset::AssetReference<asset::Texture>*>(value);
-            if (!textureRef || !textureRef->IsSet())
+            const auto slotIt = m_TextureSlots.find(name);
+            if (slotIt == m_TextureSlots.end())
             {
-                return;
+                break;
             }
 
-            auto texture = textureRef->GetAsset();
-            const auto& platformResource = texture->GetPlatformResource();
-            auto it = std::ranges::find_if(m_Textures, [name](const auto& kvp){ return kvp.first == name; });
-            if (it != m_Textures.end())
+            const TextureSlot& slot = slotIt->second;
+            SPARK_ASSERT(static_cast<size_t>(count) <= slot.count, "More textures set than the shader declares for this uniform.");
+            for (int i = 0; i < count && static_cast<size_t>(i) < slot.count; ++i)
             {
-                it->second = platformResource;
-            }
-            else
-            {
-                m_Textures.push_back(std::make_pair(name, platformResource));
+                std::shared_ptr<asset::Texture> texture = nullptr;
+                if (type == asset::shader::ast::AstType::Sampler2D)
+                {
+                    texture = static_cast<const std::shared_ptr<asset::Texture>*>(value)[i];
+                }
+                else
+                {
+                    const auto& textureRef = static_cast<const asset::AssetReference<asset::Texture>*>(value)[i];
+                    if (textureRef.IsSet())
+                    {
+                        texture = textureRef.GetAsset();
+                    }
+                }
+
+                std::shared_ptr<render::TextureResource> resource = nullptr;
+                if (texture)
+                {
+                    const bool textureIsDepth = texture->GetFormat() == asset::texture::Format::Depth16;
+                    if (textureIsDepth != slot.depth)
+                    {
+                        debug::Log::Error("MaterialInstance::SetUniform - Texture type mismatch for '{}': shader expects a {} texture.", name, slot.depth ? "depth" : "colour");
+                    }
+                    else
+                    {
+                        resource = texture->GetPlatformResource();
+                    }
+                }
+
+                m_BoundTextures[slot.first + i] = resource;
             }
             break;
         }

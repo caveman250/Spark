@@ -59,7 +59,10 @@ namespace se::render
         void AddPointLight(const PointLight& light);
         void AddDirLight(const DirLight& light);
 
-        size_t AllocRenderGroup(int layer);
+        virtual void BeginDebugEvent(const char* name) = 0;
+        virtual void EndDebugEvent() = 0;
+
+        size_t AllocRenderGroup(RenderStage stage, int layer);
         size_t GetDefaultRenderGroup() { return m_DefaultRenderGroup; }
 
         virtual void SetFrameBuffer(size_t group, const std::shared_ptr<FrameBuffer>& fb);

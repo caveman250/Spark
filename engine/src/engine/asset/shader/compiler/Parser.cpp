@@ -432,7 +432,12 @@ namespace se::asset::shader::compiler
         else if (token.value == "texture")
         {
             returnType = ast::AstType::Vec4;
-            return ProcessTextureRead(token, outError);
+            return ProcessTextureRead(token, false, outError);
+        }
+        else if (token.value == "textureCompare")
+        {
+            returnType = ast::AstType::Float;
+            return ProcessTextureRead(token, true, outError);
         }
         else if (token.value == "length")
         {
@@ -1582,7 +1587,7 @@ namespace se::asset::shader::compiler
         return true;
     }
 
-    bool Parser::ProcessTextureRead(const Token&, ParseError& outError)
+    bool Parser::ProcessTextureRead(const Token&, bool compare, ParseError& outError)
     {
         if (!ExpectAndConsume({TokenType::Syntax}, {"("}, outError))
         {
@@ -1594,6 +1599,7 @@ namespace se::asset::shader::compiler
         {
             return false;
         }
+
         auto texVarInfo = m_Shader.FindVariable(textureVariableToken.value);
         if (!texVarInfo.has_value())
         {
@@ -1603,13 +1609,39 @@ namespace se::asset::shader::compiler
             };
             return false;
         }
-        if (texVarInfo.value().type != ast::AstType::Sampler2D)
+        const ast::AstType expectedSamplerType = compare ? ast::AstType::Sampler2DDepth : ast::AstType::Sampler2D;
+        if (texVarInfo.value().type != expectedSamplerType)
         {
             outError = {
                 textureVariableToken.line, textureVariableToken.pos,
-                std::format("Unexpected type: {} Expected: sampler2D", ast::TypeUtil::TypeToGlsl(texVarInfo.value().type))
+                std::format("Unexpected type: {} Expected: {}", ast::TypeUtil::TypeToGlsl(texVarInfo.value().type), compare ? "sampler2DDepth (use textureCompare)" : "sampler2D (use texture)")
             };
             return false;
+        }
+
+        int arrayIndex = -1;
+        std::string arrayIndexVar;
+        if (Peek({TokenType::Syntax}, {"["}))
+        {
+            m_Lexer.ConsumeToken(); // '['
+            Token sizeArg;
+            if (!ExpectedGetAndConsume({TokenType::Identifier, TokenType::NumericLiteral}, {}, sizeArg, outError))
+            {
+                return false;
+            }
+            if (sizeArg.type == TokenType::NumericLiteral)
+            {
+                arrayIndex = std::stoi(sizeArg.value);
+            }
+            else
+            {
+                arrayIndexVar = sizeArg.value;
+            }
+
+            if (!ExpectAndConsume({TokenType::Syntax}, {"]"}, outError))
+            {
+                return false;
+            }
         }
 
         if (!ExpectAndConsume({TokenType::Syntax}, {","}, outError))
@@ -1628,7 +1660,7 @@ namespace se::asset::shader::compiler
         {
             outError = {
                 textureVariableToken.line, textureVariableToken.pos,
-                std::format("Undefined variable: {}", textureVariableToken.value)
+                std::format("Undefined variable: {}", uvVariableToken.value)
             };
             return false;
         }
@@ -1641,13 +1673,46 @@ namespace se::asset::shader::compiler
             return false;
         }
 
+        std::string compareVarName;
+        if (compare)
+        {
+            if (!ExpectAndConsume({TokenType::Syntax}, {","}, outError))
+            {
+                return false;
+            }
+
+            Token compareVariableToken;
+            if (!ExpectedGetAndConsume({TokenType::Identifier}, {}, compareVariableToken, outError))
+            {
+                return false;
+            }
+
+            auto compareVarInfo = m_Shader.FindVariable(compareVariableToken.value);
+            if (!compareVarInfo.has_value())
+            {
+                outError = {
+                    compareVariableToken.line, compareVariableToken.pos,
+                    std::format("Undefined variable: {}", compareVariableToken.value)
+                };
+                return false;
+            }
+            if (compareVarInfo.value().type != ast::AstType::Float)
+            {
+                outError = {
+                    compareVariableToken.line, compareVariableToken.pos,
+                    std::format("Unexpected type: {} Expected: float", ast::TypeUtil::TypeToGlsl(compareVarInfo.value().type))
+                };
+                return false;
+            }
+            compareVarName = compareVariableToken.value;
+        }
+
         if (!ExpectAndConsume({TokenType::Syntax}, {")"}, outError))
         {
             return false;
         }
 
-        m_Shader.AddNode<ast::TextureSampleNode>(textureVariableToken.value, uvVariableToken.value);
-
+        m_Shader.AddNode<ast::TextureSampleNode>(textureVariableToken.value, uvVariableToken.value, arrayIndex, arrayIndexVar, compareVarName);
         return true;
     }
 

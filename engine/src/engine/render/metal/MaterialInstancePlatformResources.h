@@ -27,7 +27,16 @@ namespace se::render::metal
             const std::shared_ptr<Material>& material) override;
 
     private:
-        std::vector<std::pair<std::string, std::shared_ptr<render::TextureResource>>> m_Textures;
+        struct TextureSlot
+        {
+            size_t first = 0;
+            size_t count = 1;
+            bool depth = false;
+        };
+
+        std::unordered_map<std::string, TextureSlot> m_TextureSlots;
+        std::vector<std::shared_ptr<render::TextureResource>> m_BoundTextures;
+        std::vector<bool> m_BoundTextureIsDepth;
 
         bool m_VertexUniformsStale = false;
         size_t m_VertexUniformsSize = 0;

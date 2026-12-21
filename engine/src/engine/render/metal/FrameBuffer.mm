@@ -10,16 +10,16 @@
 
 namespace se::render
 {
-    std::shared_ptr<FrameBuffer> FrameBuffer::CreateFrameBuffer(const math::IntVec2& size)
+    std::shared_ptr<FrameBuffer> FrameBuffer::CreateFrameBuffer(asset::texture::Format colorFormat, asset::texture::Format depthFormat, const math::IntVec2& size)
     {
-        return std::make_shared<metal::FrameBuffer>(size);
+        return std::make_shared<metal::FrameBuffer>(colorFormat, depthFormat, size);
     }
 }
 
 namespace se::render::metal
 {
-    FrameBuffer::FrameBuffer(const math::IntVec2& size)
-        : render::FrameBuffer(size)
+    FrameBuffer::FrameBuffer(asset::texture::Format colorFormat, asset::texture::Format depthFormat, const math::IntVec2& size)
+        : render::FrameBuffer(colorFormat, depthFormat, size)
     {
     }
 
@@ -29,15 +29,25 @@ namespace se::render::metal
         auto renderer = Renderer::Get<MetalRenderer>();
         m_CurrentRenderPassDescriptor = [[MTLRenderPassDescriptor alloc] init];
 
-        m_ColourAttachmentDescriptor = [[m_CurrentRenderPassDescriptor colorAttachments] objectAtIndexedSubscript:0];
-        const auto& colorTextureResource = static_pointer_cast<TextureResource>(m_ColorTexture->GetPlatformResource());
-        [m_ColourAttachmentDescriptor setTexture:colorTextureResource->GetMetalResource()];
-        [m_ColourAttachmentDescriptor setClearColor:MTLClearColorMake(m_ClearColour.x, m_ClearColour.y, m_ClearColour.z, m_ClearColour.w)];
-        [m_ColourAttachmentDescriptor setLoadAction:MTLLoadActionClear];
+        if (m_ColorTexture)
+        {
+            m_ColourAttachmentDescriptor = [[m_CurrentRenderPassDescriptor colorAttachments] objectAtIndexedSubscript:0];
+            const auto& colorTextureResource = static_pointer_cast<TextureResource>(m_ColorTexture->GetPlatformResource());
+            [m_ColourAttachmentDescriptor setTexture:colorTextureResource->GetMetalResource()];
+            [m_ColourAttachmentDescriptor setClearColor:MTLClearColorMake(m_ClearColour.x, m_ClearColour.y, m_ClearColour.z, m_ClearColour.w)];
+            [m_ColourAttachmentDescriptor setLoadAction:MTLLoadActionClear];
+            [m_ColourAttachmentDescriptor setStoreAction:MTLStoreActionStore];
+        }
 
-        MTLRenderPassDepthAttachmentDescriptor* depthAttachment = [m_CurrentRenderPassDescriptor depthAttachment];
-        const auto& depthTextureResource = static_pointer_cast<TextureResource>(m_DepthTexture->GetPlatformResource());
-        [depthAttachment setTexture:depthTextureResource->GetMetalResource()];
+        if (m_DepthTexture)
+        {
+            MTLRenderPassDepthAttachmentDescriptor* depthAttachment = [m_CurrentRenderPassDescriptor depthAttachment];
+            const auto& depthTextureResource = static_pointer_cast<TextureResource>(m_DepthTexture->GetPlatformResource());
+            [depthAttachment setTexture:depthTextureResource->GetMetalResource()];
+            [depthAttachment setLoadAction:MTLLoadActionClear];
+            [depthAttachment setClearDepth:1.0];
+            [depthAttachment setStoreAction:MTLStoreActionStore];
+        }
 
         auto commandQueue = renderer->GetCommandQueue();
         m_CommandBuffer = [commandQueue commandBuffer];

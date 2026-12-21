@@ -13,7 +13,9 @@ namespace se::render::metal
         void Bind() override;
         void CreatePlatformResources(const std::string& vert,
             const std::string& frag,
-            const RenderState& rs) override;
+            const RenderState& rs,
+            asset::texture::Format colorFormat,
+            asset::texture::Format depthFormat) override;
         void DestroyPlatformResources() override;
 
     private:

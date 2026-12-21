@@ -20,7 +20,8 @@ namespace se::asset::shader::ast
         Sampler2D = 1 << 8,
         Sampler2DReference = 1 << 9,
         Bool = 1 << 10,
-        Invalid = 1 << 11
+        Invalid = 1 << 11,
+        Sampler2DDepth = 1 << 12
     };
 
     ENUM_CLASS_ENABLE_BITWISE(AstType)

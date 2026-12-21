@@ -10,7 +10,11 @@ namespace se::asset::shader::ast
         SPARK_CLASS()
     public:
         TextureSampleNode() {}
-        TextureSampleNode(const std::string& samplerName, const std::string& uvVarName);
+        TextureSampleNode(const std::string& textureName,
+                   const std::string& uvName,
+                   int arrayIndex = -1,
+                   const std::string& arrayIndexVar = "",
+                   const std::string& compareVarName = "");
         std::string GetDebugString() const override;
         void ToGlsl(ShaderCompileContext& context, string::ArenaString& outShader) const override;
         void ToMtlPreDeclarations(ShaderCompileContext& context, string::ArenaString& outShader) override;
@@ -25,5 +29,14 @@ namespace se::asset::shader::ast
 
         // only used during shader generation
         std::string m_TempSamplerName = {};
+
+        SPARK_MEMBER(Serialized)
+        int m_ArrayIndex = -1;
+
+        SPARK_MEMBER(Serialized)
+        std::string m_ArrayIndexVar;
+
+        SPARK_MEMBER(Serialized)
+        std::string m_CompareVariableName = {};
     };
 }

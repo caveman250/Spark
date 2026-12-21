@@ -20,13 +20,15 @@ namespace se::render::metal
     class FrameBuffer : public render::FrameBuffer
     {
     public:
-        FrameBuffer(const math::IntVec2&);
+        FrameBuffer(asset::texture::Format colorFormat, asset::texture::Format depthFormat, const math::IntVec2&);
         MTLRenderCommandEncoderPtr GetRenderCommandEncoder() const
         {
             return m_RenderCommandEncoder;
         }
 
         void SetClearColour(const math::Vec4& colour);
+
+        MTLCommandBufferPtr GetCommandBuffer() const { return m_CommandBuffer; }
 
     private:
         void PreRender() override;

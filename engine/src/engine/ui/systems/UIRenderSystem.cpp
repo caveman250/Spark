@@ -16,7 +16,7 @@ namespace se::ui::systems
         auto it = rendComp->LayerToRenderGroupMap.find(layer);
         if (it == rendComp->LayerToRenderGroupMap.end())
         {
-            it = rendComp->LayerToRenderGroupMap.insert(std::make_pair(layer, renderer->AllocRenderGroup(layer.layer))).first;
+            it = rendComp->LayerToRenderGroupMap.insert(std::make_pair(layer, renderer->AllocRenderGroup(render::RenderStage::UI, layer.layer))).first;
 #if SPARK_EDITOR
             if (!layer.editor)
             {

@@ -405,4 +405,47 @@ namespace se::math
 
         return Vec3(world.x, world.y, world.z);
     }
+
+    Mat4 Ortho(const float left,
+               const float right,
+               const float bottom,
+               const float top,
+               const float zNear,
+               const float zFar)
+    {
+        Mat4 ret(1.f);
+        ret[0][0] = 2.f / (right - left);
+        ret[1][1] = 2.f / (top - bottom);
+        ret[3][0] = -(right + left) / (right - left);
+        ret[3][1] = -(top + bottom) / (top - bottom);
+
+        const auto renderer = render::Renderer::Get<render::Renderer>();
+        if (renderer->GetRenderAPIType() == render::RenderAPI::Metal)
+        {
+            ret[2][2] = -1.f / (zFar - zNear);
+            ret[3][2] = -zNear / (zFar - zNear);
+        }
+        else
+        {
+            ret[2][2] = -2.f / (zFar - zNear);
+            ret[3][2] = -(zFar + zNear) / (zFar - zNear);
+        }
+
+        return ret;
+    }
+
+    Mat4 Transform(const Vec3& translation, const Vec3& euler, const Vec3& scale)
+    {
+        return Translation(translation) * Rotation(euler) * Scale(scale);
+    }
+
+    Mat4 Transpose(const Mat4& m)
+    {
+        return {
+            m[0][0], m[1][0], m[2][0], m[3][0],
+            m[0][1], m[1][1], m[2][1], m[3][1],
+            m[0][2], m[1][2], m[2][2], m[3][2],
+            m[0][3], m[1][3], m[2][3], m[3][3]
+        };
+    }
 }

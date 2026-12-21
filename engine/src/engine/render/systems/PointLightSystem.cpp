@@ -41,7 +41,7 @@ namespace se::render::systems
             const auto& entities = updateData.GetEntities();
             for (size_t i = 0; i < entities.size(); ++i)
             {
-                renderer->AddPointLight( PointLight{ transforms[i].pos, pointLights[i].color, pointLights[i].power });
+                renderer->AddPointLight( PointLight{ transforms[i].pos, pointLights[i].color, pointLights[i].power, pointLights[i].castShadow });
             }
         });
     }

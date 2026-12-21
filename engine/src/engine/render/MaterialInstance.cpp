@@ -41,8 +41,28 @@ namespace se::render
             color.resize(lightSetup.dirLights.size());
             std::ranges::transform(lightSetup.dirLights, color.begin(), [](const DirLight& light){ return light.color; });
 
+            std::vector<std::shared_ptr<asset::Texture>> shadowMaps;
+            shadowMaps.resize(lightSetup.dirLights.size());
+            std::ranges::transform(lightSetup.dirLights, shadowMaps.begin(), [](const DirLight& light){ return light.shadowMap ? light.shadowMap->GetDepthTexture() : nullptr; });
+
+            std::vector<math::Mat4> shadowViewProj;
+            shadowViewProj.resize(lightSetup.dirLights.size());
+            std::ranges::transform(lightSetup.dirLights, shadowViewProj.begin(), [](const DirLight& light){ return light.viewProj; });
+
+            std::vector<math::Vec3> shadowParams;
+            shadowParams.resize(lightSetup.dirLights.size());
+            std::ranges::transform(lightSetup.dirLights, shadowParams.begin(), [](const DirLight& light){ return math::Vec3(light.texelWorldSize, light.depthPerWorldUnit, 0.f); });
+
+            std::vector<int> castShadow;
+            castShadow.resize(lightSetup.dirLights.size());
+            std::ranges::transform(lightSetup.dirLights, castShadow.begin(), [](const DirLight& light){ return light.castShadow ? 1 : 0; });
+
+            SetUniform("dirLightCastShadow", static_cast<int>(castShadow.size()), castShadow.data(), true);
+            SetUniform("dirShadowParams", static_cast<int>(shadowParams.size()), shadowParams.data(), true);
             SetUniform("dirLights", static_cast<int>(dir.size()), dir.data(), true);
             SetUniform("dirLightColors", static_cast<int>(color.size()), color.data(), true);
+            SetUniform("dirShadowMap", static_cast<int>(shadowMaps.size()), shadowMaps.data(), true);
+            SetUniform("dirLightViewProj", static_cast<int>(shadowViewProj.size()), shadowViewProj.data(), true);
 
             std::vector<math::Vec3> pos;
             pos.resize(lightSetup.pointLights.size());

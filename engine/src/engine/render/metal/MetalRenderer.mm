@@ -30,14 +30,14 @@ namespace se::render::metal
     void MetalRenderer::Render()
     {
         EASY_BLOCK("MetalRenderer::Render");
-        auto commandBuffer= [m_CommandQueue commandBuffer];
+        m_CommandBuffer = [m_CommandQueue commandBuffer];
 
         auto macWindow = static_cast<se::mac::Window*>(Application::Get()->GetWindow());
         auto nativeWindow = macWindow->GetNativeWindow();
         auto view = [nativeWindow contentView];
         EASY_BLOCK("Create Command Encoder");
         m_CurrentRenderPassDescriptor = [view currentRenderPassDescriptor];
-        m_CommandEncoder = [commandBuffer renderCommandEncoderWithDescriptor:m_CurrentRenderPassDescriptor];
+        m_CommandEncoder = [m_CommandBuffer renderCommandEncoderWithDescriptor:m_CurrentRenderPassDescriptor];
         EASY_END_BLOCK;
 
         EASY_BLOCK("Set Render State");
@@ -48,8 +48,8 @@ namespace se::render::metal
 
         EASY_BLOCK("End Encoding");
         [m_CommandEncoder endEncoding];
-        [commandBuffer presentDrawable:[view currentDrawable]];
-        [commandBuffer commit];
+        [m_CommandBuffer presentDrawable:[view currentDrawable]];
+        [m_CommandBuffer commit];
         m_CachedRenderState = {};
         EASY_END_BLOCK;
     }
@@ -76,6 +76,16 @@ namespace se::render::metal
         {
             return static_cast<metal::FrameBuffer*>(frameBuffer)->SetClearColour(colour);
         }
+    }
+
+    void MetalRenderer::BeginDebugEvent(const char* name)
+    {
+        [GetCurrentCommandEncoder() pushDebugGroup:[NSString stringWithUTF8String:name]];
+    }
+
+    void MetalRenderer::EndDebugEvent()
+    {
+        [GetCurrentCommandEncoder() popDebugGroup];
     }
 }
 #endif

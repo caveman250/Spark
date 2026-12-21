@@ -272,7 +272,7 @@ namespace se::asset::shader
 
         for (const auto& [name, var] : ast.GetUniformVariables())
         {
-            if (var.var.type == ast::AstType::Sampler2D)
+            if (var.var.type == ast::AstType::Sampler2D || var.var.type == ast::AstType::Sampler2DDepth)
             {
                 // Metal defines these as fragment shader main args.
                 continue;

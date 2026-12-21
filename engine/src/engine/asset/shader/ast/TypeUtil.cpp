@@ -28,6 +28,8 @@ namespace se::asset::shader::ast
                 return "sampler2D";
             case AstType::Sampler2DReference:
                 return "sampler2D";
+            case AstType::Sampler2DDepth:
+                return "sampler2DShadow";
             case AstType::Bool:
                 return "bool";
             default:
@@ -56,6 +58,8 @@ namespace se::asset::shader::ast
             return AstType::Void;
         else if (type == "sampler2D")
             return AstType::Sampler2D;
+        else if (type == "sampler2DDepth")
+            return AstType::Sampler2DDepth;
         else if (type == "bool")
             return AstType::Bool;
 
@@ -84,6 +88,8 @@ namespace se::asset::shader::ast
                 return "void";
             case AstType::Sampler2D:
                 return "texture2d";
+            case AstType::Sampler2DDepth:
+                return "depth2d";
             case AstType::Bool:
                 return "bool";
             default:
@@ -130,7 +136,8 @@ namespace se::asset::shader::ast
             "mat3",
             "mat4",
             "void",
-            "sampler2D"
+            "sampler2D",
+            "sampler2DDepth"
         };
 
         return s_TypeStrings;
@@ -159,6 +166,7 @@ namespace se::asset::shader::ast
             case AstType::Void:
                 return 0;
             case AstType::Sampler2D:
+            case AstType::Sampler2DDepth:
                 return 0;
             default:
                 SPARK_ASSERT(false);
@@ -189,6 +197,7 @@ namespace se::asset::shader::ast
             case AstType::Void:
                 return 0;
             case AstType::Sampler2D:
+            case AstType::Sampler2DDepth:
                 return 0;
             default:
                 SPARK_ASSERT(false);
@@ -219,6 +228,7 @@ namespace se::asset::shader::ast
             case AstType::Void:
                 return 0;
             case AstType::Sampler2D:
+            case AstType::Sampler2DDepth:
                 return 0;
             default:
                 SPARK_ASSERT(false);

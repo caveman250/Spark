@@ -47,9 +47,28 @@ namespace se::asset::shader::ast
             int index = 0;
             for (const auto& [name, uniform] : context.currentShader->GetUniformVariables())
             {
-                if (uniform.var.type == AstType::Sampler2D)
+                if (uniform.var.type == AstType::Sampler2D || uniform.var.type == AstType::Sampler2DDepth)
                 {
-                    outShader += string::ArenaFormat(",\ntexture2d<float, access::sample> {} [[texture({})]]", alloc, name, index++);
+                    int arraySize = uniform.var.arraySizeConstant;
+                    if (!uniform.var.arraySizeVariable.empty())
+                    {
+                        SPARK_ASSERT(false, "TODO");
+                        // if (auto setting = context.currentShader->FindSetting(uniform.var.arraySizeVariable))
+                        // {
+                        //     arraySize = setting->intValue; // adjust to match your setting value accessor
+                        // }
+                    }
+
+                    const char* texType = uniform.var.type == AstType::Sampler2DDepth ? "depth2d" : "texture2d";
+                    if (arraySize > 0)
+                    {
+                        outShader += string::ArenaFormat(",\narray<{}<float, access::sample>, {}> {} [[texture({})]]", alloc, texType, arraySize, name, index);
+                        index += arraySize;
+                    }
+                    else
+                    {
+                        outShader += string::ArenaFormat(",\n{}<float, access::sample> {} [[texture({})]]", alloc, texType, name, index++);
+                    }
                 }
             }
             if (!context.currentShader->GetUniformVariables().empty())

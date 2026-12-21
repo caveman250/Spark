@@ -4,7 +4,7 @@
 
 namespace se::asset::shader::compiler
 {
-    std::array<std::string, 48> Builtins::s_Builtins =
+    std::array<std::string, 50> Builtins::s_Builtins =
         {
             "int",
             "float",
@@ -23,7 +23,9 @@ namespace se::asset::shader::compiler
             "uniform",
             "setting",
             "sampler2D",
+            "sampler2DDepth",
             "texture",
+            "textureCompare",
             "length",
             "normalize",
             "smoothstep",

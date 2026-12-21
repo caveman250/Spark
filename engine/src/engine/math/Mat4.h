@@ -60,6 +60,9 @@ namespace se::math
     Mat4 Rotate(const Mat4& m, float angle, const Vec3& v);
     Mat4 Scale(const Vec3& scale);
     Vec3 UnProject(const Vec3& windowPos, const Mat4& view, const Mat4& proj, const Vec4& viewport);
+    Mat4 Ortho(float left, float right, float bottom, float top, float zNear, float zFar);
+    Mat4 Transform(const Vec3& translation, const Vec3& euler, const Vec3& scale);
+    Mat4 Transpose(const Mat4& m);
 }
 
 template <> struct std::formatter<se::math::Mat4>
