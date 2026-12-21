@@ -1,6 +1,7 @@
 #include "FrameBuffer.h"
 
 #include "engine/Application.h"
+#include "engine/asset/texture/Texture.h"
 #include "engine/render/opengl/TextureResource.h"
 #include "platform/IWindow.h"
 
@@ -8,27 +9,49 @@
 
 namespace se::render
 {
-    std::shared_ptr<FrameBuffer> FrameBuffer::CreateFrameBuffer(const math::IntVec2& size)
+    std::shared_ptr<FrameBuffer> FrameBuffer::CreateFrameBuffer(asset::texture::Format colorFormat,
+                                                                asset::texture::Format depthFormat,
+                                                                const math::IntVec2& size,
+                                                                const std::shared_ptr<asset::Texture>& depthTexture,
+                                                                const size_t depthSlice)
     {
-        return std::make_shared<opengl::FrameBuffer>(size);
+        return std::make_shared<opengl::FrameBuffer>(colorFormat, depthFormat, size, depthTexture, depthSlice);
     }
 }
 
 namespace se::render::opengl
 {
-    FrameBuffer::FrameBuffer(const math::IntVec2& size)
-        : render::FrameBuffer(size)
+    FrameBuffer::FrameBuffer(asset::texture::Format colorFormat,
+                             asset::texture::Format depthFormat,
+                             const math::IntVec2& size,
+                             const std::shared_ptr<asset::Texture>& depthTexture,
+                             const size_t depthSlice)
+        : render::FrameBuffer(colorFormat, depthFormat, size, depthTexture, depthSlice)
     {
         glGenFramebuffers(1, &m_PlatformResource);
         glBindFramebuffer(GL_FRAMEBUFFER, m_PlatformResource);
 
-        const auto& colorTextureResource = std::static_pointer_cast<TextureResource>(m_ColorTexture->GetPlatformResource());
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTextureResource->GetGLID(), 0);
-        GL_CHECK_ERROR()
+        if (m_ColorTexture)
+        {
+            const auto& colorTextureResource = std::static_pointer_cast<TextureResource>(m_ColorTexture->GetPlatformResource());
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTextureResource->GetGLID(), 0);
+            GL_CHECK_ERROR()
+        }
 
-        const auto& depthTextureResource = std::static_pointer_cast<TextureResource>(m_DepthTexture->GetPlatformResource());
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depthTextureResource->GetGLID(), 0);
-        GL_CHECK_ERROR()
+        if (m_DepthTexture)
+        {
+            const auto& depthTextureResource = std::static_pointer_cast<TextureResource>(m_DepthTexture->GetPlatformResource());
+            const GLenum depthTarget = depthTextureResource->IsCube()
+                ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + static_cast<GLenum>(m_DepthSlice)
+                : GL_TEXTURE_2D;
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, depthTarget, depthTextureResource->GetGLID(), 0);
+            GL_CHECK_ERROR()
+        }
+        if (!m_ColorTexture)
+        {
+            glDrawBuffer(GL_NONE);
+            glReadBuffer(GL_NONE);
+        }
 
         [[maybe_unused]] auto status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
         SPARK_ASSERT(status == GL_FRAMEBUFFER_COMPLETE);

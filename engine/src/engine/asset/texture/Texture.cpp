@@ -58,6 +58,13 @@ namespace se::asset
         return std::shared_ptr<Texture>(new Texture(width, height, format, usage));
     }
 
+    std::shared_ptr<Texture> Texture::CreateCube(uint32_t size, texture::Format format, texture::Usage usage)
+    {
+        auto texture = std::shared_ptr<Texture>(new Texture(size, size, format, usage));
+        texture->m_IsCube = true;
+        return texture;
+    }
+
     const std::shared_ptr<render::TextureResource> &Texture::GetPlatformResource()
     {
         EASY_FUNCTION()

@@ -43,6 +43,15 @@ namespace se::render
         m_LightsMutex.unlock();
     }
 
+    const std::shared_ptr<asset::Texture>& Renderer::GetEmptyPointShadowMap()
+    {
+        if (!m_EmptyPointShadowMap)
+        {
+            m_EmptyPointShadowMap = asset::Texture::CreateCube(1, asset::texture::Format::Depth16, asset::texture::Usage::Read);
+        }
+        return m_EmptyPointShadowMap;
+    }
+
     void Renderer::AddDirLight(const DirLight& light)
     {
         m_LightsMutex.lock();
@@ -183,6 +192,10 @@ namespace se::render
                 EASY_BLOCK("Bind Framebuffer")
                 renderGroup.frameBuffer->Bind();
             }
+            if (renderGroup.viewport)
+            {
+                SetViewport(*renderGroup.viewport);
+            }
 
             for (const auto& renderCmd : renderGroup.renderCommands)
             {
@@ -215,9 +228,8 @@ namespace se::render
 
     size_t Renderer::AllocRenderGroup(RenderStage stage, int layer)
     {
-        m_RenderGroupMutex.lock();
+        auto guard = std::lock_guard(m_RenderGroupMutex);
         auto& renderGroup = m_RenderGroups.emplace_back();
-        m_RenderGroupMutex.unlock();
         renderGroup.layer = layer;
         renderGroup.stage = stage;
         return m_RenderGroups.size() - 1;
@@ -225,9 +237,14 @@ namespace se::render
 
     void Renderer::SetFrameBuffer(size_t group, const std::shared_ptr<FrameBuffer>& fb)
     {
-        m_RenderGroupMutex.lock();
+        auto guard = std::lock_guard(m_RenderGroupMutex);
         m_RenderGroups[group].frameBuffer = fb;
-        m_RenderGroupMutex.unlock();
+    }
+
+    void Renderer::SetRenderGroupViewport(size_t group, const RenderViewport& viewport)
+    {
+        auto guard = std::lock_guard(m_RenderGroupMutex);
+        m_RenderGroups[group].viewport = viewport;
     }
 
     const std::shared_ptr<FrameBuffer>& Renderer::GetFrameBuffer(size_t group)

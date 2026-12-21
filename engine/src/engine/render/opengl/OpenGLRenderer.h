@@ -17,6 +17,7 @@ namespace se::render::opengl
         bool IsGLEWInitialised() const;
 
         bool SupportsMultiThreadedRendering() const override;
+        void SetViewport(const RenderViewport& viewport) override;
 
     private:
         bool m_GlewInit = false;

@@ -32,6 +32,7 @@ namespace se::render::metal
             size_t first = 0;
             size_t count = 1;
             bool depth = false;
+            bool cube = false;
         };
 
         std::unordered_map<std::string, TextureSlot> m_TextureSlots;

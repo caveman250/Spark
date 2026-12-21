@@ -19,6 +19,7 @@ namespace se::render::metal
 
         void BeginDebugEvent(const char* name) override;
         void EndDebugEvent() override;
+        void SetViewport(const RenderViewport& viewport) override;
 
         void SetClearColour(const math::Vec4& colour);
 

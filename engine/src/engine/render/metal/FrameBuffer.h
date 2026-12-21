@@ -20,7 +20,11 @@ namespace se::render::metal
     class FrameBuffer : public render::FrameBuffer
     {
     public:
-        FrameBuffer(asset::texture::Format colorFormat, asset::texture::Format depthFormat, const math::IntVec2&);
+        FrameBuffer(asset::texture::Format colorFormat,
+                    asset::texture::Format depthFormat,
+                    const math::IntVec2&,
+                    const std::shared_ptr<asset::Texture>& depthTexture = nullptr,
+                    size_t depthSlice = 0);
         MTLRenderCommandEncoderPtr GetRenderCommandEncoder() const
         {
             return m_RenderCommandEncoder;

@@ -439,6 +439,11 @@ namespace se::asset::shader::compiler
             returnType = ast::AstType::Float;
             return ProcessTextureRead(token, true, outError);
         }
+        else if (token.value == "textureCompareCube")
+        {
+            returnType = ast::AstType::Float;
+            return ProcessTextureRead(token, true, outError);
+        }
         else if (token.value == "length")
         {
             returnType = ast::AstType::Float;
@@ -1587,7 +1592,7 @@ namespace se::asset::shader::compiler
         return true;
     }
 
-    bool Parser::ProcessTextureRead(const Token&, bool compare, ParseError& outError)
+    bool Parser::ProcessTextureRead(const Token& token, bool compare, ParseError& outError)
     {
         if (!ExpectAndConsume({TokenType::Syntax}, {"("}, outError))
         {
@@ -1609,12 +1614,15 @@ namespace se::asset::shader::compiler
             };
             return false;
         }
-        const ast::AstType expectedSamplerType = compare ? ast::AstType::Sampler2DDepth : ast::AstType::Sampler2D;
+        const bool cubeCompare = token.value == "textureCompareCube";
+        const ast::AstType expectedSamplerType = compare
+            ? (cubeCompare ? ast::AstType::SamplerCubeDepth : ast::AstType::Sampler2DDepth)
+            : ast::AstType::Sampler2D;
         if (texVarInfo.value().type != expectedSamplerType)
         {
             outError = {
                 textureVariableToken.line, textureVariableToken.pos,
-                std::format("Unexpected type: {} Expected: {}", ast::TypeUtil::TypeToGlsl(texVarInfo.value().type), compare ? "sampler2DDepth (use textureCompare)" : "sampler2D (use texture)")
+                std::format("Unexpected type: {} Expected: {}", ast::TypeUtil::TypeToGlsl(texVarInfo.value().type), cubeCompare ? "samplerCubeDepth (use textureCompareCube)" : compare ? "sampler2DDepth (use textureCompare)" : "sampler2D (use texture)")
             };
             return false;
         }
@@ -1664,11 +1672,12 @@ namespace se::asset::shader::compiler
             };
             return false;
         }
-        if (uvVarInfo.value().type != ast::AstType::Vec2)
+        const ast::AstType coordinateType = cubeCompare ? ast::AstType::Vec3 : ast::AstType::Vec2;
+        if (uvVarInfo.value().type != coordinateType)
         {
             outError = {
                 textureVariableToken.line, textureVariableToken.pos,
-                std::format("Unexpected type: {} Expected: vec2", ast::TypeUtil::TypeToGlsl(uvVarInfo.value().type))
+                std::format("Unexpected type: {} Expected: {}", ast::TypeUtil::TypeToGlsl(uvVarInfo.value().type), cubeCompare ? "vec3" : "vec2")
             };
             return false;
         }
@@ -1712,7 +1721,7 @@ namespace se::asset::shader::compiler
             return false;
         }
 
-        m_Shader.AddNode<ast::TextureSampleNode>(textureVariableToken.value, uvVariableToken.value, arrayIndex, arrayIndexVar, compareVarName);
+        m_Shader.AddNode<ast::TextureSampleNode>(textureVariableToken.value, uvVariableToken.value, arrayIndex, arrayIndexVar, compareVarName, cubeCompare);
         return true;
     }
 

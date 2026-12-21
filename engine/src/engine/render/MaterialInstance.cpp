@@ -76,9 +76,27 @@ namespace se::render
             power.resize(lightSetup.pointLights.size());
             std::ranges::transform(lightSetup.pointLights, power.begin(), [](const PointLight& light){ return light.power; });
 
+            std::vector<int> pointCastShadow;
+            pointCastShadow.resize(lightSetup.pointLights.size());
+            std::ranges::transform(lightSetup.pointLights, pointCastShadow.begin(), [](const PointLight& light){ return light.castShadow ? 1 : 0; });
+
+            std::vector<float> pointShadowDistance;
+            pointShadowDistance.resize(lightSetup.pointLights.size());
+            std::ranges::transform(lightSetup.pointLights, pointShadowDistance.begin(), [](const PointLight& light){ return light.shadowDistance; });
+
+            std::vector<std::shared_ptr<asset::Texture>> pointShadowMaps;
+            pointShadowMaps.resize(lightSetup.pointLights.size());
+            std::ranges::transform(lightSetup.pointLights, pointShadowMaps.begin(), [](const PointLight& light)
+            {
+                return light.shadowMap ? light.shadowMap : Renderer::Get<Renderer>()->GetEmptyPointShadowMap();
+            });
+
             SetUniform("pointLightPos", static_cast<int>(pos.size()), pos.data(), true);
             SetUniform("pointLightColors", static_cast<int>(color.size()), color.data(), true);
             SetUniform("pointLightPowers", static_cast<int>(power.size()), power.data(), true);
+            SetUniform("pointLightCastShadow", static_cast<int>(pointCastShadow.size()), pointCastShadow.data(), true);
+            SetUniform("pointShadowDistance", static_cast<int>(pointShadowDistance.size()), pointShadowDistance.data(), true);
+            SetUniform("pointShadowMap", static_cast<int>(pointShadowMaps.size()), pointShadowMaps.data(), true);
         }
 
         if (!m_PlatformResources)

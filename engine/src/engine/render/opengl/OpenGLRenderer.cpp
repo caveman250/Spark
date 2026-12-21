@@ -70,5 +70,15 @@ namespace se::render::opengl
     {
         return false;
     }
+
+    void OpenGLRenderer::SetViewport(const RenderViewport& viewport)
+    {
+        int y = viewport.y;
+        if (const auto& frameBuffer = m_RenderGroups[m_ActiveRenderGroup].frameBuffer)
+        {
+            y = frameBuffer->GetSize().y - viewport.y - viewport.height;
+        }
+        glViewport(viewport.x, y, viewport.width, viewport.height);
+    }
 }
 #endif

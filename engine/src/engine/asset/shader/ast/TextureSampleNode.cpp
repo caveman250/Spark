@@ -8,12 +8,14 @@ namespace se::asset::shader::ast
                                          const std::string& uvVarName,
                                          int arrayIndex,
                                          const std::string& arrayIndexVar,
-                                         const std::string& compareVarName)
+                                         const std::string& compareVarName,
+                                         const bool cubeCompare)
         : m_SamplerName(samplerName)
         , m_UVVariableName(uvVarName)
         , m_ArrayIndex(arrayIndex)
         , m_ArrayIndexVar(arrayIndexVar)
         , m_CompareVariableName(compareVarName)
+        , m_CubeCompare(cubeCompare)
     {
     }
 
@@ -37,6 +39,11 @@ namespace se::asset::shader::ast
 
         if (!m_CompareVariableName.empty())
         {
+            if (m_CubeCompare)
+            {
+                outShader += string::ArenaFormat("texture({}{}, vec4({}, {}))", alloc, m_SamplerName, indexSuffix, m_UVVariableName, m_CompareVariableName);
+                return;
+            }
             outShader += string::ArenaFormat("texture({}{}, vec3({}, {}))", alloc, m_SamplerName, indexSuffix, m_UVVariableName, m_CompareVariableName);
             return;
         }

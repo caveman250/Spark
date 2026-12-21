@@ -24,6 +24,8 @@ namespace se::render
 
         virtual void Bind(size_t i) = 0;
 
+        bool IsCube() const { return m_IsCube; }
+
         bool HasCreatedPlatformResources() const
         {
             return m_HasCreatedPlatformResources;
@@ -34,6 +36,7 @@ namespace se::render
 
         size_t m_Width;
         size_t m_Height;
+        bool m_IsCube;
         asset::texture::Format m_Format;
         asset::texture::Usage m_Usage;
         std::vector<asset::texture::Mipmap> m_MipData;

@@ -87,5 +87,18 @@ namespace se::render::metal
     {
         [GetCurrentCommandEncoder() popDebugGroup];
     }
+
+    void MetalRenderer::SetViewport(const RenderViewport& viewport)
+    {
+        const MTLViewport metalViewport = {
+            static_cast<double>(viewport.x),
+            static_cast<double>(viewport.y),
+            static_cast<double>(viewport.width),
+            static_cast<double>(viewport.height),
+            0.0,
+            1.0
+        };
+        [GetCurrentCommandEncoder() setViewport:metalViewport];
+    }
 }
 #endif

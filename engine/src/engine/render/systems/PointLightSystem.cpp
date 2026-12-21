@@ -8,6 +8,8 @@
 #include "engine/render/IndexBuffer.h"
 #include "engine/render/MaterialInstance.h"
 #include "engine/camera/ActiveCameraComponent.h"
+#include "engine/render/PointLightShadow.h"
+#include "engine/asset/texture/Texture.h"
 
 namespace se::render::systems
 {
@@ -27,9 +29,15 @@ namespace se::render::systems
         auto* editor = Application::Get()->GetEditor();
         if (editor->GetMode() == editor::EditorMode::Prefab)
         {
-            renderer->AddPointLight( PointLight{ math::Vec3(-5, 5, 5), math::Vec4(1.f, 1.f, 1.f, 1.f), 25.f });
-            renderer->AddPointLight( PointLight{ math::Vec3(5, 5, 5), math::Vec4(1.f, 1.f, 1.f, 1.f), 25.f });
-            renderer->AddPointLight( PointLight{ math::Vec3(0, 5, -5), math::Vec4(1.f, 1.f, 1.f, 1.f), 25.f });
+            PointLight light;
+            light.pos = math::Vec3(-5, 5, 5);
+            light.color = math::Vec3(1.f);
+            light.power = 25.f;
+            renderer->AddPointLight(light);
+            light.pos = math::Vec3(5, 5, 5);
+            renderer->AddPointLight(light);
+            light.pos = math::Vec3(0, 5, -5);
+            renderer->AddPointLight(light);
             return;
         }
 #endif
@@ -37,11 +45,57 @@ namespace se::render::systems
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [renderer](const ecs::SystemUpdateData& updateData)
         {
             const auto* transforms = updateData.GetComponentArray<const ecs::components::TransformComponent>();
-            const auto* pointLights = updateData.GetComponentArray<components::PointLightComponent>();
+            auto* pointLights = updateData.GetComponentArray<components::PointLightComponent>();
             const auto& entities = updateData.GetEntities();
             for (size_t i = 0; i < entities.size(); ++i)
             {
-                renderer->AddPointLight( PointLight{ transforms[i].pos, pointLights[i].color, pointLights[i].power, pointLights[i].castShadow });
+                auto& pointLight = pointLights[i];
+                PointLight light;
+                light.pos = transforms[i].pos;
+                light.color = pointLight.color;
+                light.power = pointLight.power;
+                light.castShadow = pointLight.castShadow;
+                light.shadowDistance = std::max(pointLight.shadowDistance, PointLightShadowNearPlane + 0.01f);
+
+                if (light.castShadow)
+                {
+                    const uint64_t ownerId = entities[i];
+                    if (!pointLight.shadowMap || pointLight.shadowMapOwner != ownerId)
+                    {
+                        pointLight.shadowMapOwner = ownerId;
+                        pointLight.shadowMap = asset::Texture::CreateCube(
+                            PointLightShadowFaceSize,
+                            asset::texture::Format::Depth16,
+                            asset::texture::Usage::Read_RenderTarget);
+                        pointLight.shadowFaceFrameBuffers = {};
+                        for (size_t faceIndex = 0; faceIndex < PointLightShadowFaceCount; ++faceIndex)
+                        {
+                            pointLight.shadowFaceFrameBuffers[faceIndex] = FrameBuffer::CreateFrameBuffer(
+                                asset::texture::Format::None,
+                                asset::texture::Format::None,
+                                math::IntVec2(PointLightShadowFaceSize),
+                                pointLight.shadowMap,
+                                faceIndex);
+                        }
+                    }
+                    light.shadowMap = pointLight.shadowMap;
+
+                    const math::Mat4 lightProj = math::Perspective(
+                        math::Radians(90.f), 1.f, PointLightShadowNearPlane, light.shadowDistance);
+                    const math::Mat4 shadowProjection = GetPointLightShadowProjection(
+                        lightProj, renderer->GetRenderAPIType() == RenderAPI::Metal);
+                    for (size_t faceIndex = 0; faceIndex < PointLightShadowFaceCount; ++faceIndex)
+                    {
+                        const math::Vec3 direction = GetPointLightShadowFaceDirection(faceIndex);
+                        const math::Mat4 lightView = math::LookAt(
+                            light.pos, light.pos + direction, GetPointLightShadowFaceUp(faceIndex));
+                        light.viewProj[faceIndex] = shadowProjection * lightView;
+                        light.renderGroups[faceIndex] = renderer->AllocRenderGroup(RenderStage::Shadows, 0);
+                        renderer->SetFrameBuffer(light.renderGroups[faceIndex], pointLight.shadowFaceFrameBuffers[faceIndex]);
+                    }
+                }
+
+                renderer->AddPointLight(light);
             }
         });
     }

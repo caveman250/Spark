@@ -47,7 +47,9 @@ namespace se::asset::shader::ast
             int index = 0;
             for (const auto& [name, uniform] : context.currentShader->GetUniformVariables())
             {
-                if (uniform.var.type == AstType::Sampler2D || uniform.var.type == AstType::Sampler2DDepth)
+                if (uniform.var.type == AstType::Sampler2D
+                    || uniform.var.type == AstType::Sampler2DDepth
+                    || uniform.var.type == AstType::SamplerCubeDepth)
                 {
                     int arraySize = uniform.var.arraySizeConstant;
                     if (!uniform.var.arraySizeVariable.empty())
@@ -59,7 +61,15 @@ namespace se::asset::shader::ast
                         // }
                     }
 
-                    const char* texType = uniform.var.type == AstType::Sampler2DDepth ? "depth2d" : "texture2d";
+                    const char* texType = "texture2d";
+                    if (uniform.var.type == AstType::Sampler2DDepth)
+                    {
+                        texType = "depth2d";
+                    }
+                    else if (uniform.var.type == AstType::SamplerCubeDepth)
+                    {
+                        texType = "depthcube";
+                    }
                     if (arraySize > 0)
                     {
                         outShader += string::ArenaFormat(",\narray<{}<float, access::sample>, {}> {} [[texture({})]]", alloc, texType, arraySize, name, index);

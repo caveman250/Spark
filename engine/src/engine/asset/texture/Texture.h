@@ -32,6 +32,7 @@ namespace se::asset
         void Release();
         static std::shared_ptr<Texture> FromRawData(uint32_t width, uint32_t height, const memory::BinaryBlob& blob, texture::Format format, texture::Usage usage);
         static std::shared_ptr<Texture> Create(uint32_t width, uint32_t height, texture::Format format, texture::Usage usage);
+        static std::shared_ptr<Texture> CreateCube(uint32_t size, texture::Format format, texture::Usage usage);
 
         uint32_t GetWidth() const { return m_Width; }
         uint32_t GetHeight() const { return m_Height; }
@@ -39,6 +40,7 @@ namespace se::asset
         const std::vector<texture::Mipmap>& GetMips() const { return m_Mips; }
         texture::Format GetFormat() const { return m_Format; }
         texture::Usage GetUsage() const { return m_Usage; }
+        bool IsCube() const { return m_IsCube; }
 
         const std::shared_ptr<render::TextureResource>& GetPlatformResource();
 
@@ -62,6 +64,8 @@ namespace se::asset
 
         SPARK_MEMBER(Serialized)
         texture::Usage m_Usage = texture::Usage::Read;
+
+        bool m_IsCube = false;
 
         std::shared_ptr<render::TextureResource> m_PlatformResource = nullptr;
     };

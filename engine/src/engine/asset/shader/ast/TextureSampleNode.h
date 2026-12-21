@@ -14,7 +14,8 @@ namespace se::asset::shader::ast
                    const std::string& uvName,
                    int arrayIndex = -1,
                    const std::string& arrayIndexVar = "",
-                   const std::string& compareVarName = "");
+                   const std::string& compareVarName = "",
+                   bool cubeCompare = false);
         std::string GetDebugString() const override;
         void ToGlsl(ShaderCompileContext& context, string::ArenaString& outShader) const override;
         void ToMtlPreDeclarations(ShaderCompileContext& context, string::ArenaString& outShader) override;
@@ -38,5 +39,8 @@ namespace se::asset::shader::ast
 
         SPARK_MEMBER(Serialized)
         std::string m_CompareVariableName = {};
+
+        SPARK_MEMBER(Serialized)
+        bool m_CubeCompare = false;
     };
 }

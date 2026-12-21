@@ -20,6 +20,9 @@ uniform internal vec3 viewPos;
 uniform internal vec3 pointLightPos[numPointLights];
 uniform internal vec3 pointLightColors[numPointLights];
 uniform internal float pointLightPowers[numPointLights];
+uniform internal samplerCubeDepth pointShadowMap[numPointLights];
+uniform internal int pointLightCastShadow[numPointLights];
+uniform internal float pointShadowDistance[numPointLights];
 uniform internal vec3 dirLights[numDirLights];
 uniform internal vec3 dirLightColors[numDirLights];
 
@@ -189,6 +192,51 @@ void main()
         float distSq = max(distance * distance, 0.0001);
         float attenuation = 1.0 / distSq;
         vec3 radiance = pointLightColors[i] * pointLightPowers[i] * attenuation;
+
+        float shadowAtten = 1.0;
+        if (pointLightCastShadow[i] > 0 && distance >= 0.1 && distance <= pointShadowDistance[i])
+        {
+            vec3 fromLight = inWorldPos.xyz - pointLightPos[i];
+            float faceDistance = max(max(abs(fromLight.x), abs(fromLight.y)), abs(fromLight.z));
+            if (faceDistance >= 0.1)
+            {
+                float cosTheta = clamp(dot(N, L), 0.0, 1.0);
+                float sinTheta = sqrt(1.0 - cosTheta * cosTheta);
+                float tanTheta = min(sinTheta / max(cosTheta, 0.05), 4.0);
+                float texelWorld = (faceDistance * 2.0) / 512.0;
+                vec3 shadowDirection = fromLight + N * (texelWorld * SHADOW_NORMAL_BIAS_TEXELS * sinTheta);
+                float biasedFaceDistance = max(max(abs(shadowDirection.x), abs(shadowDirection.y)), abs(shadowDirection.z));
+                float farPlane = pointShadowDistance[i];
+                float currentDepth = farPlane / (farPlane - 0.1) * (1.0 - 0.1 / biasedFaceDistance);
+                float depthPerWorld = farPlane * 0.1 / ((farPlane - 0.1) * biasedFaceDistance * biasedFaceDistance);
+                float bias = texelWorld * depthPerWorld * (SHADOW_DEPTH_BIAS_TEXELS + SHADOW_SLOPE_BIAS_TEXELS * tanTheta);
+                float compareDepth = currentDepth - bias;
+
+                vec3 direction = normalize(shadowDirection);
+                vec3 tangent = vec3(direction.z, 0.0, -direction.x);
+                if (abs(direction.y) >= 0.99)
+                {
+                    tangent = vec3(0.0, direction.z, -direction.y);
+                }
+                tangent = normalize(tangent);
+                vec3 bitangent = vec3(direction.y * tangent.z - direction.z * tangent.y,
+                                      direction.z * tangent.x - direction.x * tangent.z,
+                                      direction.x * tangent.y - direction.y * tangent.x);
+                float filterRadius = 2.0 / 512.0;
+                vec3 sample0 = normalize(direction + (tangent + bitangent) * filterRadius);
+                vec3 sample1 = normalize(direction + (tangent - bitangent) * filterRadius);
+                vec3 sample2 = normalize(direction + (bitangent - tangent) * filterRadius);
+                vec3 sample3 = normalize(direction - (tangent + bitangent) * filterRadius);
+                float shadow = 0.0;
+                shadow += textureCompareCube(pointShadowMap[i], sample0, compareDepth);
+                shadow += textureCompareCube(pointShadowMap[i], sample1, compareDepth);
+                shadow += textureCompareCube(pointShadowMap[i], sample2, compareDepth);
+                shadow += textureCompareCube(pointShadowMap[i], sample3, compareDepth);
+                shadowAtten = shadow * 0.25;
+            }
+        }
+
+        radiance *= shadowAtten;
 
         Lo += EvaluatePBR(N, V, L, radiance, albedo, metallic, roughness, F0);
     }

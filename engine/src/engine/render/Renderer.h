@@ -58,14 +58,17 @@ namespace se::render
         const LightSetup& GetLightSetup() const { return m_LightSetup; }
         void AddPointLight(const PointLight& light);
         void AddDirLight(const DirLight& light);
+        const std::shared_ptr<asset::Texture>& GetEmptyPointShadowMap();
 
         virtual void BeginDebugEvent(const char* name) = 0;
         virtual void EndDebugEvent() = 0;
+        virtual void SetViewport(const RenderViewport& viewport) = 0;
 
         size_t AllocRenderGroup(RenderStage stage, int layer);
         size_t GetDefaultRenderGroup() { return m_DefaultRenderGroup; }
 
         virtual void SetFrameBuffer(size_t group, const std::shared_ptr<FrameBuffer>& fb);
+        void SetRenderGroupViewport(size_t group, const RenderViewport& viewport);
         const std::shared_ptr<FrameBuffer>& GetFrameBuffer(size_t group);
 
         virtual bool SupportsMultiThreadedRendering() const = 0;
@@ -89,6 +92,7 @@ namespace se::render
 
         RenderState m_CachedRenderState = {};
         LightSetup m_LightSetup = {};
+        std::shared_ptr<asset::Texture> m_EmptyPointShadowMap;
         size_t m_DefaultRenderGroup = 0;
         size_t m_ActiveRenderGroup = 0;
 

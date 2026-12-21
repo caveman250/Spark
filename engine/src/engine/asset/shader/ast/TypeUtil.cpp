@@ -30,6 +30,8 @@ namespace se::asset::shader::ast
                 return "sampler2D";
             case AstType::Sampler2DDepth:
                 return "sampler2DShadow";
+            case AstType::SamplerCubeDepth:
+                return "samplerCubeShadow";
             case AstType::Bool:
                 return "bool";
             default:
@@ -60,6 +62,8 @@ namespace se::asset::shader::ast
             return AstType::Sampler2D;
         else if (type == "sampler2DDepth")
             return AstType::Sampler2DDepth;
+        else if (type == "samplerCubeDepth")
+            return AstType::SamplerCubeDepth;
         else if (type == "bool")
             return AstType::Bool;
 
@@ -90,6 +94,8 @@ namespace se::asset::shader::ast
                 return "texture2d";
             case AstType::Sampler2DDepth:
                 return "depth2d";
+            case AstType::SamplerCubeDepth:
+                return "depthcube";
             case AstType::Bool:
                 return "bool";
             default:
@@ -118,6 +124,8 @@ namespace se::asset::shader::ast
             return AstType::Void;
         else if (type == "texture2D")
             return AstType::Sampler2D;
+        else if (type == "depthcube")
+            return AstType::SamplerCubeDepth;
         else if (type == "bool")
             return AstType::Bool;
 
@@ -137,7 +145,8 @@ namespace se::asset::shader::ast
             "mat4",
             "void",
             "sampler2D",
-            "sampler2DDepth"
+            "sampler2DDepth",
+            "samplerCubeDepth"
         };
 
         return s_TypeStrings;
@@ -167,6 +176,7 @@ namespace se::asset::shader::ast
                 return 0;
             case AstType::Sampler2D:
             case AstType::Sampler2DDepth:
+            case AstType::SamplerCubeDepth:
                 return 0;
             default:
                 SPARK_ASSERT(false);
@@ -198,6 +208,7 @@ namespace se::asset::shader::ast
                 return 0;
             case AstType::Sampler2D:
             case AstType::Sampler2DDepth:
+            case AstType::SamplerCubeDepth:
                 return 0;
             default:
                 SPARK_ASSERT(false);
@@ -229,6 +240,7 @@ namespace se::asset::shader::ast
                 return 0;
             case AstType::Sampler2D:
             case AstType::Sampler2DDepth:
+            case AstType::SamplerCubeDepth:
                 return 0;
             default:
                 SPARK_ASSERT(false);

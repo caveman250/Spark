@@ -10,16 +10,24 @@
 
 namespace se::render
 {
-    std::shared_ptr<FrameBuffer> FrameBuffer::CreateFrameBuffer(asset::texture::Format colorFormat, asset::texture::Format depthFormat, const math::IntVec2& size)
+    std::shared_ptr<FrameBuffer> FrameBuffer::CreateFrameBuffer(asset::texture::Format colorFormat,
+                                                                asset::texture::Format depthFormat,
+                                                                const math::IntVec2& size,
+                                                                const std::shared_ptr<asset::Texture>& depthTexture,
+                                                                const size_t depthSlice)
     {
-        return std::make_shared<metal::FrameBuffer>(colorFormat, depthFormat, size);
+        return std::make_shared<metal::FrameBuffer>(colorFormat, depthFormat, size, depthTexture, depthSlice);
     }
 }
 
 namespace se::render::metal
 {
-    FrameBuffer::FrameBuffer(asset::texture::Format colorFormat, asset::texture::Format depthFormat, const math::IntVec2& size)
-        : render::FrameBuffer(colorFormat, depthFormat, size)
+    FrameBuffer::FrameBuffer(asset::texture::Format colorFormat,
+                             asset::texture::Format depthFormat,
+                             const math::IntVec2& size,
+                             const std::shared_ptr<asset::Texture>& depthTexture,
+                             const size_t depthSlice)
+        : render::FrameBuffer(colorFormat, depthFormat, size, depthTexture, depthSlice)
     {
     }
 
@@ -44,6 +52,7 @@ namespace se::render::metal
             MTLRenderPassDepthAttachmentDescriptor* depthAttachment = [m_CurrentRenderPassDescriptor depthAttachment];
             const auto& depthTextureResource = static_pointer_cast<TextureResource>(m_DepthTexture->GetPlatformResource());
             [depthAttachment setTexture:depthTextureResource->GetMetalResource()];
+            [depthAttachment setSlice:m_DepthSlice];
             [depthAttachment setLoadAction:MTLLoadActionClear];
             [depthAttachment setClearDepth:1.0];
             [depthAttachment setStoreAction:MTLStoreActionStore];
@@ -53,7 +62,8 @@ namespace se::render::metal
         m_CommandBuffer = [commandQueue commandBuffer];
         m_RenderCommandEncoder = [m_CommandBuffer renderCommandEncoderWithDescriptor:m_CurrentRenderPassDescriptor];
         [m_RenderCommandEncoder setCullMode:MTLCullModeBack];
-        [m_RenderCommandEncoder setFrontFacingWinding:MTLWindingCounterClockwise];
+        [m_RenderCommandEncoder setFrontFacingWinding:m_DepthTexture && m_DepthTexture->IsCube()
+            ? MTLWindingClockwise : MTLWindingCounterClockwise];
     }
 
     void FrameBuffer::Bind()

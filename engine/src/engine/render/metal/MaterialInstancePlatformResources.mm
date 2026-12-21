@@ -128,7 +128,9 @@ namespace se::render::metal
         size_t nextTextureSlot = 0;
         for (const auto& [name, uniform] : fragUniforms)
         {
-            const bool isDepth = uniform.var.type == asset::shader::ast::AstType::Sampler2DDepth;
+            const bool isDepth = uniform.var.type == asset::shader::ast::AstType::Sampler2DDepth
+                || uniform.var.type == asset::shader::ast::AstType::SamplerCubeDepth;
+            const bool isCube = uniform.var.type == asset::shader::ast::AstType::SamplerCubeDepth;
             if (uniform.var.type != asset::shader::ast::AstType::Sampler2D && !isDepth)
             {
                 continue;
@@ -138,6 +140,7 @@ namespace se::render::metal
             slot.first = nextTextureSlot;
             slot.count = uniform.var.arraySizeConstant > 0 ? static_cast<size_t>(uniform.var.arraySizeConstant) : 1;
             slot.depth = isDepth;
+            slot.cube = isCube;
             m_TextureSlots[name] = slot;
             nextTextureSlot += slot.count;
         }
@@ -202,9 +205,10 @@ namespace se::render::metal
                 if (texture)
                 {
                     const bool textureIsDepth = texture->GetFormat() == asset::texture::Format::Depth16;
-                    if (textureIsDepth != slot.depth)
+                    if (textureIsDepth != slot.depth || texture->IsCube() != slot.cube)
                     {
-                        debug::Log::Error("MaterialInstance::SetUniform - Texture type mismatch for '{}': shader expects a {} texture.", name, slot.depth ? "depth" : "colour");
+                        debug::Log::Error("MaterialInstance::SetUniform - Texture type mismatch for '{}': shader expects a {}{} texture.",
+                                          name, slot.depth ? "depth" : "colour", slot.cube ? " cube" : " 2D");
                     }
                     else
                     {

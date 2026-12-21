@@ -61,7 +61,7 @@ namespace se::render::metal
         [textureDesc setWidth:m_Width];
         [textureDesc setHeight:m_Height];
         [textureDesc setPixelFormat:TextureFormatToMetalFormat(m_Format)];
-        [textureDesc setTextureType:MTLTextureType2D];
+        [textureDesc setTextureType:m_IsCube ? MTLTextureTypeCube : MTLTextureType2D];
         [textureDesc setStorageMode:MTLStorageModeShared];
         [textureDesc setUsage:TextureUsageToMetalUsage(m_Usage)];
 

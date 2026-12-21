@@ -16,7 +16,11 @@ namespace se::render::opengl
     class FrameBuffer : public render::FrameBuffer
     {
     public:
-        FrameBuffer(const math::IntVec2&);
+        FrameBuffer(asset::texture::Format colorFormat,
+                    asset::texture::Format depthFormat,
+                    const math::IntVec2& size,
+                    const std::shared_ptr<asset::Texture>& depthTexture = nullptr,
+                    size_t depthSlice = 0);
         ~FrameBuffer() override;
     private:
         void PreRender() override {}

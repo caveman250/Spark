@@ -17,6 +17,56 @@
 using namespace se;
 using namespace se::ecs::components;
 
+namespace
+{
+    void SubmitShadowCasters(render::Renderer* renderer,
+                             const ecs::QueryResults& results,
+                             const ecs::UpdateMode updateMode,
+                             const size_t materialIndex,
+                             const size_t renderGroup,
+                             const math::Mat4& lightView,
+                             const math::Mat4& lightProj)
+    {
+        ecs::ForEachArcheType(results, updateMode, false, [renderer, materialIndex, renderGroup, &lightView, &lightProj](const ecs::SystemUpdateData& updateData)
+        {
+            auto* meshes = updateData.GetComponentArray<MeshComponent>();
+            const auto* transforms = updateData.GetComponentArray<const TransformComponent>();
+            const auto& entities = updateData.GetEntities();
+            for (size_t i = 0; i < entities.size(); ++i)
+            {
+                const auto& transform = transforms[i];
+                auto& meshComp = meshes[i];
+
+                if (!meshComp.visible || !meshComp.vertexBuffer || !meshComp.indexBuffer)
+                {
+                    continue;
+                }
+
+                if (meshComp.shadowMaterialInstances.size() <= materialIndex)
+                {
+                    meshComp.shadowMaterialInstances.resize(materialIndex + 1);
+                }
+
+                auto& shadowMaterial = meshComp.shadowMaterialInstances[materialIndex];
+                if (!shadowMaterial)
+                {
+                    shadowMaterial = std::make_shared<render::MaterialInstance>(
+                        asset::AssetManager::Get()->GetAsset<render::Material>("/engine_assets/materials/M_DefaultShadow.sass"));
+                }
+
+                math::Mat4 inverseModel = math::Inverse(transform.worldTransform);
+                shadowMaterial->SetUniform("inverseModel", 1, &inverseModel, true);
+                shadowMaterial->SetUniform("model", 1, &transform.worldTransform, true);
+                shadowMaterial->SetUniform("view", 1, &lightView, true);
+                shadowMaterial->SetUniform("proj", 1, &lightProj, true);
+
+                renderer->Submit<render::commands::SubmitGeo>(renderGroup, shadowMaterial, meshComp.vertexBuffer,
+                                                              meshComp.indexBuffer, transform.pos);
+            }
+        });
+    }
+}
+
 namespace se::render::systems
 {
     ecs::SystemDeclaration ShadowRenderSystem::GetSystemDeclaration()
@@ -48,45 +98,28 @@ namespace se::render::systems
             const math::Mat4 lightView = dirLight.view;
             const math::Mat4 lightProj = dirLight.proj;
 
-            ecs::ForEachArcheType(results, updateMode, false, [renderer, lightIndex, &dirLight, &lightView, &lightProj](const ecs::SystemUpdateData& updateData)
+            SubmitShadowCasters(renderer, results, updateMode, lightIndex, dirLight.renderGroup, lightView, lightProj);
+        }
+
+        const size_t pointLightMaterialBase = lightSetup.dirLights.size();
+        for (size_t lightIndex = 0; lightIndex < lightSetup.pointLights.size(); ++lightIndex)
+        {
+            const auto& pointLight = lightSetup.pointLights[lightIndex];
+            if (!pointLight.castShadow || !pointLight.shadowMap)
             {
-                auto* meshes = updateData.GetComponentArray<MeshComponent>();
-                const auto* transforms = updateData.GetComponentArray<const TransformComponent>();
-                const auto* camera = updateData.GetSingletonComponent<const camera::ActiveCameraComponent>();
-                const auto& entities = updateData.GetEntities();
-                for (size_t i = 0; i < entities.size(); ++i)
-                {
-                    const auto& transform = transforms[i];
-                    auto& meshComp = meshes[i];
+                continue;
+            }
 
-                    if (!meshComp.visible || !meshComp.vertexBuffer || !meshComp.indexBuffer)
-                    {
-                        continue;
-                    }
+            for (size_t faceIndex = 0; faceIndex < PointLightShadowFaceCount; ++faceIndex)
+            {
+                const math::Mat4& lightViewProj = pointLight.viewProj[faceIndex];
+                const math::Mat4 lightView(1.f);
+                const math::Mat4 lightProj = lightViewProj;
 
-                    if (meshComp.shadowMaterialInstances.size() <= lightIndex)
-                    {
-                        meshComp.shadowMaterialInstances.resize(lightIndex + 1);
-                    }
-
-                    auto& shadowMaterial = meshComp.shadowMaterialInstances[lightIndex];
-                    if (!shadowMaterial)
-                    {
-                        shadowMaterial = std::make_shared<MaterialInstance>(asset::AssetManager::Get()->GetAsset<Material>("/engine_assets/materials/M_DefaultShadow.sass"));
-                    }
-
-                    EASY_BLOCK("Set Uniforms")
-
-                    math::Mat4 inverseModel = transform.worldTransform;
-                    inverseModel = math::Inverse(inverseModel);
-                    shadowMaterial->SetUniform("inverseModel", 1, &inverseModel, true);
-                    shadowMaterial->SetUniform("model", 1, &transform.worldTransform, true);
-                    shadowMaterial->SetUniform("view", 1, &lightView, true);
-                    shadowMaterial->SetUniform("proj", 1, &lightProj, true);
-
-                    renderer->Submit<commands::SubmitGeo>(dirLight.renderGroup, shadowMaterial, meshComp.vertexBuffer, meshComp.indexBuffer, transform.pos);
-                }
-            });
+                const size_t materialIndex = pointLightMaterialBase + lightIndex * PointLightShadowFaceCount + faceIndex;
+                SubmitShadowCasters(renderer, results, updateMode, materialIndex,
+                                    pointLight.renderGroups[faceIndex], lightView, lightProj);
+            }
         }
     }
 }

@@ -72,6 +72,7 @@ namespace se
             case asset::shader::ast::AstType::Sampler2D:
             case asset::shader::ast::AstType::Sampler2DReference:
             case asset::shader::ast::AstType::Sampler2DDepth:
+            case asset::shader::ast::AstType::SamplerCubeDepth:
             {
                 asset::AssetReference<asset::Texture> val = {};
                 SetValue(name, 1, &val, false);

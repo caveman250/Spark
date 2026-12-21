@@ -24,10 +24,11 @@ namespace se::render::opengl
         EASY_BLOCK("glGenTextures")
         glGenTextures(1, &m_ID);
         GL_CHECK_ERROR()
-        glBindTexture(GL_TEXTURE_2D, m_ID);
+        const GLenum textureTarget = m_IsCube ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D;
+        glBindTexture(textureTarget, m_ID);
         GL_CHECK_ERROR()
-        EASY_END_BLOCK
 
+        SPARK_ASSERT(!m_IsCube || m_MipData.empty(), "Cube texture uploads are not supported.");
         if (!m_MipData.empty())
         {
             int level = 0;
@@ -36,7 +37,7 @@ namespace se::render::opengl
                 if (!IsCompressedFormat(m_Format))
                 {
                     EASY_BLOCK("glTexImage2D")
-                    glTexImage2D(GL_TEXTURE_2D,
+                    glTexImage2D(textureTarget,
                                            level,
                                            TextureFormatToGLInternalFormat(m_Format),
                                            mip.m_SizeX,
@@ -50,7 +51,7 @@ namespace se::render::opengl
                 else
                 {
                     EASY_BLOCK("glCompressedTexImage2D")
-                    glCompressedTexImage2D(GL_TEXTURE_2D,
+                    glCompressedTexImage2D(textureTarget,
                            level,
                            TextureFormatToGLInternalFormat(m_Format),
                            mip.m_SizeX,
@@ -69,40 +70,49 @@ namespace se::render::opengl
             if (SPARK_VERIFY(!IsCompressedFormat(m_Format)), "TextureResource::CreatePlatformResources - Compressed format without any mip data?")
             {
                 EASY_BLOCK("glTexImage2D")
-                glTexImage2D(GL_TEXTURE_2D,
-                             0,
-                             TextureFormatToGLInternalFormat(m_Format),
-                             static_cast<GLsizei>(m_Width),
-                             static_cast<GLsizei>(m_Height),
-                             0,
-                             TextureFormatToGLFormat(m_Format),
-                             GL_UNSIGNED_BYTE,
-                             nullptr);
-                GL_CHECK_ERROR()
+                const int faceCount = m_IsCube ? 6 : 1;
+                for (int face = 0; face < faceCount; ++face)
+                {
+                    const GLenum faceTarget = m_IsCube ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + face : GL_TEXTURE_2D;
+                    glTexImage2D(faceTarget,
+                                 0,
+                                 TextureFormatToGLInternalFormat(m_Format),
+                                 static_cast<GLsizei>(m_Width),
+                                 static_cast<GLsizei>(m_Height),
+                                 0,
+                                 TextureFormatToGLFormat(m_Format),
+                                 GL_UNSIGNED_BYTE,
+                                 nullptr);
+                    GL_CHECK_ERROR()
+                }
             }
         }
 
         EASY_BLOCK("Set Params")
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(textureTarget, GL_TEXTURE_WRAP_S, GL_REPEAT);
         GL_CHECK_ERROR()
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glTexParameteri(textureTarget, GL_TEXTURE_WRAP_T, GL_REPEAT);
         GL_CHECK_ERROR()
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(textureTarget, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         GL_CHECK_ERROR()
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(textureTarget, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         GL_CHECK_ERROR()
 
-        glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 16.f);
+        glTexParameterf(textureTarget, GL_TEXTURE_MAX_ANISOTROPY_EXT, 16.f);
         GL_CHECK_ERROR()
 
         if (m_Format == asset::texture::Format::Depth16)
         {
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+            glTexParameteri(textureTarget, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(textureTarget, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            if (m_IsCube)
+            {
+                glTexParameteri(textureTarget, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+            }
+            glTexParameteri(textureTarget, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(textureTarget, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(textureTarget, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+            glTexParameteri(textureTarget, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
             GL_CHECK_ERROR()
         }
         EASY_END_BLOCK
@@ -132,7 +142,7 @@ namespace se::render::opengl
 
     void TextureResource::Bind(size_t)
     {
-        glBindTexture(GL_TEXTURE_2D, m_ID);
+        glBindTexture(m_IsCube ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D, m_ID);
     }
 
     GLuint TextureResource::TextureFormatToGLFormat(asset::texture::Format format)
