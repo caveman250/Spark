@@ -1,6 +1,7 @@
 #include "UniformStorage.h"
 #include "MaterialInstance.h"
 #include "MaterialInstancePlatformResources.h"
+#include "Renderer.h"
 
 namespace se
 {
@@ -94,9 +95,10 @@ namespace se
 
     void render::UniformStorage::Apply(MaterialInstance* material)
     {
+        const auto platformResources = Renderer::Get<Renderer>()->Resolve(material->GetPlatformResources());
         for (const auto& [name, value] : m_Storage)
         {
-            material->GetPlatformResources()->SetUniformInternal(name, value->GetShaderType(), static_cast<int>(value->GetValueCount()), value->GetValue(), material->GetMaterial());
+            platformResources->SetUniformInternal(name, value->GetShaderType(), static_cast<int>(value->GetValueCount()), value->GetValue(), material->GetMaterial());
         }
 
         m_Stale = false;

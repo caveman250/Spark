@@ -4,7 +4,7 @@
 #include "Mipmap.h"
 #include "engine/profiling/Profiler.h"
 #include "engine/asset/builder/TextureBlueprint.h"
-#include "engine/render/TextureResource.h"
+#include "engine/render/Renderer.h"
 
 namespace se::asset
 {
@@ -65,17 +65,12 @@ namespace se::asset
         return texture;
     }
 
-    const std::shared_ptr<render::TextureResource> &Texture::GetPlatformResource()
+    const render::TextureResourceHandle& Texture::GetPlatformResource()
     {
         SPARK_PROFILE_FUNCTION()
         if (!m_PlatformResource)
         {
-            m_PlatformResource = render::TextureResource::Create(*this);
-        }
-
-        if (!m_PlatformResource->HasCreatedPlatformResources())
-        {
-            m_PlatformResource->CreatePlatformResources();
+            m_PlatformResource = render::Renderer::Get<render::Renderer>()->CreateTextureResource(*this);
         }
         return m_PlatformResource;
     }

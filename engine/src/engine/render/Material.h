@@ -1,6 +1,7 @@
 #pragma once
 #include "LightSetup.h"
 #include "MaterialPlatformResources.h"
+#include "ResourceHandle.h"
 #include "RenderState.h"
 #include "UniformStorage.h"
 #include "engine/asset/AssetReference.h"
@@ -38,7 +39,7 @@ namespace se::render
         ShaderSettings& GetShaderSettings();
         const LightSetup& GetCachedLightSetup() const;
         const RenderState& GetRenderState() const { return m_RenderState; }
-        const std::shared_ptr<MaterialPlatformResources>& GetPlatformResources() const { return m_PlatformResources; }
+        const MaterialPlatformResourcesHandle& GetPlatformResources() const { return m_PlatformResources; }
 
         UniformStorage& GetUniformDefaults();
 
@@ -71,7 +72,7 @@ namespace se::render
 
         LightSetup m_CachedLightSetup = {};
         bool m_PlatformResourcesCreated = false;
-        std::shared_ptr<MaterialPlatformResources> m_PlatformResources = nullptr;
+        MaterialPlatformResourcesHandle m_PlatformResources = {};
         std::map<std::string, asset::SerializedVariable> m_VertUniforms = {};
         std::map<std::string, asset::SerializedVariable> m_FragUniforms = {};
     };

@@ -37,15 +37,18 @@ namespace se::render::commands
 
     void SubmitGeo::Execute()
     {
-        m_MaterialInstance->Bind(*m_VertBuffer);
-        m_VertBuffer->Bind();
+        auto* renderer = Renderer::Get<Renderer>();
+        const auto vertBuffer = renderer->Resolve(m_VertBuffer);
+        const auto indexBuffer = renderer->Resolve(m_IndexBuffer);
+        m_MaterialInstance->Bind(*vertBuffer);
+        vertBuffer->Bind();
 
         id<MTLRenderCommandEncoder> commandEncoder = static_cast<id<MTLRenderCommandEncoder>>(Renderer::Get<metal::MetalRenderer>()->GetCurrentCommandEncoder());
-        if (m_IndexBuffer)
+        if (indexBuffer)
         {
-            auto* mtlBuffer = static_cast<metal::IndexBuffer*>(m_IndexBuffer.get());
+            auto* mtlBuffer = static_cast<metal::IndexBuffer*>(indexBuffer.get());
             [commandEncoder drawIndexedPrimitives:DrawModeToMTLPrimitiveType(m_MaterialInstance->GetMaterial()->GetRenderState().drawMode)
-                                       indexCount:m_IndexBuffer->GetIndices().size()
+                                       indexCount:indexBuffer->GetIndices().size()
                                        indexType:MTLIndexTypeUInt32
                                        indexBuffer:(id<MTLBuffer>)mtlBuffer->GetMTLBuffer()
                                        indexBufferOffset:0
@@ -53,7 +56,7 @@ namespace se::render::commands
         }
         else
         {
-            auto* mtlBuffer = static_cast<metal::VertexBuffer*>(m_VertBuffer.get());
+            auto* mtlBuffer = static_cast<metal::VertexBuffer*>(vertBuffer.get());
             [commandEncoder setVertexBuffer:(id<MTLBuffer>)mtlBuffer->GetMTLBuffer(0)
                   offset:0
                  atIndex:0];
@@ -67,13 +70,16 @@ namespace se::render::commands
 
     void SubmitUI::Execute()
     {
-        m_MaterialInstance->Bind(*m_VertBuffer);
-        m_VertBuffer->Bind();
+        auto* renderer = Renderer::Get<Renderer>();
+        const auto vertBuffer = renderer->Resolve(m_VertBuffer);
+        const auto indexBuffer = renderer->Resolve(m_IndexBuffer);
+        m_MaterialInstance->Bind(*vertBuffer);
+        vertBuffer->Bind();
 
         id<MTLRenderCommandEncoder> commandEncoder = static_cast<id<MTLRenderCommandEncoder>>(Renderer::Get<metal::MetalRenderer>()->GetCurrentCommandEncoder());
-        auto* mtlBuffer = static_cast<metal::IndexBuffer*>(m_IndexBuffer.get());
+        auto* mtlBuffer = static_cast<metal::IndexBuffer*>(indexBuffer.get());
         [commandEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle
-                                   indexCount:m_IndexBuffer->GetIndices().size()
+                                   indexCount:indexBuffer->GetIndices().size()
                                     indexType:MTLIndexTypeUInt32
                                   indexBuffer:(id<MTLBuffer>)mtlBuffer->GetMTLBuffer()
                             indexBufferOffset:0

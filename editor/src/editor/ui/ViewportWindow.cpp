@@ -1,4 +1,5 @@
 #include "ViewportWindow.h"
+#include "engine/render/Renderer.h"
 
 #include "editor/singleton_components/DragDropStateComponent.h"
 #include "editor/util/ViewportUtil.h"
@@ -54,12 +55,12 @@ namespace se::editor::ui
             {
                 case EditorMode::Default:
                 {
-                    const std::shared_ptr<asset::Texture>& viewportTexture = editor->GetFrameBuffer()->GetColorTexture();
+                    const auto viewportTexture = render::Renderer::Get<render::Renderer>()->GetFrameBufferColorTexture(editor->GetFrameBuffer());
                     imageComp->materialInstance->SetUniform("Texture", 1, &viewportTexture);
                     break;
                 }
                 case EditorMode::Prefab:
-                    const std::shared_ptr<asset::Texture>& viewportTexture = editor->GetPrefabFrameBuffer()->GetColorTexture();
+                    const auto viewportTexture = render::Renderer::Get<render::Renderer>()->GetFrameBufferColorTexture(editor->GetPrefabFrameBuffer());
                     imageComp->materialInstance->SetUniform("Texture", 1, &viewportTexture);
                     break;
             }
@@ -119,7 +120,7 @@ namespace se::editor::ui
         }
 
         imageComp->materialInstance = std::make_shared<render::MaterialInstance>(material);
-        const auto& viewportTexture = app->GetEditor()->GetFrameBuffer()->GetColorTexture();
+        const auto viewportTexture = render::Renderer::Get<render::Renderer>()->GetFrameBufferColorTexture(app->GetEditor()->GetFrameBuffer());
         imageComp->materialInstance->SetUniform("Texture", 1, &viewportTexture);
         world->AddChild(contentArea, m_Viewport);
         m_Valid = true;

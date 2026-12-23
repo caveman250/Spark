@@ -20,7 +20,7 @@ namespace se::render::commands
         return renderState;
     }
 
-    SubmitGeo::SubmitGeo(const std::shared_ptr<MaterialInstance>& materialInstance, const std::shared_ptr<VertexBuffer>& vertBuffer, const std::shared_ptr<IndexBuffer>& indexBuffer, const math::Vec3& pos)
+    SubmitGeo::SubmitGeo(const std::shared_ptr<MaterialInstance>& materialInstance, const VertexBufferHandle& vertBuffer, const IndexBufferHandle& indexBuffer, const math::Vec3& pos)
         : m_MaterialInstance(materialInstance)
         , m_VertBuffer(vertBuffer)
         , m_IndexBuffer(indexBuffer)
@@ -38,8 +38,8 @@ namespace se::render::commands
         return m_Pos;
     }
 
-    SubmitUI::SubmitUI(const std::shared_ptr<MaterialInstance>& materialInstance, const std::shared_ptr<VertexBuffer> &vertBuffer,
-                       const std::shared_ptr<IndexBuffer> &indexBuffer)
+    SubmitUI::SubmitUI(const std::shared_ptr<MaterialInstance>& materialInstance, const VertexBufferHandle& vertBuffer,
+                       const IndexBufferHandle& indexBuffer)
             : m_MaterialInstance(materialInstance)
             , m_VertBuffer(vertBuffer)
             , m_IndexBuffer(indexBuffer)

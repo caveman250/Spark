@@ -3,6 +3,8 @@
 #include "MaterialPlatformResources.h"
 #include "engine/asset/shader/ast/TypeUtil.h"
 #include "engine/render/MaterialInstance.h"
+#include "engine/render/Renderer.h"
+#include "engine/render/TextureResource.h"
 
 #if OPENGL_RENDERER
 
@@ -79,7 +81,7 @@ namespace se::render::opengl
 
     void MaterialInstancePlatformResources::CreatePlatformResources(const std::shared_ptr<Material>& material)
     {
-        auto materialResources = static_cast<MaterialPlatformResources*>(material->GetPlatformResources().get());
+        const auto materialResources = std::static_pointer_cast<MaterialPlatformResources>(Renderer::Get<Renderer>()->Resolve(material->GetPlatformResources()));
 
         m_CompiledProgram = glCreateProgram();
         glAttachShader(m_CompiledProgram, materialResources->GetVertShader());
@@ -126,7 +128,7 @@ namespace se::render::opengl
                                                                                    const void* value,
                                                                                    const std::shared_ptr<Material>& material)
     {
-        auto platformResources = std::static_pointer_cast<MaterialPlatformResources>(material->GetPlatformResources());
+        auto platformResources = std::static_pointer_cast<MaterialPlatformResources>(Renderer::Get<Renderer>()->Resolve(material->GetPlatformResources()));
 
 
         glUseProgram(m_CompiledProgram);
@@ -173,7 +175,7 @@ namespace se::render::opengl
                 SPARK_PROFILE_BEGIN_BLOCK("asset::shader::ast::AstType::Sampler2D");
                 SPARK_ASSERT(count == 1, "Setting arrays of texture uniforms not supported.");
                 const auto& texture = *reinterpret_cast<const std::shared_ptr<asset::Texture>*>(value);
-                const auto& platformResource = texture->GetPlatformResource();
+                const auto platformResource = Renderer::Get<Renderer>()->Resolve(texture->GetPlatformResource());
                 auto it = std::ranges::find_if(m_Textures, [name](const auto& kvp) { return kvp.first == name; });
                 if (it != m_Textures.end())
                 {
@@ -195,7 +197,7 @@ namespace se::render::opengl
                     debug::Log::Error("Material::SetUniform - Unset texture reference: {}!", name);
                     return;
                 }
-                const auto& platformResource = texture->GetAsset()->GetPlatformResource();
+                const auto platformResource = Renderer::Get<Renderer>()->Resolve(texture->GetAsset()->GetPlatformResource());
                 auto it = std::ranges::find_if(m_Textures, [name](const auto& kvp) { return kvp.first == name; });
                 if (it != m_Textures.end())
                 {

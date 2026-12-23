@@ -2,6 +2,7 @@
 
 #include "engine/Application.h"
 #include "engine/asset/texture/Texture.h"
+#include "engine/render/Renderer.h"
 #include "engine/render/opengl/TextureResource.h"
 #include "platform/IWindow.h"
 
@@ -33,14 +34,14 @@ namespace se::render::opengl
 
         if (m_ColorTexture)
         {
-            const auto& colorTextureResource = std::static_pointer_cast<TextureResource>(m_ColorTexture->GetPlatformResource());
+            const auto& colorTextureResource = std::static_pointer_cast<TextureResource>(se::render::Renderer::Get<se::render::Renderer>()->Resolve(m_ColorTexture->GetPlatformResource()));
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTextureResource->GetGLID(), 0);
             GL_CHECK_ERROR()
         }
 
         if (m_DepthTexture)
         {
-            const auto& depthTextureResource = std::static_pointer_cast<TextureResource>(m_DepthTexture->GetPlatformResource());
+            const auto& depthTextureResource = std::static_pointer_cast<TextureResource>(se::render::Renderer::Get<se::render::Renderer>()->Resolve(m_DepthTexture->GetPlatformResource()));
             const GLenum depthTarget = depthTextureResource->IsCube()
                 ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + static_cast<GLenum>(m_DepthSlice)
                 : GL_TEXTURE_2D;

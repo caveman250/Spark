@@ -72,9 +72,9 @@ namespace se::editor
         bool HasValidPasteTarget() const;
 
         size_t GetOffscreenRenderGroup() const { return m_OffscreenRenderGroup; }
-        const std::shared_ptr<render::FrameBuffer>& GetFrameBuffer() const { return m_FrameBuffer; }
+        const render::FrameBufferHandle& GetFrameBuffer() const { return m_FrameBuffer; }
         size_t GetPrefabRenderGroup() const { return m_PrefabRenderGroup; }
-        const std::shared_ptr<render::FrameBuffer>& GetPrefabFrameBuffer() const { return m_PrefabFrameBuffer; }
+        const render::FrameBufferHandle& GetPrefabFrameBuffer() const { return m_PrefabFrameBuffer; }
         se::ui::Rect GetViewportRect() const { return m_ViewportWindow ? m_ViewportWindow->GetViewportScreenspaceRect() : se::ui::Rect{}; }
         void OnViewportSizeChanged(int x, int y);
 
@@ -128,9 +128,9 @@ namespace se::editor
         bool m_ForceSelection = false;
 
         size_t m_OffscreenRenderGroup = 0;
-        std::shared_ptr<render::FrameBuffer> m_FrameBuffer = nullptr;
+        render::FrameBufferHandle m_FrameBuffer = {};
         size_t m_PrefabRenderGroup = 0;
-        std::shared_ptr<render::FrameBuffer> m_PrefabFrameBuffer = nullptr;
+        render::FrameBufferHandle m_PrefabFrameBuffer = {};
 
         ecs::Id m_Camera = {};
 

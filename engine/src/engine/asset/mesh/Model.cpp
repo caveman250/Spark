@@ -164,24 +164,24 @@ namespace se::asset
         return ret;
     }
 
-    const std::shared_ptr<render::VertexBuffer>& Model::GetVertexBuffer()
+    const render::VertexBufferHandle& Model::GetVertexBuffer()
     {
         auto guard = std::lock_guard(m_BufferMutex);
         return m_VertexBuffer;
     }
 
-    const std::shared_ptr<render::IndexBuffer>& Model::GetIndexBuffer()
+    const render::IndexBufferHandle& Model::GetIndexBuffer()
     {
         auto guard = std::lock_guard(m_BufferMutex);
         return m_IndexBuffer;
     }
 
-    void Model::SetVertexBuffer(const std::shared_ptr<render::VertexBuffer>& buffer)
+    void Model::SetVertexBuffer(const render::VertexBufferHandle& buffer)
     {
         m_VertexBuffer = buffer;
     }
 
-    void Model::SetIndexBuffer(const std::shared_ptr<render::IndexBuffer>& buffer)
+    void Model::SetIndexBuffer(const render::IndexBufferHandle& buffer)
     {
         m_IndexBuffer = buffer;
     }

@@ -3,6 +3,7 @@
 #import "engine/math/math.h"
 #import "engine/render/Renderer.h"
 #import "engine/render/metal/TextureResource.h"
+#include "engine/render/Renderer.h"
 #import "MetalRenderer.h"
 #include "engine/render/FrameBuffer.h"
 #include "engine/profiling/Profiler.h"
@@ -40,7 +41,7 @@ namespace se::render::metal
         if (m_ColorTexture)
         {
             m_ColourAttachmentDescriptor = [[m_CurrentRenderPassDescriptor colorAttachments] objectAtIndexedSubscript:0];
-            const auto& colorTextureResource = static_pointer_cast<TextureResource>(m_ColorTexture->GetPlatformResource());
+            const auto& colorTextureResource = static_pointer_cast<TextureResource>(se::render::Renderer::Get<se::render::Renderer>()->Resolve(m_ColorTexture->GetPlatformResource()));
             [m_ColourAttachmentDescriptor setTexture:colorTextureResource->GetMetalResource()];
             [m_ColourAttachmentDescriptor setClearColor:MTLClearColorMake(m_ClearColour.x, m_ClearColour.y, m_ClearColour.z, m_ClearColour.w)];
             [m_ColourAttachmentDescriptor setLoadAction:MTLLoadActionClear];
@@ -50,7 +51,7 @@ namespace se::render::metal
         if (m_DepthTexture)
         {
             MTLRenderPassDepthAttachmentDescriptor* depthAttachment = [m_CurrentRenderPassDescriptor depthAttachment];
-            const auto& depthTextureResource = static_pointer_cast<TextureResource>(m_DepthTexture->GetPlatformResource());
+            const auto& depthTextureResource = static_pointer_cast<TextureResource>(se::render::Renderer::Get<se::render::Renderer>()->Resolve(m_DepthTexture->GetPlatformResource()));
             [depthAttachment setTexture:depthTextureResource->GetMetalResource()];
             [depthAttachment setSlice:m_DepthSlice];
             [depthAttachment setLoadAction:MTLLoadActionClear];

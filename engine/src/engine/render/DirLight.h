@@ -2,11 +2,10 @@
 
 #include "engine/reflect/Reflect.h"
 #include "engine/math/math.h"
+#include "ResourceHandle.h"
 
 namespace se::render
 {
-    class FrameBuffer;
-
     struct DirLight
     {
         SPARK_POD_CLASS()
@@ -20,7 +19,7 @@ namespace se::render
         SPARK_MEMBER(Serialized)
         bool castShadow;
 
-        std::shared_ptr<FrameBuffer> shadowMap = nullptr;
+        FrameBufferHandle shadowMap = {};
         size_t renderGroup = {};
         math::Mat4 view = {};
         math::Mat4 proj = {};

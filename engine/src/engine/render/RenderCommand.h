@@ -1,6 +1,6 @@
 #pragma once
 #include "spark.h"
-#include "IndexBuffer.h"
+#include "ResourceHandle.h"
 #include "engine/ui/Rect.h"
 
 namespace se::render
@@ -11,7 +11,6 @@ namespace se::render
 namespace se::render
 {
     class MaterialInstance;
-    class VertexBuffer;
 }
 
 namespace se
@@ -57,7 +56,7 @@ namespace se::render::commands
     class SubmitGeo : public RenderCommand
     {
     public:
-        SubmitGeo(const std::shared_ptr<MaterialInstance>& materialInstance, const std::shared_ptr<VertexBuffer>& vertBuffer, const std::shared_ptr<IndexBuffer>& indexBuffer, const math::Vec3& pos);
+        SubmitGeo(const std::shared_ptr<MaterialInstance>& materialInstance, const VertexBufferHandle& vertBuffer, const IndexBufferHandle& indexBuffer, const math::Vec3& pos);
         void Execute() override;
         RenderStage GetRenderStage() const override { return RenderStage::Scene; }
         const RenderState& GetRenderState() const override;
@@ -65,23 +64,23 @@ namespace se::render::commands
 
     private:
         std::shared_ptr<MaterialInstance> m_MaterialInstance = {};
-        std::shared_ptr<VertexBuffer> m_VertBuffer = {};
-        std::shared_ptr<IndexBuffer> m_IndexBuffer = {};
+        VertexBufferHandle m_VertBuffer = {};
+        IndexBufferHandle m_IndexBuffer = {};
         math::Vec3 m_Pos = {};
     };
 
     class SubmitUI : public RenderCommand
     {
     public:
-        SubmitUI(const std::shared_ptr<MaterialInstance>& materialInstance, const std::shared_ptr<VertexBuffer>& vertBuffer, const std::shared_ptr<IndexBuffer>& indexBuffer);
+        SubmitUI(const std::shared_ptr<MaterialInstance>& materialInstance, const VertexBufferHandle& vertBuffer, const IndexBufferHandle& indexBuffer);
         void Execute() override;
         RenderStage GetRenderStage() const override { return RenderStage::UI; }
         const RenderState& GetRenderState() const override;
 
     private:
         std::shared_ptr<MaterialInstance> m_MaterialInstance = {};
-        std::shared_ptr<VertexBuffer> m_VertBuffer = {};
-        std::shared_ptr<IndexBuffer> m_IndexBuffer = {};
+        VertexBufferHandle m_VertBuffer = {};
+        IndexBufferHandle m_IndexBuffer = {};
 
     };
 

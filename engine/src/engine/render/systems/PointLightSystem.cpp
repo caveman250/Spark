@@ -70,7 +70,7 @@ namespace se::render::systems
                         pointLight.shadowFaceFrameBuffers = {};
                         for (size_t faceIndex = 0; faceIndex < PointLightShadowFaceCount; ++faceIndex)
                         {
-                            pointLight.shadowFaceFrameBuffers[faceIndex] = FrameBuffer::CreateFrameBuffer(
+                            pointLight.shadowFaceFrameBuffers[faceIndex] = renderer->CreateFrameBuffer(
                                 asset::texture::Format::None,
                                 asset::texture::Format::None,
                                 math::IntVec2(PointLightShadowFaceSize),
@@ -122,10 +122,8 @@ namespace se::render::systems
                 if (!pointLight.vertBuffer)
                 {
                     auto mesh = geo::util::CreateRectMesh({ -0.5f, -0.5f }, { 0.5f, 0.5f });
-                    pointLight.vertBuffer = VertexBuffer::CreateVertexBuffer(mesh);
-                    pointLight.vertBuffer->CreatePlatformResource();
-                    pointLight.indexBuffer = IndexBuffer::CreateIndexBuffer(mesh);
-                    pointLight.indexBuffer->CreatePlatformResource();
+                    pointLight.vertBuffer = renderer->CreateVertexBuffer(mesh);
+                    pointLight.indexBuffer = renderer->CreateIndexBuffer(mesh);
                     pointLight.iconMaterial = std::make_shared<MaterialInstance>("/engine_assets/materials/M_BillboardPointlight.sass");
                     asset::AssetReference<asset::Texture> pointLightIcon = "/engine_assets/textures/point_light.sass";
                     pointLight.iconMaterial->SetUniform("Texture", 1, &pointLightIcon);

@@ -6,14 +6,6 @@
 
 namespace se::render
 {
-    MaterialInstance::~MaterialInstance()
-    {
-        if (m_PlatformResources)
-        {
-            m_PlatformResources->DestroyPlatformResources();
-        }
-    }
-
     void MaterialInstance::Bind(const VertexBuffer& vb)
     {
         SPARK_PROFILE_FUNCTION();
@@ -25,8 +17,7 @@ namespace se::render
         {
             if (m_PlatformResources && material->GetCachedLightSetup() != m_CachedLightSetup)
             {
-                m_PlatformResources->DestroyPlatformResources();
-                m_PlatformResources = nullptr;
+                m_PlatformResources.Reset();
             }
             m_CachedLightSetup = material->GetCachedLightSetup();
 
@@ -43,7 +34,7 @@ namespace se::render
 
             std::vector<std::shared_ptr<asset::Texture>> shadowMaps;
             shadowMaps.resize(lightSetup.dirLights.size());
-            std::ranges::transform(lightSetup.dirLights, shadowMaps.begin(), [](const DirLight& light){ return light.shadowMap ? light.shadowMap->GetDepthTexture() : nullptr; });
+            std::ranges::transform(lightSetup.dirLights, shadowMaps.begin(), [](const DirLight& light){ return Renderer::Get<Renderer>()->GetFrameBufferDepthTexture(light.shadowMap); });
 
             std::vector<math::Mat4> shadowViewProj;
             shadowViewProj.resize(lightSetup.dirLights.size());
@@ -101,7 +92,7 @@ namespace se::render
 
         if (!m_PlatformResources)
         {
-            m_PlatformResources = CreateMaterialInstancePlatformResources(material);
+            m_PlatformResources = Renderer::Get<Renderer>()->Register(CreateMaterialInstancePlatformResources(material));
         }
 
         if (m_UniformStorage.IsStale())
@@ -110,7 +101,7 @@ namespace se::render
             m_UniformStorage.Apply(this);
         }
 
-        m_PlatformResources->Bind(vb);
+        Renderer::Get<Renderer>()->Resolve(m_PlatformResources)->Bind(vb);
     }
 
     const std::shared_ptr<Material>& MaterialInstance::GetMaterial()

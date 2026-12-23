@@ -28,7 +28,8 @@ namespace se::render
 
     void Renderer::Shutdown()
     {
-        delete s_Renderer;
+        auto* renderer = std::exchange(s_Renderer, nullptr);
+        delete renderer;
     }
 
     void Renderer::SetLastRenderState(const RenderState &rs)
@@ -78,6 +79,7 @@ namespace se::render
     {
         m_RenderGroups.clear();
         m_RenderCommandsArena.Reset();
+        m_Resources.CollectGarbage();
     }
 
     void Renderer::PushScissor(const ui::Rect& rect)
@@ -131,7 +133,7 @@ namespace se::render
     void Renderer::ExecuteDrawCommands()
     {
         SPARK_PROFILE_FUNCTION();
-        std::vector<render::FrameBuffer*> frameBuffers = {};
+        std::vector<std::shared_ptr<FrameBuffer>> frameBuffers = {};
 
         SPARK_PROFILE_BEGIN_BLOCK("Sort Draw Calls")
         std::ranges::sort(m_RenderGroups, [](const RenderGroup& lhs, const RenderGroup& rhs)
@@ -153,7 +155,7 @@ namespace se::render
         SPARK_PROFILE_BEGIN_BLOCK("Prepare framebuffers")
         for (int i = static_cast<int>(m_RenderGroups.size()) - 1; i >= 0; --i)
         {
-            auto* frameBuffer = m_RenderGroups[i].frameBuffer.get();
+            const auto frameBuffer = Resolve(m_RenderGroups[i].frameBuffer);
             if (frameBuffer && std::ranges::find(frameBuffers, frameBuffer) == frameBuffers.end())
             {
                 frameBuffers.push_back(frameBuffer);
@@ -187,10 +189,11 @@ namespace se::render
                 break;
             }
             BeginDebugEvent(groupName);
-            if (renderGroup.frameBuffer)
+            const auto frameBuffer = Resolve(renderGroup.frameBuffer);
+            if (frameBuffer)
             {
                 SPARK_PROFILE_BEGIN_BLOCK("Bind Framebuffer")
-                renderGroup.frameBuffer->Bind();
+                frameBuffer->Bind();
             }
             if (renderGroup.viewport)
             {
@@ -202,10 +205,10 @@ namespace se::render
                 renderCmd->Execute();
             }
 
-            if (renderGroup.frameBuffer)
+            if (frameBuffer)
             {
                 SPARK_PROFILE_BEGIN_BLOCK("Unbind Framebuffer")
-                renderGroup.frameBuffer->UnBind();
+                frameBuffer->UnBind();
             }
             SPARK_PROFILE_END_BLOCK
             EndDebugEvent();
@@ -235,7 +238,7 @@ namespace se::render
         return m_RenderGroups.size() - 1;
     }
 
-    void Renderer::SetFrameBuffer(size_t group, const std::shared_ptr<FrameBuffer>& fb)
+    void Renderer::SetFrameBuffer(size_t group, const FrameBufferHandle& fb)
     {
         auto guard = std::lock_guard(m_RenderGroupMutex);
         m_RenderGroups[group].frameBuffer = fb;
@@ -247,7 +250,7 @@ namespace se::render
         m_RenderGroups[group].viewport = viewport;
     }
 
-    const std::shared_ptr<FrameBuffer>& Renderer::GetFrameBuffer(size_t group)
+    FrameBufferHandle Renderer::GetFrameBuffer(size_t group)
     {
         auto guard = std::lock_guard(m_RenderGroupMutex);
         return m_RenderGroups[group].frameBuffer;

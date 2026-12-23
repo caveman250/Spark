@@ -5,8 +5,7 @@
 #include "engine/ecs/Signal.h"
 #include "engine/geo/OBB.h"
 #include "engine/math/math.h"
-#include "engine/render/IndexBuffer.h"
-#include "engine/render/VertexBuffer.h"
+#include "engine/render/ResourceHandle.h"
 
 namespace se::editor::components 
 {
@@ -35,12 +34,12 @@ namespace se::editor::components
         ecs::Signal<> onBeginRotate = {};
         ecs::Signal<> onFinishRotate = {};
 
-        std::shared_ptr<render::VertexBuffer> quarterVertBuffer = {};
-        std::shared_ptr<render::IndexBuffer> quarterIndexBuffer = {};
+        render::VertexBufferHandle quarterVertBuffer = {};
+        render::IndexBufferHandle quarterIndexBuffer = {};
         geo::OBB quarterOBB = {};
 
-        std::shared_ptr<render::VertexBuffer> fullVertBuffer = {};
-        std::shared_ptr<render::IndexBuffer> fullIndexBuffer = {};
+        render::VertexBufferHandle fullVertBuffer = {};
+        render::IndexBufferHandle fullIndexBuffer = {};
         geo::OBB fullOBB = {};
     };
 }

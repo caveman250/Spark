@@ -3,6 +3,7 @@
 #include "GL_fwd.h"
 #include "engine/Application.h"
 #include "engine/render/RenderCommand.h"
+#include "engine/render/FrameBuffer.h"
 #include "platform/IWindow.h"
 
 namespace se::render::opengl
@@ -74,7 +75,7 @@ namespace se::render::opengl
     void OpenGLRenderer::SetViewport(const RenderViewport& viewport)
     {
         int y = viewport.y;
-        if (const auto& frameBuffer = m_RenderGroups[m_ActiveRenderGroup].frameBuffer)
+        if (const auto frameBuffer = Resolve(m_RenderGroups[m_ActiveRenderGroup].frameBuffer))
         {
             y = frameBuffer->GetSize().y - viewport.y - viewport.height;
         }

@@ -3,7 +3,6 @@
 #include "engine/Application.h"
 #include "engine/asset/mesh/StaticMesh.h"
 #include "engine/render/Renderer.h"
-#include "engine/render/metal/VertexBuffer.h"
 #include "engine/camera/ActiveCameraComponent.h"
 #include "engine/render/MaterialInstance.h"
 
@@ -38,9 +37,8 @@ namespace se::debug
 #else
         const size_t defaultRenderGroup = renderer->GetDefaultRenderGroup();
 #endif
-        std::shared_ptr<render::VertexBuffer> vertBuffer = render::VertexBuffer::CreateVertexBuffer(m_Lines);
-        vertBuffer->CreatePlatformResource();
-        renderer->Submit<render::commands::SubmitGeo>(defaultRenderGroup, m_LineMaterial, vertBuffer, nullptr, math::Vec3(0.f));
+        const auto vertBuffer = renderer->CreateVertexBuffer(m_Lines);
+        renderer->Submit<render::commands::SubmitGeo>(defaultRenderGroup, m_LineMaterial, vertBuffer, render::IndexBufferHandle{}, math::Vec3(0.f));
 
         auto* camera = Application::Get()->GetWorld()->GetSingletonComponent<camera::ActiveCameraComponent>();
         m_LineMaterial->SetUniform("view", 1, &camera->view);

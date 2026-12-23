@@ -50,7 +50,7 @@ namespace se::render::systems
                     if (!dirLights[i].shadowMap || dirLights[i].shadowMapOwner != ownerId)
                     {
                         dirLights[i].shadowMapOwner = ownerId;
-                        dirLights[i].shadowMap = FrameBuffer::CreateFrameBuffer(asset::texture::Format::None, asset::texture::Format::Depth16, math::IntVec2(1024, 1024));
+                        dirLights[i].shadowMap = renderer->CreateFrameBuffer(asset::texture::Format::None, asset::texture::Format::Depth16, math::IntVec2(1024, 1024));
                     }
                     dirLights[i].renderGroup = renderer->AllocRenderGroup(RenderStage::Shadows, 0);
                 }
@@ -102,10 +102,8 @@ namespace se::render::systems
                 if (!dirLight.vertBuffer)
                 {
                     auto mesh = geo::util::CreateRectMesh({ -0.5f, -0.5f }, { 0.5f, 0.5f });
-                    dirLight.vertBuffer = VertexBuffer::CreateVertexBuffer(mesh);
-                    dirLight.vertBuffer->CreatePlatformResource();
-                    dirLight.indexBuffer = IndexBuffer::CreateIndexBuffer(mesh);
-                    dirLight.indexBuffer->CreatePlatformResource();
+                    dirLight.vertBuffer = renderer->CreateVertexBuffer(mesh);
+                    dirLight.indexBuffer = renderer->CreateIndexBuffer(mesh);
                     dirLight.iconMaterial = std::make_shared<MaterialInstance>("/engine_assets/materials/M_BillboardPointlight.sass");
                     asset::AssetReference<asset::Texture> pointLightIcon = "/engine_assets/textures/point_light.sass";
                     dirLight.iconMaterial->SetUniform("Texture", 1, &pointLightIcon);
@@ -121,10 +119,8 @@ namespace se::render::systems
                 if (!dirLight.guideVertBuffer)
                 {
                     auto mesh = asset::AssetManager::Get()->GetAsset<asset::Model>("/engine_assets/models/dir_light_guide.sass");
-                    dirLight.guideVertBuffer = VertexBuffer::CreateVertexBuffer(mesh->GetMesh());
-                    dirLight.guideVertBuffer->CreatePlatformResource();
-                    dirLight.guideIndexBuffer = IndexBuffer::CreateIndexBuffer(mesh->GetMesh());
-                    dirLight.guideIndexBuffer->CreatePlatformResource();
+                    dirLight.guideVertBuffer = renderer->CreateVertexBuffer(mesh->GetMesh());
+                    dirLight.guideIndexBuffer = renderer->CreateIndexBuffer(mesh->GetMesh());
                     dirLight.guideMaterial = std::make_shared<MaterialInstance>("/engine_assets/materials/M_DirLightGuide.sass");
                 }
 

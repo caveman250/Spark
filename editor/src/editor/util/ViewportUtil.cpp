@@ -19,7 +19,7 @@ namespace se::editor::util
         auto editor = app->GetEditor();
 
         se::ui::Rect viewportRect = editor->GetViewportRect();
-        math::IntVec2 renderTargetSize = editor->GetFrameBuffer()->GetSize();
+        math::IntVec2 renderTargetSize = render::Renderer::Get<render::Renderer>()->GetFrameBufferSize(editor->GetFrameBuffer());
         math::Vec2 relative = math::Vec2(static_cast<float>(mouseX - viewportRect.topLeft.x) / viewportRect.size.x,
                                          static_cast<float>(mouseY - viewportRect.topLeft.y) / viewportRect.size.y);
 

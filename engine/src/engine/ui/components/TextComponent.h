@@ -3,9 +3,8 @@
 #include "spark.h"
 #include "engine/asset/AssetReference.h"
 #include "engine/asset/font/Font.h"
-#include "engine/render/IndexBuffer.h"
 #include "engine/render/MaterialInstance.h"
-#include "engine/render/VertexBuffer.h"
+#include "engine/render/ResourceHandle.h"
 #include "engine/ui/text/Alignment.h"
 #include "engine/ui/text/WrapMode.h"
 #include "engine/ui/util/MeshUtil.h"
@@ -43,8 +42,8 @@ namespace se::ui::components
 
         // internal use
         std::shared_ptr<render::MaterialInstance> materialInstance = {};
-        std::shared_ptr<render::VertexBuffer> vertBuffer = {};
-        std::shared_ptr<render::IndexBuffer> indexBuffer = {};
+        render::VertexBufferHandle vertBuffer = {};
+        render::IndexBufferHandle indexBuffer = {};
         int lastFontSize = {};
         std::string lastText = {};
     };

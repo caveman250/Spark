@@ -73,10 +73,8 @@ namespace se::ui::systems
                     if (!image.vertBuffer || image.lastRect.size != transform.rect.size)
                     {
                         asset::StaticMesh mesh = util::CreateRectMesh(transform.rect);
-                        image.vertBuffer = render::VertexBuffer::CreateVertexBuffer(mesh);
-                        image.vertBuffer->CreatePlatformResource();
-                        image.indexBuffer = render::IndexBuffer::CreateIndexBuffer(mesh);
-                        image.indexBuffer->CreatePlatformResource();
+                        image.vertBuffer = renderer->CreateVertexBuffer(mesh);
+                        image.indexBuffer = renderer->CreateIndexBuffer(mesh);
                     }
 
                     image.lastRect = transform.rect;

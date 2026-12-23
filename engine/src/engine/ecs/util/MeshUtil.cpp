@@ -1,15 +1,13 @@
 #include "MeshUtil.h"
 #include "engine/ecs/components/MeshComponent.h"
-#include "engine/render/IndexBuffer.h"
+#include "engine/render/Renderer.h"
 
 namespace se::ecs::util
 {
     void InitMeshComponentFromMesh(components::MeshComponent* meshComp, const asset::StaticMesh& mesh)
     {
-        meshComp->vertexBuffer = render::VertexBuffer::CreateVertexBuffer(mesh);
-        meshComp->vertexBuffer->CreatePlatformResource();
-        meshComp->indexBuffer = render::IndexBuffer::CreateIndexBuffer(mesh);
-        meshComp->indexBuffer->CreatePlatformResource();
+        meshComp->vertexBuffer = render::Renderer::Get<render::Renderer>()->CreateVertexBuffer(mesh);
+        meshComp->indexBuffer = render::Renderer::Get<render::Renderer>()->CreateIndexBuffer(mesh);
         meshComp->obb = mesh.obb;
     }
 
@@ -48,10 +46,8 @@ namespace se::ecs::util
                 }
             }
         }
-        meshComp->vertexBuffer = render::VertexBuffer::CreateVertexBuffer(staticMesh);
-        meshComp->vertexBuffer->CreatePlatformResource();
-        meshComp->indexBuffer = render::IndexBuffer::CreateIndexBuffer(staticMesh);
-        meshComp->indexBuffer->CreatePlatformResource();
+        meshComp->vertexBuffer = render::Renderer::Get<render::Renderer>()->CreateVertexBuffer(staticMesh);
+        meshComp->indexBuffer = render::Renderer::Get<render::Renderer>()->CreateIndexBuffer(staticMesh);
         if (!staticMesh.vertices.empty())
         {
             math::Vec3 min = math::Vec3::Max();

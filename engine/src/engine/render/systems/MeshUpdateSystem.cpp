@@ -50,7 +50,7 @@ namespace se::render::systems
             {
                 auto& mesh = meshes[i];
                 auto& transform = transforms[i];
-                bool buffersValid = mesh.vertexBuffer.get();
+                bool buffersValid = static_cast<bool>(mesh.vertexBuffer);
 
 #if SPARK_EDITOR
                 if (std::ranges::contains(meshRenderComp->invalidatedMeshAssets, mesh.model))
@@ -76,15 +76,14 @@ namespace se::render::systems
                     const auto& vertBuffer = modelAsset->GetVertexBuffer();
                     const auto& indexBuffer = modelAsset->GetIndexBuffer();
 
-                    if (!vertBuffer.get())
+                    if (!vertBuffer)
                     {
                         modelAsset->LockBufferMutex(true);
                         const auto& staticMesh = modelAsset->GetMesh();
-                        auto newVertBuffer = VertexBuffer::CreateVertexBuffer(staticMesh);
-                        newVertBuffer->CreatePlatformResource();
+                        auto* renderer = Renderer::Get<Renderer>();
+                        const auto newVertBuffer = renderer->CreateVertexBuffer(staticMesh);
                         modelAsset->SetVertexBuffer(newVertBuffer);
-                        auto newIndexBuffer = IndexBuffer::CreateIndexBuffer(staticMesh);
-                        newIndexBuffer->CreatePlatformResource();
+                        const auto newIndexBuffer = renderer->CreateIndexBuffer(staticMesh);
                         modelAsset->SetIndexBuffer(newIndexBuffer);
                         modelAsset->LockBufferMutex(false);
 

@@ -1,4 +1,5 @@
 #include "GizmoManager.h"
+#include "engine/render/Renderer.h"
 
 #include "Transactions.h"
 #include "components/RotationGizmoComponent.h"
@@ -259,16 +260,12 @@ namespace se::editor
             SetHideOtherGizmoAxis(axis, true);
         });
 
-        gizmo->quarterVertBuffer = render::VertexBuffer::CreateVertexBuffer(quarterMesh);
-        gizmo->quarterVertBuffer->CreatePlatformResource();
-        gizmo->quarterIndexBuffer = render::IndexBuffer::CreateIndexBuffer(quarterMesh);
-        gizmo->quarterIndexBuffer->CreatePlatformResource();
+        gizmo->quarterVertBuffer = render::Renderer::Get<render::Renderer>()->CreateVertexBuffer(quarterMesh);
+        gizmo->quarterIndexBuffer = render::Renderer::Get<render::Renderer>()->CreateIndexBuffer(quarterMesh);
         gizmo->quarterOBB = quarterMesh.obb;
 
-        gizmo->fullVertBuffer = render::VertexBuffer::CreateVertexBuffer(fullMesh);
-        gizmo->fullVertBuffer->CreatePlatformResource();
-        gizmo->fullIndexBuffer = render::IndexBuffer::CreateIndexBuffer(fullMesh);
-        gizmo->fullIndexBuffer->CreatePlatformResource();
+        gizmo->fullVertBuffer = render::Renderer::Get<render::Renderer>()->CreateVertexBuffer(fullMesh);
+        gizmo->fullIndexBuffer = render::Renderer::Get<render::Renderer>()->CreateIndexBuffer(fullMesh);
         gizmo->fullOBB = fullMesh.obb;
 
         mesh->vertexBuffer = gizmo->quarterVertBuffer;

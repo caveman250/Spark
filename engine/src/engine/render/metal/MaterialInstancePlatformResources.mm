@@ -212,7 +212,7 @@ namespace se::render::metal
                     }
                     else
                     {
-                        resource = texture->GetPlatformResource();
+                        resource = Renderer::Get<Renderer>()->Resolve(texture->GetPlatformResource());
                     }
                 }
 

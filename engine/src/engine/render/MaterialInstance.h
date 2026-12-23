@@ -2,6 +2,7 @@
 #include "UniformStorage.h"
 #include "engine/asset/shader/ast/Types.h"
 #include "Material.h"
+#include "ResourceHandle.h"
 
 namespace se::asset::shader::ast
 {
@@ -18,7 +19,7 @@ namespace se::render
         SPARK_CLASS()
     public:
         MaterialInstance() = default;
-        ~MaterialInstance() override;
+        ~MaterialInstance() override = default;
         explicit MaterialInstance(const asset::AssetReference<Material>& material);
         explicit MaterialInstance(const std::shared_ptr<Material>& material);
         MaterialInstance(const MaterialInstance& other);
@@ -36,7 +37,7 @@ namespace se::render
         UniformStorage& GetUniforms() { return m_UniformStorage; }
 
         const std::shared_ptr<Material>& GetMaterial();
-        const std::shared_ptr<MaterialInstancePlatformResources>& GetPlatformResources() const { return m_PlatformResources; }
+        const MaterialInstancePlatformResourcesHandle& GetPlatformResources() const { return m_PlatformResources; }
 
     protected:
         LightSetup m_CachedLightSetup = {};
@@ -49,7 +50,7 @@ namespace se::render
         SPARK_MEMBER(Serialized)
         UniformStorage m_UniformStorage = {};
 
-        std::shared_ptr<MaterialInstancePlatformResources> m_PlatformResources = nullptr;
+        MaterialInstancePlatformResourcesHandle m_PlatformResources = {};
 
         friend class UniformStorage;
     };

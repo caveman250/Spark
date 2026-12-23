@@ -6,6 +6,7 @@
 #include "engine/render/MaterialInstance.h"
 #include "engine/render/Renderer.h"
 #include "engine/render/VertexBuffer.h"
+#include "engine/render/IndexBuffer.h"
 #include "platform/IWindow.h"
 
 namespace se::render::commands
@@ -32,27 +33,33 @@ namespace se::render::commands
     void SubmitGeo::Execute()
     {
         SPARK_PROFILE_BEGIN_BLOCK("SubmitGeo");
-        m_MaterialInstance->Bind(*m_VertBuffer);
-        m_VertBuffer->Bind();
-        m_IndexBuffer->Bind();
+        auto* renderer = Renderer::Get<Renderer>();
+        const auto vertBuffer = renderer->Resolve(m_VertBuffer);
+        const auto indexBuffer = renderer->Resolve(m_IndexBuffer);
+        m_MaterialInstance->Bind(*vertBuffer);
+        vertBuffer->Bind();
+        indexBuffer->Bind();
 
-        glDrawElements(GL_TRIANGLES, static_cast<int>(m_IndexBuffer->GetIndices().size()), GL_UNSIGNED_INT, (void*)0);
+        glDrawElements(GL_TRIANGLES, static_cast<int>(indexBuffer->GetIndices().size()), GL_UNSIGNED_INT, (void*)0);
         GL_CHECK_ERROR()
 
-        m_VertBuffer->Unbind();
+        vertBuffer->Unbind();
     }
 
     void SubmitUI::Execute()
     {
         SPARK_PROFILE_BEGIN_BLOCK("SubmitUI");
-        m_MaterialInstance->Bind(*m_VertBuffer);
-        m_VertBuffer->Bind();
-        m_IndexBuffer->Bind();
+        auto* renderer = Renderer::Get<Renderer>();
+        const auto vertBuffer = renderer->Resolve(m_VertBuffer);
+        const auto indexBuffer = renderer->Resolve(m_IndexBuffer);
+        m_MaterialInstance->Bind(*vertBuffer);
+        vertBuffer->Bind();
+        indexBuffer->Bind();
 
-        glDrawElements(GL_TRIANGLES, static_cast<int>(m_IndexBuffer->GetIndices().size()), GL_UNSIGNED_INT, (void*)0);
+        glDrawElements(GL_TRIANGLES, static_cast<int>(indexBuffer->GetIndices().size()), GL_UNSIGNED_INT, (void*)0);
         GL_CHECK_ERROR()
 
-        m_VertBuffer->Unbind();
+        vertBuffer->Unbind();
     }
 
     void PushScissor::Execute()

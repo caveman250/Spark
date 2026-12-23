@@ -2,7 +2,7 @@
 
 #include "spark.h"
 #include "RenderCommand.h"
-#include "FrameBuffer.h"
+#include "ResourceHandle.h"
 
 namespace se::render
 {
@@ -25,7 +25,7 @@ namespace se::render
     struct RenderGroup
     {
         std::vector<commands::RenderCommand*> renderCommands = {};
-        std::shared_ptr<FrameBuffer> frameBuffer = nullptr;
+        FrameBufferHandle frameBuffer = {};
         std::optional<RenderViewport> viewport = std::nullopt;
         Material* boundMaterial = {};
         int layer = 0;

@@ -155,7 +155,7 @@ namespace se
     math::IntVec2 Application::GetGameViewportSize()
     {
 #if SPARK_EDITOR
-        return m_Editor.GetFrameBuffer()->GetSize() * m_PrimaryWindow->GetContentScale();
+        return render::Renderer::Get<render::Renderer>()->GetFrameBufferSize(m_Editor.GetFrameBuffer()) * m_PrimaryWindow->GetContentScale();
 #else
         return math::IntVec2(m_PrimaryWindow->GetWidth(), m_PrimaryWindow->GetHeight());
 #endif

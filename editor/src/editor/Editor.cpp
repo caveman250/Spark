@@ -420,17 +420,9 @@ namespace se::editor
 
     void Editor::OnViewportSizeChanged(int x, int y)
     {
-        if (m_FrameBuffer)
-        {
-            m_FrameBuffer.reset();
-        }
-        m_FrameBuffer = render::FrameBuffer::CreateFrameBuffer(asset::texture::Format::BGRA8, asset::texture::Format::Depth16, { x, y });
+        m_FrameBuffer = render::Renderer::Get<render::Renderer>()->CreateFrameBuffer(asset::texture::Format::BGRA8, asset::texture::Format::Depth16, { x, y });
 
-        if (m_PrefabFrameBuffer)
-        {
-            m_PrefabFrameBuffer.reset();
-        }
-        m_PrefabFrameBuffer = render::FrameBuffer::CreateFrameBuffer(asset::texture::Format::BGRA8, asset::texture::Format::Depth16, { x, y });
+        m_PrefabFrameBuffer = render::Renderer::Get<render::Renderer>()->CreateFrameBuffer(asset::texture::Format::BGRA8, asset::texture::Format::Depth16, { x, y });
     }
 
     void Editor::ToggleGameMode()

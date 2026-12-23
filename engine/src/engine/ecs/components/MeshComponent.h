@@ -6,12 +6,11 @@
 #include "engine/ecs/Component.h"
 #include "engine/geo/OBB.h"
 #include "engine/render/MaterialInstance.h"
+#include "engine/render/ResourceHandle.h"
 
 namespace se::render
 {
     class MaterialInstance;
-    class VertexBuffer;
-    class IndexBuffer;
 }
 
 namespace se::ecs::components
@@ -58,8 +57,8 @@ namespace se::ecs::components
 
         std::vector<std::shared_ptr<render::MaterialInstance>> shadowMaterialInstances = {};
 
-        std::shared_ptr<render::VertexBuffer> vertexBuffer = {};
-        std::shared_ptr<render::IndexBuffer> indexBuffer = {};
+        render::VertexBufferHandle vertexBuffer = {};
+        render::IndexBufferHandle indexBuffer = {};
         geo::OBB obb = {};
     };
 }

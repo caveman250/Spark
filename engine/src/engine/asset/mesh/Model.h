@@ -5,16 +5,11 @@
 #include "engine/asset/Asset.h"
 #include "engine/render/Material.h"
 #include "engine/asset/AssetReference.h"
+#include "engine/render/ResourceHandle.h"
 
 namespace ofbx
 {
     struct IScene;
-}
-
-namespace se::render
-{
-    class VertexBuffer;
-    class IndexBuffer;
 }
 
 namespace se::asset
@@ -42,11 +37,11 @@ namespace se::asset
         const std::shared_ptr<render::Material>& GetMaterial() { return m_Material.GetAsset(); }
         const asset::AssetReference<render::Material>& GetMaterialReference() { return m_Material; }
 
-        const std::shared_ptr<render::VertexBuffer>& GetVertexBuffer();
-        const std::shared_ptr<render::IndexBuffer>& GetIndexBuffer();
+        const render::VertexBufferHandle& GetVertexBuffer();
+        const render::IndexBufferHandle& GetIndexBuffer();
 
-        void SetVertexBuffer(const std::shared_ptr<render::VertexBuffer>& buffer);
-        void SetIndexBuffer(const std::shared_ptr<render::IndexBuffer>& buffer);
+        void SetVertexBuffer(const render::VertexBufferHandle& buffer);
+        void SetIndexBuffer(const render::IndexBufferHandle& buffer);
 
         void LockBufferMutex(bool locked);
     private:
@@ -57,7 +52,7 @@ namespace se::asset
         AssetReference<render::Material> m_Material;
 
         std::mutex m_BufferMutex = {};
-        std::shared_ptr<render::VertexBuffer> m_VertexBuffer = {};
-        std::shared_ptr<render::IndexBuffer> m_IndexBuffer = {};
+        render::VertexBufferHandle m_VertexBuffer = {};
+        render::IndexBufferHandle m_IndexBuffer = {};
     };
 }

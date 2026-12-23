@@ -53,10 +53,8 @@ namespace se::ui::util
                 .justification = textComp.alignment
             };
             const asset::StaticMesh mesh = util::CreateTextMesh(params);
-            textComp.vertBuffer = render::VertexBuffer::CreateVertexBuffer(mesh);
-            textComp.vertBuffer->CreatePlatformResource();
-            textComp.indexBuffer = render::IndexBuffer::CreateIndexBuffer(mesh);
-            textComp.indexBuffer->CreatePlatformResource();
+            textComp.vertBuffer = render::Renderer::Get<render::Renderer>()->CreateVertexBuffer(mesh);
+            textComp.indexBuffer = render::Renderer::Get<render::Renderer>()->CreateIndexBuffer(mesh);
         }
 
         if constexpr (std::is_same_v<T, EditableTextComponent>)
@@ -69,10 +67,8 @@ namespace se::ui::util
                 textComp.selectionEnd != -1)
             {
                 const asset::StaticMesh selectionMesh = util::CreateTextSelectionMesh(textComp, transform);
-                textComp.selectionVertBuffer = render::VertexBuffer::CreateVertexBuffer(selectionMesh);
-                textComp.selectionVertBuffer->CreatePlatformResource();
-                textComp.selectionIndexBuffer = render::IndexBuffer::CreateIndexBuffer(selectionMesh);
-                textComp.selectionIndexBuffer->CreatePlatformResource();
+                textComp.selectionVertBuffer = render::Renderer::Get<render::Renderer>()->CreateVertexBuffer(selectionMesh);
+                textComp.selectionIndexBuffer = render::Renderer::Get<render::Renderer>()->CreateIndexBuffer(selectionMesh);
 
                 textComp.lastSelectionStart = textComp.selectionStart;
                 textComp.lastSelectionEnd = textComp.selectionEnd;

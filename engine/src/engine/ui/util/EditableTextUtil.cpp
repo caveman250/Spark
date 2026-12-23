@@ -1,4 +1,5 @@
 #include "EditableTextUtil.h"
+#include "engine/render/Renderer.h"
 
 #include "engine/input/Key.h"
 #include "engine/ui/components/EditableTextComponent.h"
@@ -64,7 +65,7 @@ namespace se::ui::util
     float GetCaretPosition(const int pos, const EditableTextComponent& text)
     {
         const auto window = Application::Get()->GetWindow();
-        const auto& verts = text.vertBuffer->GetVertexStreams().at(render::VertexStreamType::Position);
+        const auto& verts = render::Renderer::Get<render::Renderer>()->GetVertexStreams(text.vertBuffer).at(render::VertexStreamType::Position);
         const size_t numVerts = verts.data.size() / verts.stride;
 
         if (pos == static_cast<int>(text.editText.length()))

@@ -4,12 +4,7 @@
 #include "engine/asset/Asset.h"
 #include "engine/asset/meta/TextureMetaData.h"
 #include "engine/asset/texture/Mipmap.h"
-#include "engine/render/TextureResource.h"
-
-namespace se::render
-{
-    class TextureResource;
-}
+#include "engine/render/ResourceHandle.h"
 
 namespace se::asset::builder
 {
@@ -42,7 +37,7 @@ namespace se::asset
         texture::Usage GetUsage() const { return m_Usage; }
         bool IsCube() const { return m_IsCube; }
 
-        const std::shared_ptr<render::TextureResource>& GetPlatformResource();
+        const render::TextureResourceHandle& GetPlatformResource();
 
     private:
         Texture(uint32_t width, uint32_t height, texture::Format format, texture::Usage usage);
@@ -67,6 +62,6 @@ namespace se::asset
 
         bool m_IsCube = false;
 
-        std::shared_ptr<render::TextureResource> m_PlatformResource = nullptr;
+        render::TextureResourceHandle m_PlatformResource = {};
     };
 }

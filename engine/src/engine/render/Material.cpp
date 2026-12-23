@@ -22,8 +22,9 @@ namespace se::render
 
         if (!m_PlatformResources)
         {
-            m_PlatformResources = CreateMaterialPlatformResources();
+            m_PlatformResources = renderer->Register(CreateMaterialPlatformResources());
         }
+        const auto platformResources = renderer->Resolve(m_PlatformResources);
 
         const auto rs = renderer->GetCachedRenderState();
         if (rs.depthComp != m_RenderState.depthComp ||
@@ -32,18 +33,18 @@ namespace se::render
             rs.stencilWriteMask != m_RenderState.stencilWriteMask ||
             rs.depthWrite != m_RenderState.depthWrite)
         {
-            m_PlatformResources->ApplyDepthStencil(m_RenderState);
+            platformResources->ApplyDepthStencil(m_RenderState);
         }
 
         if (rs.srcBlend != m_RenderState.srcBlend ||
             rs.dstBlend != m_RenderState.dstBlend)
         {
-            m_PlatformResources->ApplyBlendMode(m_RenderState.srcBlend, m_RenderState.dstBlend);
+            platformResources->ApplyBlendMode(m_RenderState.srcBlend, m_RenderState.dstBlend);
         }
 
         if (rs.cullMode != m_RenderState.cullMode)
         {
-            m_PlatformResources->ApplyCullMode(m_RenderState.cullMode);
+            platformResources->ApplyCullMode(m_RenderState.cullMode);
         }
 
         renderer->SetLastRenderState(m_RenderState);
@@ -66,7 +67,7 @@ namespace se::render
             m_PlatformResourcesCreated = true;
         }
 
-        m_PlatformResources->Bind();
+        platformResources->Bind();
     }
 
     void Material::CreatePlatformResources(const VertexBuffer& vb)
@@ -93,13 +94,13 @@ namespace se::render
         m_VertUniforms = context.vertShader->GetUniformVariables();
         m_FragUniforms = context.fragShader->GetUniformVariables();
 
-        m_PlatformResources->CreatePlatformResources(vert.value(), frag.value(), m_RenderState, m_ColorFormat, m_DepthFormat);
+        Renderer::Get<Renderer>()->Resolve(m_PlatformResources)->CreatePlatformResources(vert.value(), frag.value(), m_RenderState, m_ColorFormat, m_DepthFormat);
         m_PlatformResourcesCreated = true;
     }
 
     void Material::DestroyPlatformResources()
     {
-        m_PlatformResources->DestroyPlatformResources();
+        Renderer::Get<Renderer>()->Resolve(m_PlatformResources)->DestroyPlatformResources();
         m_PlatformResourcesCreated = false;
     }
 
