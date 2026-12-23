@@ -26,13 +26,17 @@ namespace se::asset::shader::ast
         {
             arrayTag = std::format("[{}]", m_Var.arraySizeConstant);
         }
+        if (TypeUtil::IsIntegerType(m_Var.type))
+        {
+            outShader += "flat ";
+        }
         outShader += string::ArenaFormat("in {} {}{};\n", alloc, TypeUtil::TypeToGlsl(m_Var.type), m_Name, arrayTag);
     }
 
     void InputNode::ToMtl(ShaderCompileContext&, string::ArenaString& outShader) const
     {
         auto alloc = outShader.get_allocator();
-        std::string arrayTag = "";
+        const char* interpolation = TypeUtil::IsIntegerType(m_Var.type) ? " [[flat]]" : "";
         if (!m_Var.arraySizeVariable.empty())
         {
             SPARK_ASSERT(false, "variables sized array not spported in shader outputs in mtl.");
@@ -42,12 +46,12 @@ namespace se::asset::shader::ast
         {
             for (int i = 0; i < m_Var.arraySizeConstant; ++i)
             {
-                outShader += string::ArenaFormat("{} {}{};\n", alloc, TypeUtil::TypeToMtl(m_Var.type), m_Name, i);
+                outShader += string::ArenaFormat("{} {}{}{};\n", alloc, TypeUtil::TypeToMtl(m_Var.type), m_Name, i, interpolation);
             }
         }
         else
         {
-            outShader += string::ArenaFormat("{} {};\n", alloc, TypeUtil::TypeToMtl(m_Var.type), m_Name);
+            outShader += string::ArenaFormat("{} {}{};\n", alloc, TypeUtil::TypeToMtl(m_Var.type), m_Name, interpolation);
         }
     }
 

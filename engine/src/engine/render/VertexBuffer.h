@@ -22,13 +22,19 @@ namespace se::render
         UV,
         Normal,
         Tangent,
-        Bitangent
+        Bitangent,
+        BoneIndices,
+        BoneWeights
     };
     struct VertexStream
     {
         VertexStreamType type;
         uint8_t stride;
-        std::vector<float> data;
+        std::variant<std::vector<float>, std::vector<int32_t>> data;
+
+        bool IsInteger() const { return std::holds_alternative<std::vector<int32_t>>(data); }
+        size_t GetElementCount() const { return std::visit([](const auto& values) { return values.size(); }, data); }
+        const void* GetData() const { return std::visit([](const auto& values) -> const void* { return values.data(); }, data); }
     };
 
     class VertexBuffer

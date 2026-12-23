@@ -43,7 +43,7 @@ namespace se::render::opengl
                 GL_CHECK_ERROR()
                 glBindBuffer(GL_ARRAY_BUFFER, m_GlResources[usage]);
                 GL_CHECK_ERROR()
-                glBufferData(GL_ARRAY_BUFFER, stream.data.size() * sizeof(float), stream.data.data(), GL_STATIC_DRAW);
+                glBufferData(GL_ARRAY_BUFFER, stream.GetElementCount() * sizeof(float), stream.GetData(), GL_STATIC_DRAW);
                 GL_CHECK_ERROR()
             }
         }
@@ -69,14 +69,21 @@ namespace se::render::opengl
             GL_CHECK_ERROR()
             glEnableVertexAttribArray(loc);
             GL_CHECK_ERROR()
-            glVertexAttribPointer(
-               loc,
-               stream.stride,
-               GL_FLOAT,
-               GL_FALSE,
-               0,
-               nullptr
-            );
+            if (stream.IsInteger())
+            {
+                glVertexAttribIPointer(loc, stream.stride, GL_INT, 0, nullptr);
+            }
+            else
+            {
+                glVertexAttribPointer(
+                   loc,
+                   stream.stride,
+                   GL_FLOAT,
+                   GL_FALSE,
+                   0,
+                   nullptr
+                );
+            }
             GL_CHECK_ERROR()
             loc++;
         }

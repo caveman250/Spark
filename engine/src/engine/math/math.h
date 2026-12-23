@@ -1,7 +1,10 @@
 #pragma once
 #include "IntVec2.h"
+#include "IntVec3.h"
+#include "IntVec4.h"
 #include "Mat3.h"
 #include "Mat4.h"
+#include "Quat.h"
 #include "Vec2.h"
 #include "Vec3.h"
 #include "Vec4.h"

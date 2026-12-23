@@ -8,6 +8,7 @@
 #include "engine/asset/AssetManager.h"
 #include "engine/camera/ActiveCameraComponent.h"
 #include "engine/ecs/components/MeshComponent.h"
+#include "engine/ecs/components/SkinnedMeshComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/ecs/util/SystemUtil.h"
 #include "engine/render/MaterialInstance.h"
@@ -29,40 +30,54 @@ namespace
     {
         ecs::ForEachArcheType(results, updateMode, false, [renderer, materialIndex, renderGroup, &lightView, &lightProj](const ecs::SystemUpdateData& updateData)
         {
-            auto* meshes = updateData.GetComponentArray<MeshComponent>();
             const auto* transforms = updateData.GetComponentArray<const TransformComponent>();
             const auto& entities = updateData.GetEntities();
-            for (size_t i = 0; i < entities.size(); ++i)
+            std::visit([&](auto* meshes)
             {
-                const auto& transform = transforms[i];
-                auto& meshComp = meshes[i];
+                constexpr bool skinned = std::is_same_v<std::remove_pointer_t<decltype(meshes)>, SkinnedMeshComponent>;
 
-                if (!meshComp.visible || !meshComp.vertexBuffer || !meshComp.indexBuffer)
+                for (size_t i = 0; i < entities.size(); ++i)
                 {
-                    continue;
+                    const auto& transform = transforms[i];
+                    auto& meshComp = meshes[i];
+
+                    if (!meshComp.visible || !meshComp.vertexBuffer || !meshComp.indexBuffer)
+                    {
+                        continue;
+                    }
+
+                    if (meshComp.shadowMaterialInstances.size() <= materialIndex)
+                    {
+                        meshComp.shadowMaterialInstances.resize(materialIndex + 1);
+                    }
+
+                    auto& shadowMaterial = meshComp.shadowMaterialInstances[materialIndex];
+                    if (!shadowMaterial)
+                    {
+                        shadowMaterial = std::make_shared<render::MaterialInstance>(
+                            asset::AssetManager::Get()->GetAsset<render::Material>(skinned
+                                ? "/engine_assets/materials/M_SkinnedShadow.sass"
+                                : "/engine_assets/materials/M_DefaultShadow.sass"));
+                    }
+
+                    math::Mat4 inverseModel = math::Inverse(transform.worldTransform);
+                    shadowMaterial->SetUniform("inverseModel", 1, &inverseModel, true);
+                    shadowMaterial->SetUniform("model", 1, &transform.worldTransform, true);
+                    shadowMaterial->SetUniform("view", 1, &lightView, true);
+                    shadowMaterial->SetUniform("proj", 1, &lightProj, true);
+
+                    if constexpr (skinned)
+                    {
+                        if (!meshComp.boneMatrices.empty())
+                        {
+                            shadowMaterial->SetUniform("boneMatrices", static_cast<int>(meshComp.boneMatrices.size()), meshComp.boneMatrices.data(), true);
+                        }
+                    }
+
+                    renderer->Submit<render::commands::SubmitGeo>(renderGroup, shadowMaterial, meshComp.vertexBuffer,
+                                                                  meshComp.indexBuffer, transform.pos);
                 }
-
-                if (meshComp.shadowMaterialInstances.size() <= materialIndex)
-                {
-                    meshComp.shadowMaterialInstances.resize(materialIndex + 1);
-                }
-
-                auto& shadowMaterial = meshComp.shadowMaterialInstances[materialIndex];
-                if (!shadowMaterial)
-                {
-                    shadowMaterial = std::make_shared<render::MaterialInstance>(
-                        asset::AssetManager::Get()->GetAsset<render::Material>("/engine_assets/materials/M_DefaultShadow.sass"));
-                }
-
-                math::Mat4 inverseModel = math::Inverse(transform.worldTransform);
-                shadowMaterial->SetUniform("inverseModel", 1, &inverseModel, true);
-                shadowMaterial->SetUniform("model", 1, &transform.worldTransform, true);
-                shadowMaterial->SetUniform("view", 1, &lightView, true);
-                shadowMaterial->SetUniform("proj", 1, &lightProj, true);
-
-                renderer->Submit<render::commands::SubmitGeo>(renderGroup, shadowMaterial, meshComp.vertexBuffer,
-                                                              meshComp.indexBuffer, transform.pos);
-            }
+            }, updateData.GetVariantComponentArray<MeshComponent, SkinnedMeshComponent>());
         });
     }
 }
@@ -73,7 +88,7 @@ namespace se::render::systems
     {
         return ecs::SystemDeclaration("ShadowRenderSystem")
                     .WithComponent<const TransformComponent>()
-                    .WithComponent<MeshComponent>()
+                    .WithVariantComponent<MeshComponent, SkinnedMeshComponent>(ecs::ComponentMutability::Mutable)
                     .WithSingletonComponent<const camera::ActiveCameraComponent>()
                     .WithSingletonComponent<singleton_components::MeshRenderComponent>();
     }

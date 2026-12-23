@@ -1,3 +1,4 @@
+#include "engine/asset/mesh/SkinnedModel.h"
 #include "AssetManager.h"
 #include "Asset.h"
 #include "engine/Application.h"
@@ -81,6 +82,10 @@ namespace se::asset
             else if (type == reflect::TypeResolver<render::MaterialInstance>::Get())
             {
                 static_cast<render::MaterialInstance*>(asset.get())->PushUniforms();
+            }
+            else if (type == reflect::TypeResolver<SkinnedModel>::Get())
+            {
+                static_cast<SkinnedModel*>(asset.get())->SetBuffers({}, {});
             }
             auto* meshRenderComp = Application::Get()->GetWorld()->GetSingletonComponent<render::singleton_components::MeshRenderComponent>();
             meshRenderComp->invalidatedMeshAssets.push_back(asset::AssetReference<Model>(path));

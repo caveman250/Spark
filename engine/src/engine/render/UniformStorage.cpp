@@ -56,6 +56,24 @@ namespace se
                 SetValue(name, 1, &val, false);
                 break;
             }
+            case asset::shader::ast::AstType::IVec2:
+            {
+                math::IntVec2 val = {};
+                SetValue(name, 1, &val, false);
+                break;
+            }
+            case asset::shader::ast::AstType::IVec3:
+            {
+                math::IntVec3 val = {};
+                SetValue(name, 1, &val, false);
+                break;
+            }
+            case asset::shader::ast::AstType::IVec4:
+            {
+                math::IntVec4 val = {};
+                SetValue(name, 1, &val, false);
+                break;
+            }
             case asset::shader::ast::AstType::Mat3:
             {
                 math::Mat3 val = {};

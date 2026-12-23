@@ -1,0 +1,57 @@
+SSL_VERTEX
+
+port(VertexPos) in vec3 inPos;
+port(VertexUV) in vec2 inUV;
+port(VertexNormal) in vec3 inNormal;
+port(VertexBoneIndices) in ivec4 inBoneIndices;
+port(VertexBoneWeights) in vec4 inBoneWeights;
+
+port(FinalVertexPos) out vec4 outPos;
+port(FragmentWorldPos) out vec4 outWorldPos;
+port(FragmentNormal) out vec3 outNormal;
+port(FragmentUV) out vec2 outUV;
+port(FragMetallic) out float outMetal;
+port(FragEmission) out vec3 outEmission;
+port(FragSmoothness) out float outSmoothness;
+port(FragOcclusion) out float outOcclusion;
+
+uniform internal mat4 inverseModel;
+uniform internal mat4 model;
+uniform internal mat4 view;
+uniform internal mat4 proj;
+uniform internal mat4 boneMatrices[64];
+
+void main()
+{
+    int bone0 = inBoneIndices.x;
+    int bone1 = inBoneIndices.y;
+    int bone2 = inBoneIndices.z;
+    int bone3 = inBoneIndices.w;
+
+    vec4 bindPos = vec4(inPos, 1.0);
+    vec4 skinnedPos = boneMatrices[bone0] * bindPos * inBoneWeights.x
+                    + boneMatrices[bone1] * bindPos * inBoneWeights.y
+                    + boneMatrices[bone2] * bindPos * inBoneWeights.z
+                    + boneMatrices[bone3] * bindPos * inBoneWeights.w;
+
+    vec4 bindNormal = vec4(inNormal, 0.0);
+    vec4 skinnedNormal = boneMatrices[bone0] * bindNormal * inBoneWeights.x
+                       + boneMatrices[bone1] * bindNormal * inBoneWeights.y
+                       + boneMatrices[bone2] * bindNormal * inBoneWeights.z
+                       + boneMatrices[bone3] * bindNormal * inBoneWeights.w;
+
+    mat4 MVP = proj * view * model;
+    outPos = MVP * skinnedPos;
+
+    outWorldPos = model * skinnedPos;
+    mat3 inv3 = mat3(inverseModel[0].xyz, inverseModel[1].xyz, inverseModel[2].xyz);
+    mat3 transposedInverse = transpose(inv3);
+    vec3 worldNormal = transposedInverse * skinnedNormal.xyz;
+    outNormal = normalize(worldNormal);
+    outUV = inUV;
+
+    outMetal = 0.f;
+    outSmoothness = 0.2f;
+    outEmission = vec3(0.f, 0.f, 0.f);
+    outOcclusion = 1.f;
+}

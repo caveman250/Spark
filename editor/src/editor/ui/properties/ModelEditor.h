@@ -5,7 +5,7 @@
 
 namespace se::asset
 {
-    class Model;
+    class Asset;
 }
 
 namespace se::editor::ui::properties
@@ -22,7 +22,7 @@ namespace se::editor::ui::properties
 
     private:
         ecs::Id m_SplitView = {};
-        asset::Model* m_Value = nullptr;
+        asset::Asset* m_Value = nullptr;
         std::shared_ptr<PropertyEditor> m_WrappedEditor = nullptr;
     };
 }

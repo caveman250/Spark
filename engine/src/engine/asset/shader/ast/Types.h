@@ -22,7 +22,10 @@ namespace se::asset::shader::ast
         Bool = 1 << 10,
         Invalid = 1 << 11,
         Sampler2DDepth = 1 << 12,
-        SamplerCubeDepth = 1 << 13
+        SamplerCubeDepth = 1 << 13,
+        IVec2 = 1 << 14,
+        IVec3 = 1 << 15,
+        IVec4 = 1 << 16
     };
 
     ENUM_CLASS_ENABLE_BITWISE(AstType)

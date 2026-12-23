@@ -15,7 +15,6 @@ namespace se::geo
         SPARK_MEMBER(Serialized)
         math::Vec3 extents = {}; // Half-size along each axis
 
-        SPARK_MEMBER(Serialized)
         math::Vec3 axes[3] = { {1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {0.f, 0.f, 1.f} };
 
         static OBB FromExtentsAndTransform(const math::Vec3& localExtents,

@@ -37,23 +37,24 @@ namespace se::render::metal
     {
         auto device = se::render::Renderer::Get<se::render::metal::MetalRenderer>()->GetDevice();
 
-        for (const auto& [usage, stream]: m_VertexStreams)
-        {
-            auto stride = stream.stride;
-            auto streamStride = GetStreamStride(usage);
-            auto numElements = stream.data.size();
+        static_assert(sizeof(float) == sizeof(int32_t));
 
-            size_t bufferSize = numElements * sizeof(float) * streamStride;
-            auto buffer= m_Buffers.emplace_back([device newBufferWithLength:bufferSize options:MTLStorageModeShared]);
+        for (const auto& stream: m_VertexStreams | std::views::values)
+        {
+            const size_t stride = stream.stride;
+            const size_t streamStride = stride == 3 ? 4 : stride;
+            const size_t numElements = stream.GetElementCount();
+
+            auto buffer = m_Buffers.emplace_back([device newBufferWithLength:numElements / stride * streamStride * sizeof(float) options:MTLStorageModeShared]);
+            const auto* source = static_cast<const uint32_t*>(stream.GetData());
+            auto* contents = static_cast<uint32_t*>([buffer contents]);
             for (size_t i = 0; i < numElements / stride; ++i)
             {
-                float* dest = static_cast<float*>([buffer contents]) + i * streamStride;
-                float* source = const_cast<float*>(stream.data.data()) + i * stride;
-                memcpy(dest, source, stride * sizeof(float));
+                uint32_t* dest = contents + i * streamStride;
+                memcpy(dest, source + i * stride, stride * sizeof(uint32_t));
                 if (stride < streamStride)
                 {
-                    float* paddingDest = dest + stride;
-                    memset(paddingDest, 0, (streamStride - stride) * sizeof(float));
+                    memset(dest + stride, 0, (streamStride - stride) * sizeof(uint32_t));
                 }
             }
         }
@@ -80,24 +81,6 @@ namespace se::render::metal
             [buffer release];
         }
         m_Buffers.clear();
-    }
-
-    size_t VertexBuffer::GetStreamStride(se::render::VertexStreamType streamType)
-    {
-        switch (streamType)
-        {
-            case se::render::VertexStreamType::UV:
-                return 2;
-            case se::render::VertexStreamType::Position:
-            case se::render::VertexStreamType::Colour:
-            case se::render::VertexStreamType::Normal:
-            case se::render::VertexStreamType::Tangent:
-            case se::render::VertexStreamType::Bitangent:
-                return 4;
-            default:
-                SPARK_ASSERT(false, "VertexBuffer::GetStreamStride - Unhandled VertexStreamType");
-                return 0;
-        }
     }
 }
 #endif

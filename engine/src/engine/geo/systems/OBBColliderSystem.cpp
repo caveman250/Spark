@@ -65,9 +65,9 @@ namespace se::geo::systems
                     auto& dg = debug::Graphics::Get();
                     const math::Vec4 colour = math::Vec4(0.f, 1.f, 0.5f, 1.f);
 
-                    math::Vec3 extX = obb.axes[0] * obb.extents.x;
-                    math::Vec3 extY = obb.axes[1] * obb.extents.y;
-                    math::Vec3 extZ = obb.axes[2] * obb.extents.z;
+                    math::Vec3 extX = (obb.axes[0] * obb.extents.x) + math::Vec3(0.01f, 0.f, 0.f);
+                    math::Vec3 extY = (obb.axes[1] * obb.extents.y) + math::Vec3(0.f, 0.01f, 0.f);
+                    math::Vec3 extZ = (obb.axes[2] * obb.extents.z) + math::Vec3(0.f, 0.f, 0.01f);
 
                     math::Vec3 c[8] = {
                         obb.center - extX - extY - extZ,

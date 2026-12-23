@@ -18,6 +18,12 @@ namespace se::asset::shader::ast
                 return "vec3";
             case AstType::Vec4:
                 return "vec4";
+            case AstType::IVec2:
+                return "ivec2";
+            case AstType::IVec3:
+                return "ivec3";
+            case AstType::IVec4:
+                return "ivec4";
             case AstType::Mat3:
                 return "mat3";
             case AstType::Mat4:
@@ -52,6 +58,12 @@ namespace se::asset::shader::ast
             return AstType::Vec3;
         else if (type == "vec4")
             return AstType::Vec4;
+        else if (type == "ivec2")
+            return AstType::IVec2;
+        else if (type == "ivec3")
+            return AstType::IVec3;
+        else if (type == "ivec4")
+            return AstType::IVec4;
         else if (type == "mat3")
             return AstType::Mat3;
         else if (type == "mat4")
@@ -84,6 +96,12 @@ namespace se::asset::shader::ast
                 return "float3";
             case AstType::Vec4:
                 return "float4";
+            case AstType::IVec2:
+                return "int2";
+            case AstType::IVec3:
+                return "int3";
+            case AstType::IVec4:
+                return "int4";
             case AstType::Mat3:
                 return "float3x3";
             case AstType::Mat4:
@@ -116,6 +134,12 @@ namespace se::asset::shader::ast
             return AstType::Vec3;
         else if (type == "float4")
             return AstType::Vec4;
+        else if (type == "int2")
+            return AstType::IVec2;
+        else if (type == "int3")
+            return AstType::IVec3;
+        else if (type == "int4")
+            return AstType::IVec4;
         else if (type == "float3x3")
             return AstType::Mat3;
         else if (type == "float4x4")
@@ -132,6 +156,11 @@ namespace se::asset::shader::ast
         return AstType::Invalid;
     }
 
+    bool TypeUtil::IsIntegerType(const AstType type)
+    {
+        return type == AstType::Int || type == AstType::IVec2 || type == AstType::IVec3 || type == AstType::IVec4;
+    }
+
     const std::vector<std::string>& TypeUtil::GetTypeStrings()
     {
         static std::vector<std::string> s_TypeStrings =
@@ -141,6 +170,9 @@ namespace se::asset::shader::ast
             "vec2",
             "vec3",
             "vec4",
+            "ivec2",
+            "ivec3",
+            "ivec4",
             "mat3",
             "mat4",
             "void",
@@ -168,6 +200,12 @@ namespace se::asset::shader::ast
                 return sizeof(math::Vec3);
             case AstType::Vec4:
                 return sizeof(math::Vec4);
+            case AstType::IVec2:
+                return sizeof(math::IntVec2);
+            case AstType::IVec3:
+                return sizeof(math::IntVec3);
+            case AstType::IVec4:
+                return sizeof(math::IntVec4);
             case AstType::Mat3:
                 return sizeof(math::Mat3);
             case AstType::Mat4:
@@ -200,6 +238,11 @@ namespace se::asset::shader::ast
                 return sizeof(math::Vec4);
             case AstType::Vec4:
                 return sizeof(math::Vec4);
+            case AstType::IVec2:
+                return sizeof(math::IntVec2);
+            case AstType::IVec3:
+            case AstType::IVec4:
+                return sizeof(math::IntVec4);
             case AstType::Mat3:
                 return sizeof(math::Vec4) * 3;
             case AstType::Mat4:
@@ -232,6 +275,11 @@ namespace se::asset::shader::ast
                 return sizeof(math::Vec4);
             case AstType::Vec4:
                 return sizeof(math::Vec4);
+            case AstType::IVec2:
+                return sizeof(math::IntVec2);
+            case AstType::IVec3:
+            case AstType::IVec4:
+                return sizeof(math::IntVec4);
             case AstType::Mat3:
                 return sizeof(math::Vec4);
             case AstType::Mat4:

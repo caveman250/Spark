@@ -4,7 +4,7 @@
 
 namespace se::asset::shader::compiler
 {
-    std::array<std::string, 52> Builtins::s_Builtins =
+    std::array<std::string, 55> Builtins::s_Builtins =
         {
             "int",
             "float",
@@ -13,6 +13,9 @@ namespace se::asset::shader::compiler
             "vec2",
             "vec3",
             "vec4",
+            "ivec2",
+            "ivec3",
+            "ivec4",
             "mat3",
             "mat4",
             "void",

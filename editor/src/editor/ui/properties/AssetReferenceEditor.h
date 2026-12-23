@@ -7,6 +7,7 @@
 #include "engine/Application.h"
 #include "engine/asset/font/Font.h"
 #include "engine/asset/mesh/Model.h"
+#include "engine/asset/mesh/SkinnedModel.h"
 #include "engine/asset/shader/Shader.h"
 #include "engine/asset/texture/Texture.h"
 #include "engine/ecs/SceneSaveData.h"
@@ -50,6 +51,7 @@ namespace se::editor::ui::properties
     SPARK_INSTANTIATE_TEMPLATE(AssetReferenceEditor, asset::Texture);
     SPARK_INSTANTIATE_TEMPLATE(AssetReferenceEditor, asset::Shader);
     SPARK_INSTANTIATE_TEMPLATE(AssetReferenceEditor, asset::Model);
+    SPARK_INSTANTIATE_TEMPLATE(AssetReferenceEditor, asset::SkinnedModel);
     SPARK_INSTANTIATE_TEMPLATE(AssetReferenceEditor, asset::Font);
     SPARK_INSTANTIATE_TEMPLATE(AssetReferenceEditor, ecs::SceneSaveData)
     SPARK_INSTANTIATE_TEMPLATE(AssetReferenceEditor, render::Material)

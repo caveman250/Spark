@@ -21,6 +21,7 @@
 #include "engine/asset/shader/ast/Vec2Node.h"
 #include "engine/asset/shader/ast/Vec3Node.h"
 #include "engine/asset/shader/ast/Vec4Node.h"
+#include "engine/asset/shader/ast/IVecNode.h"
 #include "engine/asset/shader/ast/FunctionNode.h"
 
 namespace se::asset::shader::compiler
@@ -133,6 +134,7 @@ namespace se::asset::shader::compiler
                 componentsAccountedFor++;
                 break;
             case ast::AstType::Vec2:
+            case ast::AstType::IVec2:
                 componentsAccountedFor += 2;
                 break;
             default:
@@ -189,10 +191,13 @@ namespace se::asset::shader::compiler
                 componentsAccountedFor++;
                 break;
             case ast::AstType::Vec2:
+            case ast::AstType::IVec2:
                 componentsAccountedFor += 2;
                 break;
             case ast::AstType::Vec3:
+            case ast::AstType::IVec3:
             case ast::AstType::Vec4:
+            case ast::AstType::IVec4:
                 componentsAccountedFor += 3;
                 break;
             case ast::AstType::Mat4:
@@ -257,12 +262,15 @@ namespace se::asset::shader::compiler
                 componentsAccountedFor++;
                 break;
             case ast::AstType::Vec2:
+            case ast::AstType::IVec2:
                 componentsAccountedFor += 2;
                 break;
             case ast::AstType::Vec3:
+            case ast::AstType::IVec3:
                 componentsAccountedFor += 3;
                 break;
             case ast::AstType::Vec4:
+            case ast::AstType::IVec4:
                 componentsAccountedFor += 4;
                 break;
             default:
@@ -319,12 +327,15 @@ namespace se::asset::shader::compiler
                     componentsAccountedFor++;
                     break;
                 case ast::AstType::Vec2:
+                case ast::AstType::IVec2:
                     componentsAccountedFor += 2;
                     break;
                 case ast::AstType::Vec3:
+                case ast::AstType::IVec3:
                     componentsAccountedFor += 3;
                     break;
                 case ast::AstType::Vec4:
+                case ast::AstType::IVec4:
                     componentsAccountedFor += 4;
                     break;
                 case ast::AstType::Mat3:
@@ -340,6 +351,70 @@ namespace se::asset::shader::compiler
             }
 
             if (componentsAccountedFor < 9)
+            {
+                if (!ExpectedGetAndConsume({TokenType::Syntax}, {","}, nextToken, outError))
+                {
+                    return false;
+                }
+            }
+        }
+
+        if (!ExpectedGetAndConsume({TokenType::Syntax}, {")"}, nextToken, outError))
+        {
+            return false;
+        }
+
+        m_Shader.PopScope();
+
+        return true;
+    }
+
+    bool Parser::ProcessIVec(const int size, ParseError& outError)
+    {
+        Token nextToken;
+        if (!ExpectedGetAndConsume({TokenType::Syntax}, {"("}, nextToken, outError))
+        {
+            return false;
+        }
+
+        auto node = m_Shader.AddNode<ast::IVecNode>(size);
+        m_Shader.PushScope(node);
+        int componentsAccountedFor = 0;
+        while (componentsAccountedFor < size)
+        {
+            ast::AstType argType;
+            if (!ProcessExpression(argType, outError))
+            {
+                return false;
+            }
+
+            switch (argType)
+            {
+                case ast::AstType::Int:
+                case ast::AstType::Float:
+                    componentsAccountedFor++;
+                    break;
+                case ast::AstType::Vec2:
+                case ast::AstType::IVec2:
+                    componentsAccountedFor += 2;
+                    break;
+                case ast::AstType::Vec3:
+                case ast::AstType::IVec3:
+                    componentsAccountedFor += 3;
+                    break;
+                case ast::AstType::Vec4:
+                case ast::AstType::IVec4:
+                    componentsAccountedFor += 4;
+                    break;
+                default:
+                    outError = {
+                        nextToken.line, nextToken.pos,
+                        std::format("Unexpected type {}", ast::TypeUtil::TypeToGlsl(argType))
+                    };
+                    return false;
+            }
+
+            if (componentsAccountedFor < size)
             {
                 if (!ExpectedGetAndConsume({TokenType::Syntax}, {","}, nextToken, outError))
                 {
@@ -411,6 +486,21 @@ namespace se::asset::shader::compiler
         {
             returnType = ast::AstType::Vec4;
             return ProcessVec4(token, outError);
+        }
+        else if (token.value == "ivec2")
+        {
+            returnType = ast::AstType::IVec2;
+            return ProcessIVec(2, outError);
+        }
+        else if (token.value == "ivec3")
+        {
+            returnType = ast::AstType::IVec3;
+            return ProcessIVec(3, outError);
+        }
+        else if (token.value == "ivec4")
+        {
+            returnType = ast::AstType::IVec4;
+            return ProcessIVec(4, outError);
         }
         else if (token.value == "mat3")
         {
@@ -766,7 +856,7 @@ namespace se::asset::shader::compiler
         bool in = direction.value == "in";
 
         Token typeToken;
-        if (!ExpectedGetAndConsume({TokenType::Builtin}, {"float", "vec2", "vec3", "vec4"}, typeToken, outError))
+        if (!ExpectedGetAndConsume({TokenType::Builtin}, {"float", "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4"}, typeToken, outError))
         {
             return false;
         }
@@ -1326,6 +1416,8 @@ namespace se::asset::shader::compiler
                     {
                         if (primaryType == ast::AstType::Vec2 || primaryType == ast::AstType::Vec3 || primaryType == ast::AstType::Vec4)
                             primaryType = ast::AstType::Float;
+                        else if (ast::TypeUtil::IsIntegerType(primaryType))
+                            primaryType = ast::AstType::Int;
                         else if (primaryType == ast::AstType::Mat3)
                             primaryType = ast::AstType::Vec3;
                         else if (primaryType == ast::AstType::Mat4)
@@ -1336,7 +1428,7 @@ namespace se::asset::shader::compiler
                 if (Peek({ TokenType::Syntax }, {"."}))
                 {
                     ast::AstType propType;
-                    if (!ProcessPropertyAccess(nextToken, propType, outError))
+                    if (!ProcessPropertyAccess(primaryType, propType, outError))
                     {
                         return false;
                     }
@@ -1374,7 +1466,7 @@ namespace se::asset::shader::compiler
                 if (Peek({ TokenType::Syntax }, {"."}))
                 {
                     ast::AstType propType;
-                    if (!ProcessPropertyAccess(nextToken, propType, outError))
+                    if (!ProcessPropertyAccess(primaryType, propType, outError))
                     {
                         return false;
                     }
@@ -1461,7 +1553,8 @@ namespace se::asset::shader::compiler
                          opType == ast::OperatorType::Subtract)
                 {
                     const bool lhsIsScalar = (lhsType == ast::AstType::Float || lhsType == ast::AstType::Int);
-                    const bool rhsIsVec = (rhsType == ast::AstType::Vec2 || rhsType == ast::AstType::Vec3 || rhsType == ast::AstType::Vec4);
+                    const bool rhsIsVec = (rhsType == ast::AstType::Vec2 || rhsType == ast::AstType::Vec3 || rhsType == ast::AstType::Vec4 ||
+                                           rhsType == ast::AstType::IVec2 || rhsType == ast::AstType::IVec3 || rhsType == ast::AstType::IVec4);
                     if (lhsIsScalar && rhsIsVec)
                         lhsType = rhsType;
                     else if (lhsType == ast::AstType::Mat3 && rhsType == ast::AstType::Vec3)
@@ -1725,7 +1818,7 @@ namespace se::asset::shader::compiler
         return true;
     }
 
-    bool Parser::ProcessPropertyAccess(const Token&, ast::AstType& returnType, ParseError& outError)
+    bool Parser::ProcessPropertyAccess(const ast::AstType baseType, ast::AstType& returnType, ParseError& outError)
     {
         if (!ExpectAndConsume({TokenType::Syntax}, {"."}, outError))
         {
@@ -1770,6 +1863,16 @@ namespace se::asset::shader::compiler
                 std::format("Unhandled property access {}", propertyNameToken.value)
             };
             return false;
+        }
+
+        if (baseType == ast::AstType::IVec2 || baseType == ast::AstType::IVec3 || baseType == ast::AstType::IVec4)
+        {
+            if (returnType == ast::AstType::Float)
+                returnType = ast::AstType::Int;
+            else if (returnType == ast::AstType::Vec2)
+                returnType = ast::AstType::IVec2;
+            else if (returnType == ast::AstType::Vec3)
+                returnType = ast::AstType::IVec3;
         }
 
         auto propertyAccessNode = m_Shader.AddNode<ast::PropertyAccessNode>(propertyNameToken.value);

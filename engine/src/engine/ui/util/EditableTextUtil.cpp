@@ -66,16 +66,17 @@ namespace se::ui::util
     {
         const auto window = Application::Get()->GetWindow();
         const auto& verts = render::Renderer::Get<render::Renderer>()->GetVertexStreams(text.vertBuffer).at(render::VertexStreamType::Position);
-        const size_t numVerts = verts.data.size() / verts.stride;
+        const auto& positions = std::get<std::vector<float>>(verts.data);
+        const size_t numVerts = positions.size() / verts.stride;
 
         if (pos == static_cast<int>(text.editText.length()))
         {
             // get TR of last char
             const size_t vertex = numVerts - 2;
             const size_t index = vertex * verts.stride;
-            SPARK_ASSERT(index < verts.data.size());
+            SPARK_ASSERT(index < positions.size());
             // get x component
-            const float ret = verts.data[index];
+            const float ret = positions[index];
             return ret / window->GetContentScale();
         }
         else
@@ -84,9 +85,9 @@ namespace se::ui::util
             constexpr uint8_t numVertsPerChar = 4;
             const size_t vertex = pos * numVertsPerChar;
             const size_t index = vertex * verts.stride;
-            SPARK_ASSERT(index < verts.data.size());
+            SPARK_ASSERT(index < positions.size());
             // get x component
-            const float ret = verts.data[index];
+            const float ret = positions[index];
             return ret / window->GetContentScale();
         }
     }

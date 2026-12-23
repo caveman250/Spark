@@ -6,6 +6,7 @@
 #include "engine/Application.h"
 #include "engine/camera/ActiveCameraComponent.h"
 #include "engine/ecs/components/MeshComponent.h"
+#include "engine/ecs/components/SkinnedMeshComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/ecs/util/SystemUtil.h"
 #include "engine/render/MaterialInstance.h"
@@ -21,7 +22,7 @@ namespace se::render::systems
     {
         return ecs::SystemDeclaration("MeshRenderSystem")
                     .WithComponent<const TransformComponent>()
-                    .WithComponent<const MeshComponent>()
+                    .WithVariantComponent<MeshComponent, SkinnedMeshComponent>(ecs::ComponentMutability::Immutable)
                     .WithSingletonComponent<const camera::ActiveCameraComponent>()
                     .WithSingletonComponent<singleton_components::MeshRenderComponent>()
                     .WithDependency<ShadowRenderSystem>();
@@ -35,7 +36,6 @@ namespace se::render::systems
 
         ecs::ForEachArcheType(results, updateMode, false, [renderer](const ecs::SystemUpdateData& updateData)
         {
-            const auto* meshes = updateData.GetComponentArray<const MeshComponent>();
             const auto* transforms = updateData.GetComponentArray<const TransformComponent>();
             auto* meshRenderComp = updateData.GetSingletonComponent<singleton_components::MeshRenderComponent>();
             const auto* camera = updateData.GetSingletonComponent<const camera::ActiveCameraComponent>();
@@ -48,68 +48,79 @@ namespace se::render::systems
 #endif
 
             const auto& entities = updateData.GetEntities();
-            for (size_t i = 0; i < entities.size(); ++i)
+            std::visit([&](auto* meshes)
             {
-                const auto& transform = transforms[i];
-                const auto& meshComp = meshes[i];
-
-                if (!meshComp.visible)
+                for (size_t i = 0; i < entities.size(); ++i)
                 {
-                    continue;
-                }
+                    const auto& transform = transforms[i];
+                    const auto& meshComp = meshes[i];
 
-                if (const auto& material = meshComp.materialInstance)
-                {
-                    SPARK_PROFILE_BEGIN_BLOCK("Set Uniforms")
-
-                    math::Mat4 inverseModel = transform.worldTransform;
-                    inverseModel = math::Inverse(inverseModel);
-                    material->SetUniform("inverseModel", 1, &inverseModel, true);
-
-                    if (material->GetMaterial()->GetRenderState().lit)
+                    if (!meshComp.visible)
                     {
-                        material->SetUniform("viewPos", 1, &camera->pos);
+                        continue;
                     }
 
-                    material->SetUniform("model", 1, &transform.worldTransform, true);
-                    material->SetUniform("view", 1, &camera->view, true);
-                    material->SetUniform("proj", 1, &camera->proj, true);
-                }
-
-                size_t baseRenderGroup = defaultRenderGroup;
-#if SPARK_EDITOR
-                const ecs::Id& scene = *entities[i].scene;
-                if (scene == editor->GetPrefabEditorScene() ||
-                    (scene == editor->GetEditorScene() && editor->GetMode() == editor::EditorMode::Prefab))
-                {
-                    baseRenderGroup = editor->GetPrefabRenderGroup();
-                }
-#endif
-                if (meshComp.renderLayer != 0)
-                {
-                    meshRenderComp->mutex.lock();
-                    singleton_components::MeshRenderComponent::LayerKey key = std::make_pair(meshComp.renderLayer, baseRenderGroup);
-                    auto it = meshRenderComp->layerRenderGroups.find(key);
-                    if (it == meshRenderComp->layerRenderGroups.end())
+                    if (const auto& material = meshComp.materialInstance)
                     {
-                        it = meshRenderComp->layerRenderGroups.insert(std::make_pair(key, renderer->AllocRenderGroup(render::RenderStage::Main3D, meshComp.renderLayer))).first;
+                        SPARK_PROFILE_BEGIN_BLOCK("Set Uniforms")
 
-                        const auto& fb = renderer->GetFrameBuffer(baseRenderGroup);
-                        if (fb)
+                        math::Mat4 inverseModel = transform.worldTransform;
+                        inverseModel = math::Inverse(inverseModel);
+                        material->SetUniform("inverseModel", 1, &inverseModel, true);
+
+                        if (material->GetMaterial()->GetRenderState().lit)
                         {
-                            renderer->SetFrameBuffer(it->second, fb);
+                            material->SetUniform("viewPos", 1, &camera->pos);
+                        }
+
+                        material->SetUniform("model", 1, &transform.worldTransform, true);
+                        material->SetUniform("view", 1, &camera->view, true);
+                        material->SetUniform("proj", 1, &camera->proj, true);
+
+                        if constexpr (std::is_same_v<std::decay_t<decltype(meshComp)>, SkinnedMeshComponent>)
+                        {
+                            if (!meshComp.boneMatrices.empty())
+                            {
+                                material->SetUniform("boneMatrices", static_cast<int>(meshComp.boneMatrices.size()), meshComp.boneMatrices.data(), true);
+                            }
                         }
                     }
-                    meshRenderComp->mutex.unlock();
 
-                    baseRenderGroup = it->second;
-                }
+                    size_t baseRenderGroup = defaultRenderGroup;
+#if SPARK_EDITOR
+                    const ecs::Id& scene = *entities[i].scene;
+                    if (scene == editor->GetPrefabEditorScene() ||
+                        (scene == editor->GetEditorScene() && editor->GetMode() == editor::EditorMode::Prefab))
+                    {
+                        baseRenderGroup = editor->GetPrefabRenderGroup();
+                    }
+#endif
+                    if (meshComp.renderLayer != 0)
+                    {
+                        meshRenderComp->mutex.lock();
+                        singleton_components::MeshRenderComponent::LayerKey key = std::make_pair(meshComp.renderLayer, baseRenderGroup);
+                        auto it = meshRenderComp->layerRenderGroups.find(key);
+                        if (it == meshRenderComp->layerRenderGroups.end())
+                        {
+                            it = meshRenderComp->layerRenderGroups.insert(std::make_pair(key, renderer->AllocRenderGroup(render::RenderStage::Main3D, meshComp.renderLayer))).first;
 
-                if (meshComp.materialInstance && meshComp.vertexBuffer && meshComp.indexBuffer)
-                {
-                    renderer->Submit<commands::SubmitGeo>(baseRenderGroup, meshComp.materialInstance, meshComp.vertexBuffer, meshComp.indexBuffer, transform.pos);
+                            const auto& fb = renderer->GetFrameBuffer(baseRenderGroup);
+                            if (fb)
+                            {
+                                renderer->SetFrameBuffer(it->second, fb);
+                            }
+                        }
+                        meshRenderComp->mutex.unlock();
+
+                        baseRenderGroup = it->second;
+                    }
+
+                    if (meshComp.materialInstance && meshComp.vertexBuffer && meshComp.indexBuffer)
+                    {
+                        renderer->Submit<commands::SubmitGeo>(baseRenderGroup, meshComp.materialInstance, meshComp.vertexBuffer, meshComp.indexBuffer, transform.pos);
+                    }
                 }
-            }
+            }, updateData.GetVariantComponentArray<const MeshComponent, const SkinnedMeshComponent>());
         });
     }
 }

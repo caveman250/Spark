@@ -164,6 +164,18 @@ namespace se::render::opengl
                 glUniform4fv(uniformLoc, count, static_cast<const float*>(value));
                 GL_CHECK_ERROR()
                 break;
+            case asset::shader::ast::AstType::IVec2:
+                glUniform2iv(uniformLoc, count, static_cast<const int*>(value));
+                GL_CHECK_ERROR()
+                break;
+            case asset::shader::ast::AstType::IVec3:
+                glUniform3iv(uniformLoc, count, static_cast<const int*>(value));
+                GL_CHECK_ERROR()
+                break;
+            case asset::shader::ast::AstType::IVec4:
+                glUniform4iv(uniformLoc, count, static_cast<const int*>(value));
+                GL_CHECK_ERROR()
+                break;
             case asset::shader::ast::AstType::Mat3:
                 glUniformMatrix3fv(uniformLoc, count, false, static_cast<const float*>(value));
                 GL_CHECK_ERROR()

@@ -7,7 +7,10 @@
 #include "engine/asset/AssetManager.h"
 #include "engine/asset/mesh/Model.h"
 #include "engine/asset/mesh/StaticMesh.h"
+#include "engine/animation/util/AnimatorUtil.h"
 #include "engine/camera/ActiveCameraComponent.h"
+#include "engine/ecs/components/AnimatorComponent.h"
+#include "engine/ecs/components/SkinnedMeshComponent.h"
 #include "engine/ecs/components/MeshComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/geo/util/CollisionUtil.h"
@@ -263,6 +266,23 @@ namespace se::editor::ui
                     if (!modelAsset->HasMaterial())
                     {
                         mesh->materialAsset = "/engine_assets/materials/M_DefaultLitNoTexture.sass";
+                    }
+                    world->AddComponent<ecs::components::TransformComponent>(entity);
+                }
+                else if (dragDropState->dragDropAsset->GetReflectType() == reflect::TypeResolver<asset::SkinnedModel>::Get())
+                {
+                    auto modelAsset = std::static_pointer_cast<asset::SkinnedModel>(dragDropState->dragDropAsset);
+                    entity = world->CreateEntity(editor->GetLoadedScene(), dragDropState->dragDropAsset->GetName());
+                    auto* mesh = world->AddComponent<ecs::components::SkinnedMeshComponent>(entity);
+                    mesh->model = modelAsset;
+                    if (!modelAsset->HasMaterial())
+                    {
+                        mesh->materialAsset = "/engine_assets/materials/M_SkinnedLitNoTexture.sass";
+                    }
+                    auto* animator = world->AddComponent<ecs::components::AnimatorComponent>(entity);
+                    if (!modelAsset->GetClips().empty())
+                    {
+                        se::animation::util::Play(*animator, 0, modelAsset->GetClips().front().name);
                     }
                     world->AddComponent<ecs::components::TransformComponent>(entity);
                 }

@@ -40,6 +40,7 @@ namespace se::asset
 
     SPARK_INSTANTIATE_TEMPLATE(AssetReference, Font);
     SPARK_INSTANTIATE_TEMPLATE(AssetReference, Model);
+    SPARK_INSTANTIATE_TEMPLATE(AssetReference, SkinnedModel);
     SPARK_INSTANTIATE_TEMPLATE(AssetReference, Shader);
     SPARK_INSTANTIATE_TEMPLATE(AssetReference, Texture);
     SPARK_INSTANTIATE_TEMPLATE(AssetReference, render::Material);

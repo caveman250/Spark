@@ -65,6 +65,18 @@ namespace se::render
     template<>
     inline asset::shader::ast::AstType GetASTType<math::Vec4>() { return asset::shader::ast::AstType::Vec4; }
 
+    SPARK_INSTANTIATE_TEMPLATE(UniformValue, math::IntVec2)
+    template<>
+    inline asset::shader::ast::AstType GetASTType<math::IntVec2>() { return asset::shader::ast::AstType::IVec2; }
+
+    SPARK_INSTANTIATE_TEMPLATE(UniformValue, math::IntVec3)
+    template<>
+    inline asset::shader::ast::AstType GetASTType<math::IntVec3>() { return asset::shader::ast::AstType::IVec3; }
+
+    SPARK_INSTANTIATE_TEMPLATE(UniformValue, math::IntVec4)
+    template<>
+    inline asset::shader::ast::AstType GetASTType<math::IntVec4>() { return asset::shader::ast::AstType::IVec4; }
+
     SPARK_INSTANTIATE_TEMPLATE(UniformValue, math::Mat3)
     template<>
     inline asset::shader::ast::AstType GetASTType<math::Mat3>() { return asset::shader::ast::AstType::Mat3; }

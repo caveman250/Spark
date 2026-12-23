@@ -9,6 +9,7 @@
 #include "engine/geo/util/MeshUtil.h"
 #include "engine/render/MaterialInstance.h"
 #include "engine/render/Renderer.h"
+#include "engine/render/util/SkinningUtil.h"
 #include "engine/render/VertexBuffer.h"
 #if SPARK_EDITOR
 #include "engine/render/singleton_components/MeshRenderComponent.h"
@@ -124,6 +125,12 @@ namespace se::render::systems
                     else if (mesh.model.IsSet() && mesh.model.GetAsset()->HasMaterial())
                     {
                         mesh.materialInstance = std::make_shared<MaterialInstance>(mesh.model.GetAsset()->GetMaterialReference());
+                    }
+
+                    if (mesh.materialInstance && util::MaterialUsesSkinning(*mesh.materialInstance->GetMaterial()))
+                    {
+                        debug::Log::Error("MeshComponent: material '{}' requires a skinned mesh.", mesh.materialInstance->GetMaterial()->m_Path);
+                        mesh.materialInstance = nullptr;
                     }
                 }
 

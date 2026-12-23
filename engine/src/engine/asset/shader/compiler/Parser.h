@@ -31,7 +31,7 @@ namespace se::asset::shader::compiler
         bool ProcessVariableDeclaration(const Token& token, bool isConst, ParseError& outError);
         bool ProcessFunctionDeclaration(const Token& token, ParseError& outError);
         bool ProcessEndOfFunctionDeclaration(const Token& token, ParseError& outError);
-        bool ProcessPropertyAccess(const Token& token, ast::AstType& returnType, ParseError& outError);
+        bool ProcessPropertyAccess(ast::AstType baseType, ast::AstType& returnType, ParseError& outError);
         bool ProcessReturnStatement(ParseError& outError);
         bool ProcessFunctionCall(const Token& nameToken, ast::AstType& outReturnType, ParseError& outError);
 
@@ -50,6 +50,7 @@ namespace se::asset::shader::compiler
         bool ProcessVec3(const Token& token, ParseError& error);
         bool ProcessVec4(const Token& token, ParseError& error);
         bool ProcessMat3(const Token& token, ParseError& error);
+        bool ProcessIVec(int size, ParseError& error);
 
         bool ProcessExpression(ast::AstType& outType, ParseError& outError);
         bool ProcessForLoop(ParseError& outError);

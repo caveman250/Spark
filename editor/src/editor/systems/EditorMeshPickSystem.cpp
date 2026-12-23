@@ -7,6 +7,7 @@
 #include "editor/util/ViewportUtil.h"
 #include "engine/camera/ActiveCameraComponent.h"
 #include "engine/ecs/components/MeshComponent.h"
+#include "engine/ecs/components/SkinnedMeshComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/geo/Plane.h"
 #include "engine/input/InputComponent.h"
@@ -23,7 +24,7 @@ namespace se::editor::systems
     {
         return ecs::SystemDeclaration()
             .WithComponent<ecs::components::TransformComponent>()
-            .WithComponent<ecs::components::MeshComponent>()
+            .WithVariantComponent<ecs::components::MeshComponent, ecs::components::SkinnedMeshComponent>(ecs::ComponentMutability::Mutable)
             .WithSingletonComponent<const camera::ActiveCameraComponent>()
             .WithSingletonComponent<input::InputComponent>()
             .WithSingletonComponent<singleton_components::EditorPickComponent>()
@@ -47,50 +48,52 @@ namespace se::editor::systems
             auto inputComp = updateData.GetSingletonComponent<input::InputComponent>();
             auto pickComp = updateData.GetSingletonComponent<singleton_components::EditorPickComponent>();
             auto* transforms = updateData.GetComponentArray<ecs::components::TransformComponent>();
-            auto* meshes = updateData.GetComponentArray<ecs::components::MeshComponent>();
 
             auto ray = util::GetEditorMouseRay(inputComp, cameraComp);
 
-            for (size_t i = 0; i < entities.size(); ++i)
+            std::visit([&](auto* meshes)
             {
-                const auto& entity = entities[i];
-                if (editor->GetMode() == EditorMode::Prefab && *entity.scene != editor->GetPrefabEditorScene())
+                for (size_t i = 0; i < entities.size(); ++i)
                 {
-                    continue;
-                }
-
-                auto& transform = transforms[i];
-                auto& mesh = meshes[i];
-
-                // uninitialized
-                if (!mesh.materialInstance)
-                {
-                    continue;
-                }
-
-                if (IsEditorEntity(entity))
-                {
-                    continue;
-                }
-
-                auto hit = geo::util::RayCastOBB(ray, transform.obb);
-                if (hit.has_value())
-                {
-                    input::InputUtil::ProcessMouseEvents(entity, inputComp, [entity, pickComp, hit](const input::MouseEvent& mouseEvent)
+                    const auto& entity = entities[i];
+                    if (editor->GetMode() == EditorMode::Prefab && *entity.scene != editor->GetPrefabEditorScene())
                     {
-                        if (mouseEvent.button == input::MouseButton::Left)
-                        {
-                            if (mouseEvent.state == input::KeyState::Down)
-                            {
-                                pickComp->results.push_back({entity, hit.value().intersectionPoint });
-                                return false;
-                            }
-                        }
+                        continue;
+                    }
 
-                        return false;
-                    });
+                    auto& transform = transforms[i];
+                    auto& mesh = meshes[i];
+
+                    // uninitialized
+                    if (!mesh.materialInstance)
+                    {
+                        continue;
+                    }
+
+                    if (IsEditorEntity(entity))
+                    {
+                        continue;
+                    }
+
+                    auto hit = geo::util::RayCastOBB(ray, transform.obb);
+                    if (hit.has_value())
+                    {
+                        input::InputUtil::ProcessMouseEvents(entity, inputComp, [entity, pickComp, hit](const input::MouseEvent& mouseEvent)
+                        {
+                            if (mouseEvent.button == input::MouseButton::Left)
+                            {
+                                if (mouseEvent.state == input::KeyState::Down)
+                                {
+                                    pickComp->results.push_back({entity, hit.value().intersectionPoint });
+                                    return false;
+                                }
+                            }
+
+                            return false;
+                        });
+                    }
                 }
-            }
+            }, updateData.GetVariantComponentArray<ecs::components::MeshComponent, ecs::components::SkinnedMeshComponent>());
         });
     }
 }

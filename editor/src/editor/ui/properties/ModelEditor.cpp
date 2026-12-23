@@ -4,6 +4,7 @@
 #include <engine/ui/components/RectTransformComponent.h>
 
 #include "engine/asset/mesh/Model.h"
+#include "engine/asset/mesh/SkinnedModel.h"
 #include "engine/asset/meta/MetaDataManager.h"
 #include "engine/ui/components/TextComponent.h"
 #include "engine/ui/util/SplitViewUtil.h"
@@ -12,10 +13,11 @@
 namespace se::editor::ui::properties
 {
     DEFINE_PROPERTY_EDITOR(se::asset::Model, ModelEditor, Model);
+    DEFINE_PROPERTY_EDITOR(se::asset::SkinnedModel, ModelEditor, SkinnedModel);
 
     void ModelEditor::SetValue(void* value, const reflect::Type*)
     {
-        m_Value = static_cast<asset::Model*>(value);
+        m_Value = static_cast<asset::Asset*>(value);
     }
 
     void ModelEditor::ConstructUI(const PropertyEditorParams& params)

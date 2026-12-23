@@ -22,8 +22,6 @@ namespace se::render::metal
     private:
         void Cleanup();
 
-        static size_t GetStreamStride(VertexStreamType streamType);
-
         std::vector<MTLBufferPtr> m_Buffers;
     };
 }

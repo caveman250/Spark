@@ -426,6 +426,14 @@ namespace se::asset::shader::compiler
         {
             targetType = render::VertexStreamType::Normal;
         }
+        else if (inputName == "VertexBoneIndices")
+        {
+            targetType = render::VertexStreamType::BoneIndices;
+        }
+        else if (inputName == "VertexBoneWeights")
+        {
+            targetType = render::VertexStreamType::BoneWeights;
+        }
         else if (inputName == "VertexColour")
         {
             targetType = render::VertexStreamType::Colour;
