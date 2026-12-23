@@ -60,6 +60,20 @@ namespace se::render
         m_LightsMutex.unlock();
     }
 
+    void Renderer::AddSpotLight(const SpotLight& light)
+    {
+        m_LightsMutex.lock();
+        m_Frames[m_RecordFrame].lightSetup.spotLights.push_back(light);
+        m_LightsMutex.unlock();
+    }
+
+    void Renderer::AddRectLight(const RectLight& light)
+    {
+        m_LightsMutex.lock();
+        m_Frames[m_RecordFrame].lightSetup.rectLights.push_back(light);
+        m_LightsMutex.unlock();
+    }
+
     void Renderer::Update()
     {
         SPARK_PROFILE_BEGIN_BLOCK("Renderer::Update");

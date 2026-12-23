@@ -140,8 +140,8 @@ namespace se::render
         {
             auto* oldVal = m_Storage.at(name);
             if (!oldVal ||
-                memcmp(static_cast<const void*>(value), oldVal->GetValue(), sizeof(T) * count) != 0 ||
-                static_cast<int>(oldVal->GetValueCount()) != count)
+                static_cast<int>(oldVal->GetValueCount()) != count ||
+                (count > 0 && memcmp(static_cast<const void*>(value), oldVal->GetValue(), sizeof(T) * count) != 0))
             {
                 m_Storage.at(name)->SetValue(value, count, internal);
                 m_Stale = true;

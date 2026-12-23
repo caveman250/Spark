@@ -10,6 +10,9 @@
 #include "engine/camera/ActiveCameraComponent.h"
 #include "engine/render/PointLightShadow.h"
 #include "engine/asset/texture/Texture.h"
+#if SPARK_EDITOR
+#include "engine/render/LightDebugDraw.h"
+#endif
 
 namespace se::render::systems
 {
@@ -55,7 +58,7 @@ namespace se::render::systems
                 light.color = pointLight.color;
                 light.power = pointLight.power;
                 light.castShadow = pointLight.castShadow;
-                light.shadowDistance = std::max(pointLight.shadowDistance, PointLightShadowNearPlane + 0.01f);
+                light.range = std::max(pointLight.range, PointLightShadowNearPlane + 0.01f);
 
                 if (light.castShadow)
                 {
@@ -81,7 +84,7 @@ namespace se::render::systems
                     light.shadowMap = pointLight.shadowMap;
 
                     const math::Mat4 lightProj = math::Perspective(
-                        math::Radians(90.f), 1.f, PointLightShadowNearPlane, light.shadowDistance);
+                        math::Radians(90.f), 1.f, PointLightShadowNearPlane, light.range);
                     const math::Mat4 shadowProjection = GetPointLightShadowProjection(
                         lightProj, renderer->GetRenderAPIType() == RenderAPI::Metal);
                     for (size_t faceIndex = 0; faceIndex < PointLightShadowFaceCount; ++faceIndex)
@@ -135,6 +138,11 @@ namespace se::render::systems
                 pointLight.iconMaterial->SetUniform("proj", 1, &activeCamera->proj);
 
                 renderer->Submit<commands::SubmitGeo>(editor->GetOffscreenRenderGroup(), pointLight.iconMaterial, pointLight.vertBuffer, pointLight.indexBuffer, transform.pos);
+
+                if (editor->GetSelectedEntity() == entities[i])
+                {
+                    DrawPointLightDebug(transform.pos, pointLight.range);
+                }
             }
         });
     }

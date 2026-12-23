@@ -2,6 +2,8 @@ SSL_FRAGMENT
 
 setting internal int numPointLights;
 setting internal int numDirLights;
+setting internal int numSpotLights;
+setting internal int numRectLights;
 setting vec4 ambientStr;
 
 port(FragColor) in vec4 inColor;
@@ -22,7 +24,7 @@ uniform internal vec3 pointLightColors[numPointLights];
 uniform internal float pointLightPowers[numPointLights];
 uniform internal samplerCubeDepth pointShadowMap[numPointLights];
 uniform internal int pointLightCastShadow[numPointLights];
-uniform internal float pointShadowDistance[numPointLights];
+uniform internal float pointLightRanges[numPointLights];
 uniform internal vec3 dirLights[numDirLights];
 uniform internal vec3 dirLightColors[numDirLights];
 
@@ -30,6 +32,33 @@ uniform internal sampler2DDepth dirShadowMap[numDirLights];
 uniform internal mat4 dirLightViewProj[numDirLights];
 uniform internal vec3 dirShadowParams[numDirLights];
 uniform internal int dirLightCastShadow[numDirLights];
+
+uniform internal vec3 spotLightPos[numSpotLights];
+uniform internal vec3 spotLightDirs[numSpotLights];
+uniform internal vec3 spotLightColors[numSpotLights];
+uniform internal float spotLightPowers[numSpotLights];
+uniform internal float spotLightRanges[numSpotLights];
+uniform internal float spotLightCosInner[numSpotLights];
+uniform internal float spotLightCosOuter[numSpotLights];
+uniform internal int spotLightCastShadow[numSpotLights];
+uniform internal vec3 spotShadowParams[numSpotLights];
+uniform internal mat4 spotLightViewProj[numSpotLights];
+uniform internal sampler2DDepth spotShadowMap[numSpotLights];
+
+uniform internal vec3 rectLightPos[numRectLights];
+uniform internal vec3 rectLightDirs[numRectLights];
+uniform internal vec3 rectLightColors[numRectLights];
+uniform internal float rectLightPowers[numRectLights];
+uniform internal float rectLightRanges[numRectLights];
+uniform internal vec3 rectLightRights[numRectLights];
+uniform internal vec3 rectLightUps[numRectLights];
+uniform internal float rectLightHalfWidths[numRectLights];
+uniform internal float rectLightHalfHeights[numRectLights];
+uniform internal vec3 rectBarnDoors[numRectLights];
+uniform internal int rectLightCastShadow[numRectLights];
+uniform internal vec3 rectShadowParams[numRectLights];
+uniform internal mat4 rectLightViewProj[numRectLights];
+uniform internal sampler2DDepth rectShadowMap[numRectLights];
 
 const float PI = 3.14159265359;
 const float MIN_ROUGHNESS = 0.045;
@@ -102,6 +131,38 @@ vec3 EvaluatePBR(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metal
     vec3 diffuse = (kD * albedo) / PI;
 
     return (diffuse + specular) * radiance * NdotL;
+}
+
+float RangeWindow(float distance, float range)
+{
+    float ratio = distance / range;
+    float ratioSq = ratio * ratio;
+    float window = clamp(1.0 - ratioSq * ratioSq, 0.0, 1.0);
+    return window * window;
+}
+
+vec3 EvaluateAreaPBR(vec3 N, vec3 V, vec3 diffuseL, vec3 specularL, float specularScale, vec3 radiance, vec3 albedo, float metallic, float roughness, vec3 F0)
+{
+    float NdotV = max(dot(N, V), 0.0);
+
+    vec3 diffuseH = normalize(V + diffuseL);
+    vec3 kD = vec3(1.0, 1.0, 1.0) - FresnelSchlick(max(dot(diffuseH, V), 0.0), F0);
+    kD *= 1.0 - metallic;
+    vec3 result = (kD * albedo) / PI * max(dot(N, diffuseL), 0.0);
+
+    float NdotL = max(dot(N, specularL), 0.0);
+    if (NdotL > 0.0)
+    {
+        vec3 H = normalize(V + specularL);
+        float D = DistributionGGX(N, H, roughness);
+        float G = GeometrySmith(N, V, specularL, roughness);
+        vec3 F = FresnelSchlick(max(dot(H, V), 0.0), F0);
+        float denominator = 4.0 * NdotV * NdotL + 0.0001;
+        vec3 specular = D * G * F / denominator;
+        result += specular * (specularScale * NdotL);
+    }
+
+    return result * radiance;
 }
 
 void main()
@@ -190,11 +251,11 @@ void main()
         vec3 L = toLight / max(distance, 0.0001);
 
         float distSq = max(distance * distance, 0.0001);
-        float attenuation = 1.0 / distSq;
+        float attenuation = RangeWindow(distance, pointLightRanges[i]) / distSq;
         vec3 radiance = pointLightColors[i] * pointLightPowers[i] * attenuation;
 
         float shadowAtten = 1.0;
-        if (pointLightCastShadow[i] > 0 && distance >= 0.1 && distance <= pointShadowDistance[i])
+        if (pointLightCastShadow[i] > 0 && distance >= 0.1 && distance <= pointLightRanges[i])
         {
             vec3 fromLight = inWorldPos.xyz - pointLightPos[i];
             float faceDistance = max(max(abs(fromLight.x), abs(fromLight.y)), abs(fromLight.z));
@@ -206,7 +267,7 @@ void main()
                 float texelWorld = (faceDistance * 2.0) / 512.0;
                 vec3 shadowDirection = fromLight + N * (texelWorld * SHADOW_NORMAL_BIAS_TEXELS * sinTheta);
                 float biasedFaceDistance = max(max(abs(shadowDirection.x), abs(shadowDirection.y)), abs(shadowDirection.z));
-                float farPlane = pointShadowDistance[i];
+                float farPlane = pointLightRanges[i];
                 float currentDepth = farPlane / (farPlane - 0.1) * (1.0 - 0.1 / biasedFaceDistance);
                 float depthPerWorld = farPlane * 0.1 / ((farPlane - 0.1) * biasedFaceDistance * biasedFaceDistance);
                 float bias = texelWorld * depthPerWorld * (SHADOW_DEPTH_BIAS_TEXELS + SHADOW_SLOPE_BIAS_TEXELS * tanTheta);
@@ -239,6 +300,178 @@ void main()
         radiance *= shadowAtten;
 
         Lo += EvaluatePBR(N, V, L, radiance, albedo, metallic, roughness, F0);
+    }
+
+    for (int i = 0; i < numSpotLights; i += 1)
+    {
+        vec3 toLight = spotLightPos[i] - inWorldPos.xyz;
+        float distance = length(toLight);
+        vec3 L = toLight / max(distance, 0.0001);
+
+        float distSq = max(distance * distance, 0.0001);
+        float cosAngle = dot(spotLightDirs[i], vec3(0.0, 0.0, 0.0) - L);
+        float cone = clamp((cosAngle - spotLightCosOuter[i]) / max(spotLightCosInner[i] - spotLightCosOuter[i], 0.0001), 0.0, 1.0);
+        float attenuation = cone * cone * RangeWindow(distance, spotLightRanges[i]) / distSq;
+        vec3 radiance = spotLightColors[i] * (spotLightPowers[i] * attenuation);
+
+        float shadowAtten = 1.0;
+        vec3 shadowL = L;
+        if (spotLightCastShadow[i] > 0)
+        {
+            vec3 shadowParams = spotShadowParams[i];
+            float nearPlane = shadowParams.y;
+            float farPlane = shadowParams.z;
+            vec4 unbiasedPos = spotLightViewProj[i] * vec4(inWorldPos.xyz, 1.0);
+            float viewDepth = unbiasedPos.w;
+            if (viewDepth > nearPlane && viewDepth < farPlane)
+            {
+                float cosTheta = clamp(dot(N, shadowL), 0.0, 1.0);
+                float sinTheta = sqrt(1.0 - cosTheta * cosTheta);
+                float tanTheta = min(sinTheta / max(cosTheta, 0.05), 4.0);
+                float texelWorld = shadowParams.x * viewDepth;
+
+                vec3 shadowWorldPos = inWorldPos.xyz + N * (texelWorld * SHADOW_NORMAL_BIAS_TEXELS * sinTheta);
+                vec4 lightSpacePos = spotLightViewProj[i] * vec4(shadowWorldPos, 1.0);
+                vec3 projCoords = lightSpacePos.xyz / lightSpacePos.w;
+                vec2 shadowUV = vec2(projCoords.x * 0.5 + 0.5, 1.0 - (projCoords.y * 0.5 + 0.5));
+
+                if (lightSpacePos.w > nearPlane && shadowUV.x >= 0.0 && shadowUV.x <= 1.0 && shadowUV.y >= 0.0 && shadowUV.y <= 1.0)
+                {
+                    float depthPerWorld = farPlane * nearPlane / ((farPlane - nearPlane) * viewDepth * viewDepth);
+                    float bias = texelWorld * depthPerWorld * (SHADOW_DEPTH_BIAS_TEXELS + SHADOW_SLOPE_BIAS_TEXELS * tanTheta);
+                    float compareDepth = projCoords.z - bias;
+
+                    float tx = 1.0 / 1024.0;
+                    vec2 uv0 = shadowUV + vec2(-tx, -tx);
+                    vec2 uv1 = shadowUV + vec2( tx, -tx);
+                    vec2 uv2 = shadowUV + vec2(-tx,  tx);
+                    vec2 uv3 = shadowUV + vec2( tx,  tx);
+
+                    float shadow = 0.0;
+                    shadow += textureCompare(spotShadowMap[i], uv0, compareDepth);
+                    shadow += textureCompare(spotShadowMap[i], uv1, compareDepth);
+                    shadow += textureCompare(spotShadowMap[i], uv2, compareDepth);
+                    shadow += textureCompare(spotShadowMap[i], uv3, compareDepth);
+                    shadowAtten = shadow * 0.25;
+                }
+            }
+        }
+
+        radiance *= shadowAtten;
+
+        Lo += EvaluatePBR(N, V, L, radiance, albedo, metallic, roughness, F0);
+    }
+
+    for (int i = 0; i < numRectLights; i += 1)
+    {
+        vec3 forward = rectLightDirs[i];
+        vec3 right = rectLightRights[i];
+        vec3 up = rectLightUps[i];
+        float halfWidth = rectLightHalfWidths[i];
+        float halfHeight = rectLightHalfHeights[i];
+
+        vec3 fromCenter = inWorldPos.xyz - rectLightPos[i];
+        float planeDistance = dot(fromCenter, forward);
+
+        vec3 barnDoor = rectBarnDoors[i];
+        float doorDepth = barnDoor.x;
+        float doorSpread = barnDoor.y;
+        float doorRatio = min(doorDepth / max(planeDistance, 0.0001), 1.0);
+        float doorReach = min(planeDistance / doorDepth, 1.0);
+        float invSpan = 1.0 / max(1.0 - doorRatio, 0.0001);
+        float limitU = halfWidth + doorSpread * doorReach;
+        float limitV = halfHeight + doorSpread * doorReach;
+        float localU = dot(fromCenter, right);
+        float localV = dot(fromCenter, up);
+        float uMin = max(0.0 - halfWidth, (0.0 - limitU - localU * doorRatio) * invSpan);
+        float uMax = min(halfWidth, (limitU - localU * doorRatio) * invSpan);
+        float vMin = max(0.0 - halfHeight, (0.0 - limitV - localV * doorRatio) * invSpan);
+        float vMax = min(halfHeight, (limitV - localV * doorRatio) * invSpan);
+        float visibleWidth = uMax - uMin;
+        float visibleHeight = vMax - vMin;
+
+        if (planeDistance > 0.0 && visibleWidth > 0.0 && visibleHeight > 0.0)
+        {
+            float u = clamp(dot(fromCenter, right), uMin, uMax);
+            float v = clamp(dot(fromCenter, up), vMin, vMax);
+            vec3 toClosest = rectLightPos[i] + right * u + up * v - inWorldPos.xyz;
+            float distance = length(toClosest);
+            vec3 L = toClosest / max(distance, 0.0001);
+
+            vec3 R = reflect(vec3(0.0, 0.0, 0.0) - V, N);
+            vec3 specularL = L;
+            float specularDistance = distance;
+            float facing = dot(R, forward);
+            if (facing < -0.0001)
+            {
+                float t = (0.0 - planeDistance) / facing;
+                vec3 hit = fromCenter + R * t;
+                float hitU = clamp(dot(hit, right), uMin, uMax);
+                float hitV = clamp(dot(hit, up), vMin, vMax);
+                vec3 toHit = rectLightPos[i] + right * hitU + up * hitV - inWorldPos.xyz;
+                specularDistance = length(toHit);
+                specularL = toHit / max(specularDistance, 0.0001);
+            }
+
+            float alpha = roughness * roughness;
+            float radius = 0.5 * sqrt(visibleWidth * visibleWidth + visibleHeight * visibleHeight);
+            float wideAlpha = clamp(alpha + radius / (2.0 * max(specularDistance, 0.0001)), 0.0, 1.0);
+            float alphaRatio = alpha / wideAlpha;
+            float specularScale = alphaRatio * alphaRatio;
+
+            float area = visibleWidth * visibleHeight;
+            float emitCos = max(dot(forward, vec3(0.0, 0.0, 0.0) - L), 0.0);
+            float attenuation = emitCos * RangeWindow(distance, rectLightRanges[i]) / (distance * distance + area / PI);
+            float visibleFraction = area / (4.0 * halfWidth * halfHeight);
+            vec3 radiance = rectLightColors[i] * (rectLightPowers[i] * attenuation * visibleFraction);
+
+            float shadowAtten = 1.0;
+            vec3 shadowL = normalize(vec3(0.0, 0.0, 0.0) - fromCenter);
+            if (rectLightCastShadow[i] > 0)
+            {
+                vec3 shadowParams = rectShadowParams[i];
+                float nearPlane = shadowParams.y;
+                float farPlane = shadowParams.z;
+                vec4 unbiasedPos = rectLightViewProj[i] * vec4(inWorldPos.xyz, 1.0);
+                float viewDepth = unbiasedPos.w;
+                if (viewDepth > nearPlane && viewDepth < farPlane)
+                {
+                    float cosTheta = clamp(dot(N, shadowL), 0.0, 1.0);
+                    float sinTheta = sqrt(1.0 - cosTheta * cosTheta);
+                    float tanTheta = min(sinTheta / max(cosTheta, 0.05), 4.0);
+                    float texelWorld = shadowParams.x * viewDepth;
+
+                    vec3 shadowWorldPos = inWorldPos.xyz + N * (texelWorld * SHADOW_NORMAL_BIAS_TEXELS * sinTheta);
+                    vec4 lightSpacePos = rectLightViewProj[i] * vec4(shadowWorldPos, 1.0);
+                    vec3 projCoords = lightSpacePos.xyz / lightSpacePos.w;
+                    vec2 shadowUV = vec2(projCoords.x * 0.5 + 0.5, 1.0 - (projCoords.y * 0.5 + 0.5));
+
+                    if (lightSpacePos.w > nearPlane && shadowUV.x >= 0.0 && shadowUV.x <= 1.0 && shadowUV.y >= 0.0 && shadowUV.y <= 1.0)
+                    {
+                        float depthPerWorld = farPlane * nearPlane / ((farPlane - nearPlane) * viewDepth * viewDepth);
+                        float bias = texelWorld * depthPerWorld * (SHADOW_DEPTH_BIAS_TEXELS + SHADOW_SLOPE_BIAS_TEXELS * tanTheta);
+                        float compareDepth = projCoords.z - bias;
+
+                        float tx = 1.0 / 1024.0;
+                        vec2 uv0 = shadowUV + vec2(-tx, -tx);
+                        vec2 uv1 = shadowUV + vec2( tx, -tx);
+                        vec2 uv2 = shadowUV + vec2(-tx,  tx);
+                        vec2 uv3 = shadowUV + vec2( tx,  tx);
+
+                        float shadow = 0.0;
+                        shadow += textureCompare(rectShadowMap[i], uv0, compareDepth);
+                        shadow += textureCompare(rectShadowMap[i], uv1, compareDepth);
+                        shadow += textureCompare(rectShadowMap[i], uv2, compareDepth);
+                        shadow += textureCompare(rectShadowMap[i], uv3, compareDepth);
+                        shadowAtten = shadow * 0.25;
+                    }
+                }
+            }
+
+            radiance *= shadowAtten;
+
+            Lo += EvaluateAreaPBR(N, V, L, specularL, specularScale, radiance, albedo, metallic, roughness, F0);
+        }
     }
 
     vec3 ambient = ambientStr.rgb * albedo * (1.0 - metallic * 0.5) * occlusion;

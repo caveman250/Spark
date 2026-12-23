@@ -31,7 +31,7 @@ namespace se::render
         SPARK_MEMBER(Serialized)
         bool castShadow = false;
 
-        float shadowDistance = 50.f;
+        float range = 20.f;
         std::shared_ptr<asset::Texture> shadowMap = nullptr;
         std::array<size_t, PointLightShadowFaceCount> renderGroups = {};
         std::array<math::Mat4, PointLightShadowFaceCount> viewProj = {};

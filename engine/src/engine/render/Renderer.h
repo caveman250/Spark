@@ -25,6 +25,8 @@ namespace se::camera
 namespace se::render
 {
     struct DirLight;
+    struct SpotLight;
+    struct RectLight;
     template<typename T>
     concept ARenderCommand = std::is_base_of<commands::RenderCommand, T>::value;
 
@@ -91,6 +93,8 @@ namespace se::render
         size_t GetRenderFrameIndex() const { return m_RenderFrame; }
         void AddPointLight(const PointLight& light);
         void AddDirLight(const DirLight& light);
+        void AddSpotLight(const SpotLight& light);
+        void AddRectLight(const RectLight& light);
         const std::shared_ptr<asset::Texture>& GetEmptyPointShadowMap();
 
         VertexBufferHandle CreateVertexBuffer(const asset::StaticMesh& mesh);

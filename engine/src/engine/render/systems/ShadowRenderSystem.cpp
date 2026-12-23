@@ -121,5 +121,33 @@ namespace se::render::systems
                                     pointLight.renderGroups[faceIndex], lightView, lightProj);
             }
         }
+
+        const size_t spotLightMaterialBase = pointLightMaterialBase + lightSetup.pointLights.size() * PointLightShadowFaceCount;
+        for (size_t lightIndex = 0; lightIndex < lightSetup.spotLights.size(); ++lightIndex)
+        {
+            const auto& spotLight = lightSetup.spotLights[lightIndex];
+            if (!spotLight.castShadow)
+            {
+                continue;
+            }
+
+            renderer->SetFrameBuffer(spotLight.renderGroup, spotLight.shadowMap);
+            SubmitShadowCasters(renderer, results, updateMode, spotLightMaterialBase + lightIndex,
+                                spotLight.renderGroup, math::Mat4(1.f), spotLight.viewProj);
+        }
+
+        const size_t rectLightMaterialBase = spotLightMaterialBase + lightSetup.spotLights.size();
+        for (size_t lightIndex = 0; lightIndex < lightSetup.rectLights.size(); ++lightIndex)
+        {
+            const auto& rectLight = lightSetup.rectLights[lightIndex];
+            if (!rectLight.castShadow)
+            {
+                continue;
+            }
+
+            renderer->SetFrameBuffer(rectLight.renderGroup, rectLight.shadowMap);
+            SubmitShadowCasters(renderer, results, updateMode, rectLightMaterialBase + lightIndex,
+                                rectLight.renderGroup, math::Mat4(1.f), rectLight.viewProj);
+        }
     }
 }

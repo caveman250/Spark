@@ -64,6 +64,8 @@ namespace se::render
             {
                 m_Desc.shaderSettings.SetSetting("numDirLights", static_cast<int>(lightSetup.dirLights.size()), true);
                 m_Desc.shaderSettings.SetSetting("numPointLights", static_cast<int>(lightSetup.pointLights.size()), true);
+                m_Desc.shaderSettings.SetSetting("numSpotLights", static_cast<int>(lightSetup.spotLights.size()), true);
+                m_Desc.shaderSettings.SetSetting("numRectLights", static_cast<int>(lightSetup.rectLights.size()), true);
                 DestroyPlatformResources();
                 m_CachedLightSetup = lightSetup;
             }

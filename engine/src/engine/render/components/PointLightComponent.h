@@ -19,8 +19,8 @@ namespace se::render::components
         PointLightComponent(const PointLightComponent& other)
             : color(other.color)
             , power(other.power)
+            , range(other.range)
             , castShadow(other.castShadow)
-            , shadowDistance(other.shadowDistance)
         {
         }
 
@@ -30,8 +30,8 @@ namespace se::render::components
             {
                 color = other.color;
                 power = other.power;
+                range = other.range;
                 castShadow = other.castShadow;
-                shadowDistance = other.shadowDistance;
                 shadowMap.reset();
                 shadowFaceFrameBuffers = {};
                 shadowMapOwner = 0;
@@ -51,10 +51,10 @@ namespace se::render::components
         float power = 5.f;
 
         SPARK_MEMBER(Serialized)
-        bool castShadow = false;
+        float range = 20.f;
 
         SPARK_MEMBER(Serialized)
-        float shadowDistance = 50.f;
+        bool castShadow = false;
 
         std::shared_ptr<asset::Texture> shadowMap = nullptr;
         std::array<FrameBufferHandle, PointLightShadowFaceCount> shadowFaceFrameBuffers = {};

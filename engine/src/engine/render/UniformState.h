@@ -21,6 +21,9 @@ namespace se::render
     private:
         void ApplyLights();
 
+        template <typename T, typename Light, typename Getter>
+        void SetLightUniform(const char* name, const std::vector<Light>& lights, Getter getter);
+
         UniformStorage m_Uniforms;
         LightSetup m_CachedLightSetup = {};
         std::shared_ptr<MaterialInstancePlatformResources> m_PlatformResources = nullptr;

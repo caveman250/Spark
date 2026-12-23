@@ -57,11 +57,11 @@ namespace se::asset::shader::ast
         m_TempSamplerName = NameGenerator::GetName();
         if (!m_CompareVariableName.empty())
         {
-            outShader += string::ArenaFormat("constexpr sampler {}( address::clamp_to_edge, filter::linear, compare_func::less_equal );\n", alloc, m_TempSamplerName);
+            outShader += string::ArenaFormat("constexpr sampler {} __attribute__((unused))( address::clamp_to_edge, filter::linear, compare_func::less_equal );\n", alloc, m_TempSamplerName);
         }
         else
         {
-            outShader += string::ArenaFormat("constexpr sampler {}( address::repeat, filter::linear, max_anisotropy(4) );\n", alloc, m_TempSamplerName);
+            outShader += string::ArenaFormat("constexpr sampler {} __attribute__((unused))( address::repeat, filter::linear, max_anisotropy(4) );\n", alloc, m_TempSamplerName);
         }
     }
 

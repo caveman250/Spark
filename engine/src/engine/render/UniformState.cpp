@@ -52,6 +52,15 @@ namespace se::render
         m_PlatformResources->Bind(vb);
     }
 
+    template <typename T, typename Light, typename Getter>
+    void UniformState::SetLightUniform(const char* name, const std::vector<Light>& lights, Getter getter)
+    {
+        std::vector<T> values;
+        values.resize(lights.size());
+        std::ranges::transform(lights, values.begin(), getter);
+        m_Uniforms.SetValue(name, static_cast<int>(values.size()), values.data(), true);
+    }
+
     void UniformState::ApplyLights()
     {
         SPARK_PROFILE_BEGIN_BLOCK("Apply Lights");
@@ -104,9 +113,9 @@ namespace se::render
         pointCastShadow.resize(lightSetup.pointLights.size());
         std::ranges::transform(lightSetup.pointLights, pointCastShadow.begin(), [](const PointLight& light){ return light.castShadow ? 1 : 0; });
 
-        std::vector<float> pointShadowDistance;
-        pointShadowDistance.resize(lightSetup.pointLights.size());
-        std::ranges::transform(lightSetup.pointLights, pointShadowDistance.begin(), [](const PointLight& light){ return light.shadowDistance; });
+        std::vector<float> pointRange;
+        pointRange.resize(lightSetup.pointLights.size());
+        std::ranges::transform(lightSetup.pointLights, pointRange.begin(), [](const PointLight& light){ return light.range; });
 
         std::vector<std::shared_ptr<asset::Texture>> pointShadowMaps;
         pointShadowMaps.resize(lightSetup.pointLights.size());
@@ -119,7 +128,34 @@ namespace se::render
         m_Uniforms.SetValue("pointLightColors", static_cast<int>(color.size()), color.data(), true);
         m_Uniforms.SetValue("pointLightPowers", static_cast<int>(power.size()), power.data(), true);
         m_Uniforms.SetValue("pointLightCastShadow", static_cast<int>(pointCastShadow.size()), pointCastShadow.data(), true);
-        m_Uniforms.SetValue("pointShadowDistance", static_cast<int>(pointShadowDistance.size()), pointShadowDistance.data(), true);
+        m_Uniforms.SetValue("pointLightRanges", static_cast<int>(pointRange.size()), pointRange.data(), true);
         m_Uniforms.SetValue("pointShadowMap", static_cast<int>(pointShadowMaps.size()), pointShadowMaps.data(), true);
+
+        SetLightUniform<math::Vec3>("spotLightPos", lightSetup.spotLights, [](const auto& light){ return light.pos; });
+        SetLightUniform<math::Vec3>("spotLightDirs", lightSetup.spotLights, [](const auto& light){ return light.dir; });
+        SetLightUniform<math::Vec3>("spotLightColors", lightSetup.spotLights, [](const auto& light){ return light.color; });
+        SetLightUniform<float>("spotLightPowers", lightSetup.spotLights, [](const auto& light){ return light.power; });
+        SetLightUniform<float>("spotLightRanges", lightSetup.spotLights, [](const auto& light){ return light.range; });
+        SetLightUniform<float>("spotLightCosInner", lightSetup.spotLights, [](const auto& light){ return light.cosInner; });
+        SetLightUniform<float>("spotLightCosOuter", lightSetup.spotLights, [](const auto& light){ return light.cosOuter; });
+        SetLightUniform<int>("spotLightCastShadow", lightSetup.spotLights, [](const auto& light){ return light.castShadow ? 1 : 0; });
+        SetLightUniform<math::Vec3>("spotShadowParams", lightSetup.spotLights, [](const auto& light){ return light.shadowParams; });
+        SetLightUniform<math::Mat4>("spotLightViewProj", lightSetup.spotLights, [](const auto& light){ return light.viewProj; });
+        SetLightUniform<std::shared_ptr<asset::Texture>>("spotShadowMap", lightSetup.spotLights, [](const auto& light){ return Renderer::Get<Renderer>()->GetFrameBufferDepthTexture(light.shadowMap); });
+
+        SetLightUniform<math::Vec3>("rectLightPos", lightSetup.rectLights, [](const auto& light){ return light.pos; });
+        SetLightUniform<math::Vec3>("rectLightDirs", lightSetup.rectLights, [](const auto& light){ return light.dir; });
+        SetLightUniform<math::Vec3>("rectLightRights", lightSetup.rectLights, [](const auto& light){ return light.right; });
+        SetLightUniform<math::Vec3>("rectLightUps", lightSetup.rectLights, [](const auto& light){ return light.up; });
+        SetLightUniform<math::Vec3>("rectLightColors", lightSetup.rectLights, [](const auto& light){ return light.color; });
+        SetLightUniform<float>("rectLightPowers", lightSetup.rectLights, [](const auto& light){ return light.power; });
+        SetLightUniform<float>("rectLightRanges", lightSetup.rectLights, [](const auto& light){ return light.range; });
+        SetLightUniform<float>("rectLightHalfWidths", lightSetup.rectLights, [](const auto& light){ return light.halfWidth; });
+        SetLightUniform<float>("rectLightHalfHeights", lightSetup.rectLights, [](const auto& light){ return light.halfHeight; });
+        SetLightUniform<math::Vec3>("rectBarnDoors", lightSetup.rectLights, [](const auto& light){ return light.barnDoor; });
+        SetLightUniform<int>("rectLightCastShadow", lightSetup.rectLights, [](const auto& light){ return light.castShadow ? 1 : 0; });
+        SetLightUniform<math::Vec3>("rectShadowParams", lightSetup.rectLights, [](const auto& light){ return light.shadowParams; });
+        SetLightUniform<math::Mat4>("rectLightViewProj", lightSetup.rectLights, [](const auto& light){ return light.viewProj; });
+        SetLightUniform<std::shared_ptr<asset::Texture>>("rectShadowMap", lightSetup.rectLights, [](const auto& light){ return Renderer::Get<Renderer>()->GetFrameBufferDepthTexture(light.shadowMap); });
     }
 }

@@ -2,6 +2,8 @@
 #include "EditorDirLightPickSystem.h"
 #include "EditorMeshPickSystem.h"
 #include "EditorPointLightPickSystem.h"
+#include "EditorRectLightPickSystem.h"
+#include "EditorSpotLightPickSystem.h"
 #include "editor/singleton_components/EditorPickComponent.h"
 #include "editor/util/ViewportUtil.h"
 #include "engine/camera/ActiveCameraComponent.h"
@@ -15,7 +17,9 @@ namespace se::editor::systems
             .WithSingletonComponent<const camera::ActiveCameraComponent>()
             .WithDependency<EditorMeshPickSystem>()
             .WithDependency<EditorPointLightPickSystem>()
-            .WithDependency<EditorDirLightPickSystem>();
+            .WithDependency<EditorDirLightPickSystem>()
+            .WithDependency<EditorSpotLightPickSystem>()
+            .WithDependency<EditorRectLightPickSystem>();
     }
 
     void EditorPickResolutionSystem::OnUpdate(const ecs::QueryResults& results)
