@@ -1,0 +1,18 @@
+SSL_FRAGMENT
+
+port(FragmentUV) in vec2 maskUV;
+port(FragMetallic) out float outMetal;
+port(FragSmoothness) out float outSmoothness;
+port(FragOcclusion) out float outOcclusion;
+port(FragEmission) out vec3 outEmission;
+
+uniform sampler2D MaskMap;
+
+void main()
+{
+    vec4 mask = texture(MaskMap, maskUV);
+    outMetal = mask.r;
+    outOcclusion = mask.g;
+    outSmoothness = mask.b;
+    outEmission = vec3(0.f, 0.f, 0.f);
+}

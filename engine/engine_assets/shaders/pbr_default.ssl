@@ -1,0 +1,14 @@
+SSL_FRAGMENT
+
+port(FragMetallic) out float outMetal;
+port(FragSmoothness) out float outSmoothness;
+port(FragOcclusion) out float outOcclusion;
+port(FragEmission) out vec3 outEmission;
+
+void main()
+{
+    outMetal = 0.f;
+    outSmoothness = 0.2f;
+    outOcclusion = 1.f;
+    outEmission = vec3(0.f, 0.f, 0.f);
+}
