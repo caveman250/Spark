@@ -172,6 +172,29 @@ namespace se::profiling
         };
     }
 
+    CaptureUpdate Profiler::ReadCapture(CaptureCursor& cursor) const
+    {
+        std::lock_guard lock(m_Mutex);
+        if (cursor.captureId != m_CaptureId)
+        {
+            cursor = { m_CaptureId, 0, 0 };
+        }
+
+        CaptureUpdate update;
+        update.captureId = m_CaptureId;
+        update.recording = m_Recording.load(std::memory_order_acquire);
+        update.durationNanoseconds = update.recording ? NowNanoseconds() - m_CaptureStartNanoseconds
+            : (m_Frames.empty() ? 0 : m_Frames.back().endNanoseconds);
+        update.firstFrame = cursor.frameCount > 0 ? cursor.frameCount - 1 : 0;
+        update.frames.assign(m_Frames.begin() + update.firstFrame, m_Frames.end());
+        update.events.assign(m_Events.begin() + cursor.eventCount, m_Events.end());
+        update.threads = m_CaptureThreads;
+
+        cursor.eventCount = m_Events.size();
+        cursor.frameCount = m_Frames.size();
+        return update;
+    }
+
     std::vector<ProfileEvent> Profiler::GetEventsForFrame(const ProfilerSnapshot& snapshot,
                                                           const ProfileFrame& frame)
     {

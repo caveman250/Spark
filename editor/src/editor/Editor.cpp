@@ -25,6 +25,7 @@
 #include "engine/ui/components/KeyInputComponent.h"
 #include "engine/ui/components/SplitViewComponent.h"
 #include "engine/ui/util/SplitViewUtil.h"
+#include "systems/EditorShortcutsSystem.h"
 #include "ui/ProjectSettingsWindow.h"
 #include "ui/profiler/ProfilerWindow.h"
 #include "util/ViewportUtil.h"
@@ -113,8 +114,41 @@ namespace se::editor
 
     }
 
+    void Editor::InitStandaloneProfiler()
+    {
+        auto* world = Application::Get()->GetWorld();
+        m_StandaloneProfiler = true;
+
+        editor_InitClassReflection();
+        world->RegisterSystem<systems::EditorShortcutsSystem>();
+        world->CreateEngineSystem<systems::EditorShortcutsSystem>();
+
+        m_StartupManager.RunStartupTasks();
+
+        OnViewportSizeChanged(1280, 720);
+
+        m_EditorScene = world->CreateScene("Editor");
+        m_PrefabEditorScene = world->CreateScene("Prefab Editor");
+
+        m_ProfilerWindow = new ui::profiler::ProfilerWindow(this, true);
+        m_ProfilerWindow->ConstructUI();
+
+        EditorShortcutsManager::RegisterStandaloneShortcuts();
+    }
+
     void Editor::Update()
     {
+        if (m_StandaloneProfiler)
+        {
+            m_ProfilerWindow->Update();
+            const auto* shortcuts = Application::Get()->GetWorld()->GetSingletonComponent<singleton_components::EditorShortcutsComponent>();
+            for (const auto& func : shortcuts->pendingShortcuts)
+            {
+                func();
+            }
+            return;
+        }
+
         auto* meshRenderComp = Application::Get()->GetWorld()->GetSingletonComponent<render::singleton_components::MeshRenderComponent>();
         meshRenderComp->invalidatedMeshAssets.clear();
 
@@ -267,7 +301,10 @@ namespace se::editor
 
     void Editor::OnEntitiesChanged() const
     {
-        m_OutlineWindow->RebuildOutline();
+        if (m_OutlineWindow)
+        {
+            m_OutlineWindow->RebuildOutline();
+        }
     }
 
     void Editor::Copy()

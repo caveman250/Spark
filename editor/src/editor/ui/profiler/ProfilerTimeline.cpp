@@ -31,13 +31,13 @@ namespace se::editor::ui::profiler
         constexpr float ThreadLabelWidth = 0.18f;
     }
 
-    void ProfilerTimeline::ConstructUI(const ecs::Id& root, const ecs::Id& contentArea)
+    void ProfilerTimeline::ConstructUI(const ecs::Id& root, const ecs::Id& contentArea, const float top)
     {
         auto* world = Application::Get()->GetWorld();
         const auto scene = Application::Get()->GetEditor()->GetEditorScene();
 
         auto scrollBox = se::ui::util::CreateScrollBox(scene, true, true);
-        scrollBox.transform->minY = 32.f;
+        scrollBox.transform->minY = top;
         scrollBox.transform->anchors.left = ThreadLabelWidth;
         scrollBox.transform->maxY = ProfilerFrameBar::ReservedHeight;
         m_ScrollView = scrollBox.scrollViewEntity;
@@ -51,7 +51,7 @@ namespace se::editor::ui::profiler
         m_LabelViewport = world->CreateEntity(scene, "Profiler Thread Labels");
         auto* labelViewportTransform = world->AddComponent<se::ui::components::RectTransformComponent>(m_LabelViewport);
         labelViewportTransform->anchors = { 0.f, ThreadLabelWidth, 0.f, 1.f };
-        labelViewportTransform->minY = 32.f;
+        labelViewportTransform->minY = top;
         labelViewportTransform->maxY = ProfilerFrameBar::ReservedHeight + se::ui::util::ScrollBarGutterSize;
         world->AddComponent<se::ui::components::ScrollBoxComponent>(m_LabelViewport);
         world->AddComponent<se::ui::components::WidgetComponent>(m_LabelViewport);

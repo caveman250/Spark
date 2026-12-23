@@ -43,6 +43,7 @@ namespace se::editor
     {
     public:
         void Init();
+        void InitStandaloneProfiler();
         void Update();
         void Render();
         void Shutdown();
@@ -74,7 +75,7 @@ namespace se::editor
         const std::shared_ptr<render::FrameBuffer>& GetFrameBuffer() const { return m_FrameBuffer; }
         size_t GetPrefabRenderGroup() const { return m_PrefabRenderGroup; }
         const std::shared_ptr<render::FrameBuffer>& GetPrefabFrameBuffer() const { return m_PrefabFrameBuffer; }
-        se::ui::Rect GetViewportRect() const { return m_ViewportWindow->GetViewportScreenspaceRect(); }
+        se::ui::Rect GetViewportRect() const { return m_ViewportWindow ? m_ViewportWindow->GetViewportScreenspaceRect() : se::ui::Rect{}; }
         void OnViewportSizeChanged(int x, int y);
 
         void ToggleGameMode();
@@ -134,6 +135,7 @@ namespace se::editor
         ecs::Id m_Camera = {};
 
         bool m_GameMode = false;
+        bool m_StandaloneProfiler = false;
 
         // cut/copy/paste
         ecs::Id m_EntityToCopy = ecs::InvalidEntity;

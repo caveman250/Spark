@@ -8,6 +8,7 @@ namespace se::editor
     {
     public:
         static void RegisterShortcuts();
+        static void RegisterStandaloneShortcuts();
 
     private:
         static void RegisterGenericShortcuts(singleton_components::EditorShortcutsComponent* shortcuts);

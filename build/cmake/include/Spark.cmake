@@ -149,7 +149,8 @@ function(setup_target_common target is_library unity_conf_dir)
 
     # xcode gets weird about executables that arent bundles
     if (NOT ${is_library} AND ${PLATFORM} MATCHES Mac)
-        set_target_properties(${target} PROPERTIES MACOSX_BUNDLE TRUE)
+        set_target_properties(${target} PROPERTIES MACOSX_BUNDLE TRUE
+                MACOSX_BUNDLE_GUI_IDENTIFIER "com.spark.${target}")
     endif()
 
     # Make sure dependant dlls are copied to outp[ut folder for windows builds.

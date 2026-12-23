@@ -30,6 +30,7 @@
 #include "engine/profiling/Profiler.h"
 
 #if SPARK_PLATFORM_WINDOWS
+#include <winsock2.h>
 #include "windows.h"
 #include "windowsx.h"
 #include "crtdbg.h"

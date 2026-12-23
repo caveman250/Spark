@@ -1,1 +1,1 @@
-target_link_libraries(Spark opengl32 glew32s)
+target_link_libraries(Spark opengl32 glew32s ws2_32 comdlg32)

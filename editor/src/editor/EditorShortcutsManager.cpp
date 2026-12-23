@@ -22,6 +22,14 @@ namespace se
 #endif
     }
 
+    void editor::EditorShortcutsManager::RegisterStandaloneShortcuts()
+    {
+#if SPARK_PLATFORM_MAC
+        auto* world = Application::Get()->GetWorld();
+        RegisterMacShortcuts(world->GetSingletonComponent<singleton_components::EditorShortcutsComponent>());
+#endif
+    }
+
     void editor::EditorShortcutsManager::RegisterGenericShortcuts(singleton_components::EditorShortcutsComponent* shortcuts)
     {
         auto* editor = Application::Get()->GetEditor();

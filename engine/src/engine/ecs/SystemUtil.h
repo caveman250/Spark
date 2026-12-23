@@ -87,7 +87,6 @@ namespace se::ecs
                 break;
             case UpdateMode::MultiThreaded:
             {
-                // Not worth a trip through the queue.
                 if (queryResults.archetypes.size() == 1)
                 {
                     runOnArchetype(queryResults.archetypes.front());

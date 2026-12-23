@@ -29,6 +29,7 @@
 #include "navigation/singleton_components/NavMeshComponent.h"
 #include "platform/MouseCursorUtil.h"
 #include "threads/ThreadPool.h"
+#include "profiling/ProfilerProtocol.h"
 
 namespace se
 {
@@ -38,6 +39,16 @@ namespace se
     Application* Application::Get()
     {
         return s_Instance;
+    }
+
+    void Application::SetArguments(const int argc, char* argv[])
+    {
+        m_Arguments.assign(argv, argv + argc);
+    }
+
+    bool Application::HasArgument(const std::string_view argument) const
+    {
+        return std::ranges::find(m_Arguments, argument) != m_Arguments.end();
     }
 
     void Application::Init()
@@ -83,12 +94,24 @@ namespace se
         engine_InitSystems(&m_World);
 
 #if SPARK_EDITOR
-        m_Editor.Init();
+        InitEditor();
 #endif
 
         CreateInitialObservers();
 
         m_World.Init();
+
+        ConnectToProfiler();
+    }
+
+    void Application::ConnectToProfiler()
+    {
+#if !SPARK_DIST
+        if (HasArgument("-profile"))
+        {
+            m_ProfilerClient.Start(profiling::protocol::Port);
+        }
+#endif
     }
 
     void Application::CreateInitialSingletonComponents()
@@ -121,6 +144,7 @@ namespace se
 
     void Application::Shutdown()
     {
+        m_ProfilerClient.Stop();
 #if SPARK_EDITOR
         m_Editor.Shutdown();
 #endif
@@ -166,17 +190,18 @@ namespace se
 
     void Application::LoadPrefs()
     {
-        if (!io::VFS::Get().Exists("/save/app_prefs.json"))
+        const auto prefsPath = GetPrefsPath();
+        if (!io::VFS::Get().Exists(prefsPath))
         {
             return;
         }
 
-        nlohmann::json json = nlohmann::json::parse(io::VFS::Get().ReadText("/save/app_prefs.json"));
+        nlohmann::json json = nlohmann::json::parse(io::VFS::Get().ReadText(prefsPath));
         m_WindowSizeX = json["WindowSizeX"];
         m_WindowSizeY = json["WindowSizeY"];
         m_WindowPosX = json["WindowPosX"];
         m_WindowPosY = json["WindowPosY"];
-        io::VFS::Get().WriteText("/save/app_prefs.json", json.dump(4));
+        io::VFS::Get().WriteText(prefsPath, json.dump(4));
     }
 
     void Application::SavePrefs()
@@ -186,6 +211,6 @@ namespace se
         json["WindowSizeY"] = m_WindowSizeY;
         json["WindowPosX"] = m_WindowPosX;
         json["WindowPosY"] = m_WindowPosY;
-        io::VFS::Get().WriteText("/save/app_prefs.json", json.dump(4));
+        io::VFS::Get().WriteText(GetPrefsPath(), json.dump(4));
     }
 }

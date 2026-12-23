@@ -1345,13 +1345,10 @@ namespace se::ecs
             m_Running = true;
             if (parallel)
             {
-                // A system's index in its update group picks its thread: lane 0 is this (the main) thread,
-                // lane N is always ECS worker N - 1.
                 auto& threadPool = threads::ThreadPool::Get();
                 const auto laneCount = threadPool.GetEcsThreadCount();
                 auto group = threadPool.CreateJobGroup();
 
-                // Hand out the worker lanes first so they run alongside the main thread's share.
                 for (size_t index = 0; index < updateGroup.size(); ++index)
                 {
                     if (const auto lane = index % laneCount; lane != 0)

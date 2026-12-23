@@ -22,6 +22,7 @@ namespace se::render::metal
 
     IndexBuffer::~IndexBuffer()
     {
+        Cleanup();
     }
 
     void IndexBuffer::CreatePlatformResource()
@@ -31,7 +32,6 @@ namespace se::render::metal
 
         m_Buffer = [device newBufferWithLength:dataSize options:MTLStorageModeShared];
         memcpy([m_Buffer contents], m_Indices.data(), dataSize);
-        [m_Buffer retain];
     }
 
     void IndexBuffer::Bind()

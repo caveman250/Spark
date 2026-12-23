@@ -2,6 +2,7 @@
 
 #include "spark.h"
 #include "engine/ecs/World.h"
+#include "engine/profiling/ProfilerClient.h"
 #include "math/IntVec2.h"
 
 #if SPARK_EDITOR
@@ -18,6 +19,8 @@ namespace se
         template <typename T>
         static void CreateInstance();
         static Application* Get();
+        void SetArguments(int argc, char* argv[]);
+        bool HasArgument(std::string_view argument) const;
         float GetDeltaTime() const { return m_DeltaTime; }
 
         virtual void Init();
@@ -39,11 +42,20 @@ namespace se
         virtual void Update();
         virtual void Render();
 
+        virtual std::string GetPrefsPath() const { return "/save/app_prefs.json"; }
+        virtual void ConnectToProfiler();
+
+#if SPARK_EDITOR
+        virtual void InitEditor() { m_Editor.Init(); }
+#endif
+
     private:
         void LoadPrefs();
         void SavePrefs();
 
+        std::vector<std::string> m_Arguments;
         IWindow* m_PrimaryWindow = nullptr;
+        profiling::ProfilerClient m_ProfilerClient;
         int m_WindowPosX = 1280;
         int m_WindowPosY = 720;
         int m_WindowSizeX = 1280;

@@ -22,7 +22,7 @@ namespace se::render::metal
     private:
         void Cleanup();
 
-        MTLBufferPtr m_Buffer;
+        MTLBufferPtr m_Buffer = {};
     };
 }
 

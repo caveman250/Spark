@@ -45,6 +45,24 @@ namespace se::profiling
         bool completed = false;
     };
 
+    struct CaptureCursor
+    {
+        uint64_t captureId = 0;
+        size_t eventCount = 0;
+        size_t frameCount = 0;
+    };
+
+    struct CaptureUpdate
+    {
+        uint64_t captureId = 0;
+        bool recording = false;
+        uint64_t durationNanoseconds = 0;
+        size_t firstFrame = 0;
+        std::vector<ProfileFrame> frames = {};
+        std::vector<ProfileEvent> events = {};
+        std::vector<ProfileThread> threads = {};
+    };
+
     class Profiler
     {
     public:
@@ -54,6 +72,7 @@ namespace se::profiling
         void StopCapture();
         bool IsRecording() const;
         ProfilerSnapshot GetSnapshot() const;
+        CaptureUpdate ReadCapture(CaptureCursor& cursor) const;
         static std::vector<ProfileEvent> GetEventsForFrame(const ProfilerSnapshot& snapshot,
                                                            const ProfileFrame& frame);
         static std::optional<size_t> GetLatestFrameWithEvents(const ProfilerSnapshot& snapshot);

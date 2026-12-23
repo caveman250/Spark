@@ -51,7 +51,7 @@ namespace se::asset::shader::ast
         outShader += string::ArenaFormat("texture({}{}, {})", alloc, m_SamplerName, indexSuffix, m_UVVariableName);
     }
 
-    void TextureSampleNode::ToMtlPreDeclarations(ShaderCompileContext& context, string::ArenaString& outShader)
+    void TextureSampleNode::ToMtlPreDeclarations(ShaderCompileContext&, string::ArenaString& outShader)
     {
         auto alloc = outShader.get_allocator();
         m_TempSamplerName = NameGenerator::GetName();

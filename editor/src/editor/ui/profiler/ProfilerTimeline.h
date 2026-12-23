@@ -25,7 +25,7 @@ namespace se::editor::ui::profiler
     public:
         explicit ProfilerTimeline(const profiling::ProfilerSnapshot& snapshot) : m_Snapshot(snapshot) {}
 
-        void ConstructUI(const ecs::Id& root, const ecs::Id& contentArea);
+        void ConstructUI(const ecs::Id& root, const ecs::Id& contentArea, float top);
         void UpdateInput(bool recording);
         void UpdateGeometry();
         void Rebuild();

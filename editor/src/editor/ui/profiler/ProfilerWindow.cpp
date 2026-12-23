@@ -1,10 +1,14 @@
 #include "ProfilerWindow.h"
 
+#include "RemoteCaptureSource.h"
+
+#include <chrono>
 #include <format>
 #include <functional>
 
 #include "engine/Application.h"
 #include "engine/input/InputComponent.h"
+#include "engine/profiling/CaptureFile.h"
 #include "engine/render/MaterialInstance.h"
 #include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/ImageComponent.h"
@@ -21,12 +25,15 @@ namespace se::editor::ui::profiler
     namespace
     {
         constexpr int CaptureDelayFrames = 5;
+        constexpr float StatusLineHeight = 22.f;
+        constexpr float ToolbarHeight = 32.f;
 
         ecs::Id CreateButton(ecs::World* world,
                              const ecs::Id& scene,
                              const ecs::Id& parent,
                              const std::string& text,
                              const float x,
+                             const float y,
                              const float width,
                              std::function<void()> onClick)
         {
@@ -35,8 +42,8 @@ namespace se::editor::ui::profiler
             transform->anchors = { 0.f, 0.f, 0.f, 0.f };
             transform->minX = x;
             transform->maxX = x + width;
-            transform->minY = 3.f;
-            transform->maxY = 27.f;
+            transform->minY = y + 3.f;
+            transform->maxY = y + 27.f;
             world->AddComponent<se::ui::components::WidgetComponent>(entity);
 
             world->AddComponent<se::ui::components::ImageComponent>(entity);
@@ -68,15 +75,27 @@ namespace se::editor::ui::profiler
         }
     }
 
+    ProfilerWindow::ProfilerWindow(Editor* editor, const bool standalone)
+        : ToolWindow(editor), m_Standalone(standalone)
+    {
+        if (standalone)
+        {
+            m_Source = std::make_unique<RemoteCaptureSource>();
+        }
+        else
+        {
+            m_Source = std::make_unique<LocalCaptureSource>();
+        }
+    }
+
     void ProfilerWindow::ConstructUI()
     {
         m_FramesUntilCapture.reset();
         m_LastHoverPosition.reset();
         m_GraphDirty = true;
-        auto& profiler = profiling::Profiler::Get();
-        m_WasRecording = profiler.IsRecording();
+        m_WasRecording = m_Source->IsRecording();
         m_HasCachedSnapshot = !m_WasRecording;
-        m_CapturedSnapshot = m_HasCachedSnapshot ? profiler.GetSnapshot() : profiling::ProfilerSnapshot{};
+        m_CapturedSnapshot = m_HasCachedSnapshot ? m_Source->GetSnapshot() : profiling::ProfilerSnapshot{};
         m_Timeline = std::make_unique<ProfilerTimeline>(m_CapturedSnapshot);
         m_FrameBar = std::make_unique<ProfilerFrameBar>(m_CapturedSnapshot);
 
@@ -109,17 +128,48 @@ namespace se::editor::ui::profiler
                                                     "Profiler",
                                                     scene);
         world->RenameEntity(window, "Profiler Window");
-        windowTransform->anchors = { 0.08f, 0.92f, 0.06f, 0.94f };
+        if (m_Standalone)
+        {
+            windowTransform->anchors = { 0.f, 1.f, 0.f, 1.f };
+        }
+        else
+        {
+            windowTransform->anchors = { 0.08f, 0.92f, 0.06f, 0.94f };
+        }
         world->AddChild(m_InputBlocker, window);
 
-        m_Timeline->ConstructUI(m_InputBlocker, contentArea);
+        m_Timeline->ConstructUI(m_InputBlocker, contentArea, StatusLineHeight + ToolbarHeight);
         m_FrameBar->ConstructUI(contentArea);
 
-        CreateButton(world, scene, contentArea, "Start Profiling", 4.f, 132.f, [this]
+        m_StatusText = world->CreateEntity(scene, "Profiler Status");
+        auto* statusTransform = world->AddComponent<se::ui::components::RectTransformComponent>(m_StatusText);
+        statusTransform->anchors = { 0.f, 1.f, 0.f, 0.f };
+        statusTransform->minX = 6.f;
+        statusTransform->maxX = 6.f;
+        statusTransform->minY = 6.f;
+        statusTransform->maxY = StatusLineHeight;
+        world->AddComponent<se::ui::components::WidgetComponent>(m_StatusText);
+        auto* status = world->AddComponent<se::ui::components::TextComponent>(m_StatusText);
+        status->font = "/engine_assets/fonts/CascadiaCode.sass";
+        status->fontSize = 14;
+        status->wrap = se::ui::text::WrapMode::Crop;
+        status->textColour = { 0.8f, 0.8f, 0.8f };
+        world->AddChild(contentArea, m_StatusText);
+
+        m_LoadButton = CreateButton(world, scene, contentArea, "Load Profile", 4.f, StatusLineHeight, 132.f, [this]
+        {
+            RequestFileDialog(NativeFileDialogMode::Open);
+        });
+        m_SaveButton = CreateButton(world, scene, contentArea, "Save Profile", 140.f, StatusLineHeight, 132.f, [this]
+        {
+            RequestFileDialog(NativeFileDialogMode::Save);
+        });
+
+        const auto startButton = CreateButton(world, scene, contentArea, "Start Profiling", 276.f, StatusLineHeight, 132.f, [this]
         {
             RequestCapture();
         });
-        CreateButton(world, scene, contentArea, "Stop Profiling", 140.f, 132.f, [this]
+        const auto stopButton = CreateButton(world, scene, contentArea, "Stop Profiling", 412.f, StatusLineHeight, 132.f, [this]
         {
             if (m_FramesUntilCapture)
             {
@@ -129,8 +179,10 @@ namespace se::editor::ui::profiler
                 m_GraphDirty = true;
                 return;
             }
-            profiling::Profiler::Get().StopCapture();
+            m_Source->Stop();
         });
+        m_CaptureButtons = { startButton, stopButton };
+        UpdateToolbar();
 
         // Last, so it is drawn over everything else.
         m_Tooltip = se::ui::util::CreateTooltip(scene, m_InputBlocker);
@@ -140,15 +192,28 @@ namespace se::editor::ui::profiler
     {
         ToolWindow::Update();
 
-        auto& profiler = profiling::Profiler::Get();
+        UpdateFileDialog();
+        UpdateToolbar();
+        if (m_FramesUntilCapture && !m_Source->IsConnected())
+        {
+            m_FramesUntilCapture.reset();
+            m_HasCachedSnapshot = false;
+            m_GraphDirty = true;
+        }
+        if (m_PendingLoad && m_FramesUntilLoad-- == 0)
+        {
+            m_CapturedSnapshot = std::move(*m_PendingLoad);
+            m_PendingLoad.reset();
+            m_GraphDirty = true;
+        }
         if (m_FramesUntilCapture && (*m_FramesUntilCapture)-- == 0)
         {
             m_FramesUntilCapture.reset();
             m_HasCachedSnapshot = false;
-            profiler.StartCapture();
+            m_Source->Start();
             m_WasRecording = true;
         }
-        const bool recording = profiler.IsRecording();
+        const bool recording = m_Source->IsRecording();
         if (recording != m_WasRecording)
         {
             m_LastHoverPosition.reset();
@@ -161,6 +226,7 @@ namespace se::editor::ui::profiler
         m_Timeline->UpdateInput(recording);
         if (recording)
         {
+            m_PendingLoad.reset();
             if (!m_WasRecording)
             {
                 m_Timeline->ResetLaneHeights();
@@ -171,7 +237,7 @@ namespace se::editor::ui::profiler
         {
             if (m_WasRecording || !m_HasCachedSnapshot)
             {
-                m_CapturedSnapshot = profiler.GetSnapshot();
+                m_CapturedSnapshot = m_Source->GetSnapshot();
                 m_HasCachedSnapshot = true;
                 if (m_WasRecording)
                 {
@@ -236,21 +302,103 @@ namespace se::editor::ui::profiler
 
     void ProfilerWindow::RequestCapture()
     {
-        if (m_FramesUntilCapture || profiling::Profiler::Get().IsRecording())
+        if (m_FramesUntilCapture || !m_Source->IsConnected() || m_Source->IsRecording())
         {
             return;
         }
 
-        m_Timeline->ResetZoom();
-        m_GraphDirty = true;
-        // An empty snapshot marked as cached, so the previous capture isn't rebuilt while waiting.
+        ResetGraph();
+        m_FileMessage.clear();
+        m_PendingLoad.reset();
         m_CapturedSnapshot = {};
         m_HasCachedSnapshot = true;
+        m_FramesUntilCapture = CaptureDelayFrames;
+    }
+
+    void ProfilerWindow::ResetGraph()
+    {
+        m_Timeline->ResetZoom();
+        m_GraphDirty = true;
+        m_LastHoverPosition.reset();
         m_Timeline->ResetLaneHeights();
         ClearGraph();
         m_Timeline->DestroyLanes();
         m_FrameBar->DestroyBars();
-        m_FramesUntilCapture = CaptureDelayFrames;
+    }
+
+    void ProfilerWindow::RequestFileDialog(const NativeFileDialogMode mode)
+    {
+        const bool save = mode == NativeFileDialogMode::Save;
+        m_FileDialog.Show(mode, {
+            .title = save ? "Save Profile" : "Load Profile",
+            .typeName = "Profile",
+            .extension = profiling::CaptureFileExtension,
+            .defaultName = std::format("capture.{}", profiling::CaptureFileExtension)
+        });
+    }
+
+    void ProfilerWindow::UpdateFileDialog()
+    {
+        const auto chosen = m_FileDialog.Poll();
+        if (!chosen)
+        {
+            return;
+        }
+        const auto& path = chosen->path;
+        const bool recording = m_FramesUntilCapture || m_Source->IsRecording();
+
+        if (chosen->mode == NativeFileDialogMode::Save)
+        {
+            const bool saved = !recording && m_CapturedSnapshot.completed &&
+                profiling::SaveCaptureFile(path, m_CapturedSnapshot);
+            m_FileMessage = std::format("{} {}", saved ? "Saved" : "Couldn't save", path);
+            return;
+        }
+
+        auto loaded = recording ? std::nullopt : profiling::LoadCaptureFile(path);
+        if (!loaded)
+        {
+            m_FileMessage = std::format("Couldn't load {}", path);
+            return;
+        }
+
+        ResetGraph();
+        m_CapturedSnapshot = {};
+        m_HasCachedSnapshot = true;
+        m_PendingLoad = std::move(*loaded);
+        m_FramesUntilLoad = CaptureDelayFrames;
+        m_FileMessage = std::format("Loaded {}", path);
+    }
+
+    void ProfilerWindow::UpdateToolbar()
+    {
+        auto* world = Application::Get()->GetWorld();
+        const auto setVisible = [world](const ecs::Id& button, const bool visible)
+        {
+            const auto visibility = visible ? se::ui::Visibility::Visible : se::ui::Visibility::Collapsed;
+            auto* widget = world->GetComponent<se::ui::components::WidgetComponent>(button);
+            if (widget && widget->visibility != visibility)
+            {
+                widget->visibility = visibility;
+                widget->dirty = true;
+            }
+        };
+
+        for (const auto& button : m_CaptureButtons)
+        {
+            setVisible(button, m_Source->IsConnected());
+        }
+
+        const bool idle = !m_FramesUntilCapture && !m_Source->IsRecording();
+        setVisible(m_LoadButton, idle);
+        setVisible(m_SaveButton, idle && m_CapturedSnapshot.completed);
+
+        if (auto* status = world->GetComponent<se::ui::components::TextComponent>(m_StatusText))
+        {
+            const auto connection = m_Source->GetStatus();
+            const auto separator = connection.empty() || m_FileMessage.empty() ? "" : " | ";
+            status->text = connection + separator + m_FileMessage;
+        }
     }
 
     void ProfilerWindow::ClearGraph()
@@ -270,6 +418,13 @@ namespace se::editor::ui::profiler
             m_InputBlocker = ecs::InvalidEntity;
         }
         m_Tooltip = {};
+        m_CaptureButtons.clear();
+        m_StatusText = ecs::InvalidEntity;
+        m_LoadButton = ecs::InvalidEntity;
+        m_SaveButton = ecs::InvalidEntity;
+        m_FileDialog = {};
+        m_PendingLoad.reset();
+        m_FileMessage.clear();
         m_CapturedSnapshot = {};
         m_HasCachedSnapshot = false;
         m_FramesUntilCapture.reset();
