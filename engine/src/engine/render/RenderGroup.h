@@ -14,7 +14,7 @@ namespace se::render
         int height = 0;
     };
 
-    class Material;
+    class MaterialState;
     enum class RenderStage
     {
         Shadows,
@@ -27,7 +27,7 @@ namespace se::render
         std::vector<commands::RenderCommand*> renderCommands = {};
         FrameBufferHandle frameBuffer = {};
         std::optional<RenderViewport> viewport = std::nullopt;
-        Material* boundMaterial = {};
+        MaterialState* boundMaterial = {};
         int layer = 0;
         RenderStage stage = RenderStage::Main3D;
     };

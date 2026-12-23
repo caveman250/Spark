@@ -8,7 +8,8 @@
 
 namespace se::render
 {
-    class MaterialInstance;
+    class MaterialState;
+    class MaterialInstancePlatformResources;
 }
 
 namespace se::render
@@ -88,13 +89,14 @@ namespace se::render
         UniformStorage() = default;
         UniformStorage(const UniformStorage& other);
         template <typename T>
-        void SetValue(const std::string& name, int count, const T* value, bool internal);
+        bool SetValue(const std::string& name, int count, const T* value, bool internal);
         void SetValueDefault(const std::string& name, asset::shader::ast::AstType type);
         template<typename T>
         const T* GetValue(const std::string& name);
         bool HasValue(const std::string& name);
-        void Apply(MaterialInstance* material);
+        void Apply(MaterialInstancePlatformResources& platformResources, const MaterialState& material);
         void MarkStale() { m_Stale = true; }
+        void ResolveTextures();
         bool IsStale() const { return m_Stale; }
         void ApplyTo(UniformStorage& other) const;
         void Reset();
@@ -132,7 +134,7 @@ namespace se::render
     }
 
     template <typename T>
-    void UniformStorage::SetValue(const std::string& name, int count, const T* value, bool internal)
+    bool UniformStorage::SetValue(const std::string& name, int count, const T* value, bool internal)
     {
         if (m_Storage.contains(name))
         {
@@ -143,7 +145,9 @@ namespace se::render
             {
                 m_Storage.at(name)->SetValue(value, count, internal);
                 m_Stale = true;
+                return true;
             }
+            return false;
         }
         else
         {
@@ -151,6 +155,7 @@ namespace se::render
             uniformVal->SetValue(value, count, internal);
             m_Storage.insert(std::make_pair(name, uniformVal));
             m_Stale = true;
+            return true;
         }
     }
 

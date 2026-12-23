@@ -9,7 +9,7 @@
 #include "metal/MetalRenderer.h"
 #include "VertexBuffer.h"
 #include "IndexBuffer.h"
-#include "MaterialInstance.h"
+#include "platform/IWindow.h"
 
 namespace se::render
 {
@@ -40,7 +40,7 @@ namespace se::render
     void Renderer::AddPointLight(const PointLight &light)
     {
         m_LightsMutex.lock();
-        m_LightSetup.pointLights.push_back(light);
+        m_Frames[m_RecordFrame].lightSetup.pointLights.push_back(light);
         m_LightsMutex.unlock();
     }
 
@@ -56,30 +56,57 @@ namespace se::render
     void Renderer::AddDirLight(const DirLight& light)
     {
         m_LightsMutex.lock();
-        m_LightSetup.dirLights.push_back(light);
+        m_Frames[m_RecordFrame].lightSetup.dirLights.push_back(light);
         m_LightsMutex.unlock();
     }
 
     void Renderer::Update()
     {
         SPARK_PROFILE_BEGIN_BLOCK("Renderer::Update");
-        m_LightSetup.Reset();
+        m_Frames[m_RecordFrame].lightSetup.Reset();
         m_DefaultRenderGroup = AllocRenderGroup(render::RenderStage::Main3D, 0);
         Submit<commands::Clear>(true, true, math::Vec4(0.1f, 0.1f, 0.1f, 1.f));
+    }
+
+    void Renderer::BeginRender()
+    {
+        SPARK_PROFILE_BEGIN_BLOCK("Renderer::BeginRender");
+        auto& frame = m_Frames[m_RecordFrame];
+
+        ApplyUpdates();
+
+        auto* app = Application::Get();
+        frame.cameraPos = app->GetWorld()->GetSingletonComponent<camera::ActiveCameraComponent>()->pos;
+        frame.windowSize = math::IntVec2(app->GetWindow()->GetWidth(), app->GetWindow()->GetHeight());
+
+        m_RenderFrame = m_RecordFrame;
+        m_RecordFrame = (m_RecordFrame + 1) % FrameCount;
+        m_Rendering = true;
     }
 
     void Renderer::Render()
     {
         SPARK_PROFILE_BEGIN_BLOCK("Renderer::Render");
+        for (const auto& group : m_Frames[m_RenderFrame].renderGroups)
+        {
+            for (auto* renderCommand : group.renderCommands)
+            {
+                renderCommand->Prepare(*this);
+            }
+        }
         SortDrawCommands();
         ExecuteDrawCommands();
     }
 
     void Renderer::EndFrame()
     {
-        m_RenderGroups.clear();
-        m_RenderCommandsArena.Reset();
+        auto& frame = m_Frames[m_RenderFrame];
+        frame.renderGroups.clear();
+        frame.commandsArena.Reset();
         m_Resources.CollectGarbage();
+
+        m_Rendering = false;
+        m_Rendering.notify_all();
     }
 
     void Renderer::PushScissor(const ui::Rect& rect)
@@ -107,10 +134,10 @@ namespace se::render
     void Renderer::SortDrawCommands()
     {
         SPARK_PROFILE_FUNCTION();
-        auto* activeCameraComp = Application::Get()->GetWorld()->GetSingletonComponent<camera::ActiveCameraComponent>();
-        for (auto &group: m_RenderGroups)
+        auto& frame = m_Frames[m_RenderFrame];
+        for (auto &group: frame.renderGroups)
         {
-            std::ranges::stable_sort(group.renderCommands,[activeCameraComp](const auto &lhs, const auto &rhs)
+            std::ranges::stable_sort(group.renderCommands,[&frame](const auto &lhs, const auto &rhs)
             {
                 if (lhs->GetRenderStage() != rhs->GetRenderStage())
                 {
@@ -122,7 +149,7 @@ namespace se::render
                 if (lrs.srcBlend != BlendMode::One && lrs.dstBlend != BlendMode::Zero &&
                     rrs.srcBlend != BlendMode::One && rrs.dstBlend != BlendMode::Zero)
                 {
-                    return math::MagnitudeSquared(lhs->GetPos() - activeCameraComp->pos) > math::MagnitudeSquared(rhs->GetPos() - activeCameraComp->pos);
+                    return math::MagnitudeSquared(lhs->GetPos() - frame.cameraPos) > math::MagnitudeSquared(rhs->GetPos() - frame.cameraPos);
                 }
 
                 return lhs->GetRenderState() < rhs->GetRenderState();
@@ -134,9 +161,10 @@ namespace se::render
     {
         SPARK_PROFILE_FUNCTION();
         std::vector<std::shared_ptr<FrameBuffer>> frameBuffers = {};
+        auto& renderGroups = m_Frames[m_RenderFrame].renderGroups;
 
         SPARK_PROFILE_BEGIN_BLOCK("Sort Draw Calls")
-        std::ranges::sort(m_RenderGroups, [](const RenderGroup& lhs, const RenderGroup& rhs)
+        std::ranges::sort(renderGroups, [](const RenderGroup& lhs, const RenderGroup& rhs)
         {
             if (lhs.stage != rhs.stage)
             {
@@ -153,9 +181,9 @@ namespace se::render
         SPARK_PROFILE_END_BLOCK
 
         SPARK_PROFILE_BEGIN_BLOCK("Prepare framebuffers")
-        for (int i = static_cast<int>(m_RenderGroups.size()) - 1; i >= 0; --i)
+        for (int i = static_cast<int>(renderGroups.size()) - 1; i >= 0; --i)
         {
-            const auto frameBuffer = Resolve(m_RenderGroups[i].frameBuffer);
+            const auto frameBuffer = Resolve(renderGroups[i].frameBuffer);
             if (frameBuffer && std::ranges::find(frameBuffers, frameBuffer) == frameBuffers.end())
             {
                 frameBuffers.push_back(frameBuffer);
@@ -168,10 +196,10 @@ namespace se::render
         }
         SPARK_PROFILE_END_BLOCK
 
-        for (int i = static_cast<int>(m_RenderGroups.size()) - 1; i >= 0; --i)
+        for (int i = static_cast<int>(renderGroups.size()) - 1; i >= 0; --i)
         {
             SPARK_PROFILE_BEGIN_BLOCK("Render Group")
-            auto& renderGroup = m_RenderGroups[i];
+            auto& renderGroup = renderGroups[i];
             m_ActiveRenderGroup = i;
             m_CachedRenderState = {};
 
@@ -225,34 +253,35 @@ namespace se::render
     void Renderer::Submit(size_t group, commands::RenderCommand *renderCommand)
     {
         m_RenderCommandMutex.lock();
-        m_RenderGroups[group].renderCommands.push_back(renderCommand);
+        m_Frames[m_RecordFrame].renderGroups[group].renderCommands.push_back(renderCommand);
         m_RenderCommandMutex.unlock();
     }
 
     size_t Renderer::AllocRenderGroup(RenderStage stage, int layer)
     {
         auto guard = std::lock_guard(m_RenderGroupMutex);
-        auto& renderGroup = m_RenderGroups.emplace_back();
+        auto& renderGroups = m_Frames[m_RecordFrame].renderGroups;
+        auto& renderGroup = renderGroups.emplace_back();
         renderGroup.layer = layer;
         renderGroup.stage = stage;
-        return m_RenderGroups.size() - 1;
+        return renderGroups.size() - 1;
     }
 
     void Renderer::SetFrameBuffer(size_t group, const FrameBufferHandle& fb)
     {
         auto guard = std::lock_guard(m_RenderGroupMutex);
-        m_RenderGroups[group].frameBuffer = fb;
+        m_Frames[m_RecordFrame].renderGroups[group].frameBuffer = fb;
     }
 
     void Renderer::SetRenderGroupViewport(size_t group, const RenderViewport& viewport)
     {
         auto guard = std::lock_guard(m_RenderGroupMutex);
-        m_RenderGroups[group].viewport = viewport;
+        m_Frames[m_RecordFrame].renderGroups[group].viewport = viewport;
     }
 
     FrameBufferHandle Renderer::GetFrameBuffer(size_t group)
     {
         auto guard = std::lock_guard(m_RenderGroupMutex);
-        return m_RenderGroups[group].frameBuffer;
+        return m_Frames[m_RecordFrame].renderGroups[group].frameBuffer;
     }
 }

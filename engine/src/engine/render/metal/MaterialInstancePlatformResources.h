@@ -8,7 +8,7 @@
 
 namespace se::render
 {
-    class Material;
+    class MaterialState;
     class TextureResource;
 }
 
@@ -18,15 +18,17 @@ namespace se::render::metal
     {
     public:
         void Bind(const render::VertexBuffer& vb) override;
-        void CreatePlatformResources(const std::shared_ptr<Material>& material) override;
+        void CreatePlatformResources(const MaterialState& material) override;
         void DestroyPlatformResources() override;
         void SetUniformInternal(const std::string& name,
             asset::shader::ast::AstType type,
             int count,
             const void* value,
-            const std::shared_ptr<Material>& material) override;
+            const MaterialState& material) override;
 
     private:
+        static constexpr size_t FrameCount = 2;
+
         struct TextureSlot
         {
             size_t first = 0;
@@ -39,17 +41,17 @@ namespace se::render::metal
         std::vector<std::shared_ptr<render::TextureResource>> m_BoundTextures;
         std::vector<bool> m_BoundTextureIsDepth;
 
-        bool m_VertexUniformsStale = false;
+        bool m_VertexUniformsStale[FrameCount] = {};
         size_t m_VertexUniformsSize = 0;
         std::unordered_map<std::string, size_t> m_VertexUniformOffsets;
         uint8_t* m_VertexUniformBufferCpu = nullptr;
-        MTLBufferPtr m_VertexUniformBufferGpu = nullptr;
+        MTLBufferPtr m_VertexUniformBufferGpu[FrameCount] = {};
 
-        bool m_FragmentUniformsStale = false;
+        bool m_FragmentUniformsStale[FrameCount] = {};
         size_t m_FragmentUniformsSize = 0;
         std::unordered_map<std::string, size_t> m_FragmentUniformOffsets;
         uint8_t* m_FragmentUniformBufferCpu = nullptr;
-        MTLBufferPtr m_FragmentUniformBufferGpu = nullptr;
+        MTLBufferPtr m_FragmentUniformBufferGpu[FrameCount] = {};
     };
 }
 

@@ -10,6 +10,7 @@ namespace se::render
     class MaterialPlatformResources
     {
     public:
+        static std::shared_ptr<MaterialPlatformResources> Create();
         virtual ~MaterialPlatformResources() = default;
         virtual void Bind() = 0;
         virtual void CreatePlatformResources(const std::string& vert,

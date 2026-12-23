@@ -29,11 +29,11 @@ namespace se::render
         friend class RenderResourceRegistry;
     };
 
-    struct MaterialPlatformResourcesHandle : ResourceHandle
+    struct MaterialStateHandle : ResourceHandle
     {
     };
 
-    struct MaterialInstancePlatformResourcesHandle : ResourceHandle
+    struct UniformsHandle : ResourceHandle
     {
     };
 

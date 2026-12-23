@@ -68,6 +68,8 @@ namespace se::asset
     const render::TextureResourceHandle& Texture::GetPlatformResource()
     {
         SPARK_PROFILE_FUNCTION()
+        static std::mutex mutex;
+        const std::lock_guard lock(mutex);
         if (!m_PlatformResource)
         {
             m_PlatformResource = render::Renderer::Get<render::Renderer>()->CreateTextureResource(*this);

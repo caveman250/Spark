@@ -1,7 +1,5 @@
 #include "UniformStorage.h"
-#include "MaterialInstance.h"
 #include "MaterialInstancePlatformResources.h"
-#include "Renderer.h"
 
 namespace se
 {
@@ -93,12 +91,11 @@ namespace se
         return m_Storage.contains(name);
     }
 
-    void render::UniformStorage::Apply(MaterialInstance* material)
+    void render::UniformStorage::Apply(MaterialInstancePlatformResources& platformResources, const MaterialState& material)
     {
-        const auto platformResources = Renderer::Get<Renderer>()->Resolve(material->GetPlatformResources());
         for (const auto& [name, value] : m_Storage)
         {
-            platformResources->SetUniformInternal(name, value->GetShaderType(), static_cast<int>(value->GetValueCount()), value->GetValue(), material->GetMaterial());
+            platformResources.SetUniformInternal(name, value->GetShaderType(), static_cast<int>(value->GetValueCount()), value->GetValue(), material);
         }
 
         m_Stale = false;
@@ -119,6 +116,28 @@ namespace se
         }
 
         other.MarkStale();
+    }
+
+    void render::UniformStorage::ResolveTextures()
+    {
+        using TextureReference = asset::AssetReference<asset::Texture>;
+        for (auto& value : m_Storage | std::views::values)
+        {
+            if (value->GetShaderType() != asset::shader::ast::AstType::Sampler2DReference)
+            {
+                continue;
+            }
+
+            auto* textures = new UniformValue<std::shared_ptr<asset::Texture>>();
+            textures->internal = value->internal;
+            const auto* references = static_cast<const TextureReference*>(value->GetValue());
+            for (size_t i = 0; i < value->GetValueCount(); ++i)
+            {
+                textures->value.push_back(references[i].IsSet() ? references[i].GetAsset() : nullptr);
+            }
+            delete value;
+            value = textures;
+        }
     }
 
     void render::UniformStorage::Reset()

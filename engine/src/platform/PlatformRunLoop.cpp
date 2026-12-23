@@ -39,7 +39,6 @@ namespace se
     {
         profiling::Profiler::Get().BeginFrame();
         SPARK_PROFILE_BEGIN_BLOCK("PlatformRunLoop::Update");
-        WaitForRender();
         Application* app = Application::Get();
 
         render::Renderer::Get<render::Renderer>()->Update();
@@ -76,6 +75,8 @@ namespace se
     {
         SPARK_PROFILE_BEGIN_BLOCK("PrepareFrame");
         auto* renderer = render::Renderer::Get<render::Renderer>();
+        WaitForRender();
+        renderer->BeginRender();
         renderer->PrepareFrame();
         SPARK_PROFILE_END_BLOCK
 

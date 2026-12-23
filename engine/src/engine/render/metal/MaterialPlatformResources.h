@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/render/MaterialPlatformResources.h"
 #include "engine/render/render_fwd.h"
 
 #if METAL_RENDERER

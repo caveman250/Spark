@@ -4,14 +4,16 @@
 #include "engine/profiling/Profiler.h"
 #include "MaterialPlatformResources.h"
 #include "engine/asset/shader/ast/TypeUtil.h"
-#include "engine/render/MaterialInstance.h"
+#include "engine/render/MaterialState.h"
+#include "engine/render/Renderer.h"
+#include "engine/asset/AssetReference.h"
 #include "engine/render/metal/MetalRenderer.h"
 
 #if METAL_RENDERER
 
 namespace se::render
 {
-    std::shared_ptr<MaterialInstancePlatformResources> MaterialInstance::CreateMaterialInstancePlatformResources(const std::shared_ptr<Material>& material)
+    std::shared_ptr<MaterialInstancePlatformResources> MaterialInstancePlatformResources::Create(const MaterialState& material)
     {
         auto platformResources = std::make_shared<metal::MaterialInstancePlatformResources>();
         platformResources->CreatePlatformResources(material);
@@ -35,42 +37,44 @@ namespace se::render::metal
             }
         }
 
-        if (m_VertexUniformsSize > 0 && !m_VertexUniformBufferGpu)
+        const size_t frame = renderer->GetRenderFrameIndex();
+
+        if (m_VertexUniformsSize > 0 && !m_VertexUniformBufferGpu[frame])
         {
-            m_VertexUniformBufferGpu = [device newBufferWithLength:m_VertexUniformsSize options:MTLStorageModeShared];
+            m_VertexUniformBufferGpu[frame] = [device newBufferWithLength:m_VertexUniformsSize options:MTLStorageModeShared];
         }
 
-        if (m_VertexUniformsStale)
+        if (m_VertexUniformsStale[frame])
         {
-            memcpy([m_VertexUniformBufferGpu contents], m_VertexUniformBufferCpu, m_VertexUniformsSize);
-            m_VertexUniformsStale = false;
+            memcpy([m_VertexUniformBufferGpu[frame] contents], m_VertexUniformBufferCpu, m_VertexUniformsSize);
+            m_VertexUniformsStale[frame] = false;
         }
-        if (m_VertexUniformBufferGpu)
+        if (m_VertexUniformBufferGpu[frame])
         {
-            [commandEncoder setVertexBuffer:m_VertexUniformBufferGpu offset:0 atIndex:vb.GetVertexStreams().size()];
-        }
-
-        if (m_FragmentUniformsSize > 0 && !m_FragmentUniformBufferGpu)
-        {
-            m_FragmentUniformBufferGpu = [device newBufferWithLength:m_FragmentUniformsSize options:MTLStorageModeShared];
+            [commandEncoder setVertexBuffer:m_VertexUniformBufferGpu[frame] offset:0 atIndex:vb.GetVertexStreams().size()];
         }
 
-        if (m_FragmentUniformsStale)
+        if (m_FragmentUniformsSize > 0 && !m_FragmentUniformBufferGpu[frame])
         {
-            memcpy([m_FragmentUniformBufferGpu contents], m_FragmentUniformBufferCpu, m_FragmentUniformsSize);
-            m_FragmentUniformsStale = false;
+            m_FragmentUniformBufferGpu[frame] = [device newBufferWithLength:m_FragmentUniformsSize options:MTLStorageModeShared];
         }
-        if (m_FragmentUniformBufferGpu)
+
+        if (m_FragmentUniformsStale[frame])
         {
-            [commandEncoder setFragmentBuffer:m_FragmentUniformBufferGpu offset:0 atIndex:0];
+            memcpy([m_FragmentUniformBufferGpu[frame] contents], m_FragmentUniformBufferCpu, m_FragmentUniformsSize);
+            m_FragmentUniformsStale[frame] = false;
+        }
+        if (m_FragmentUniformBufferGpu[frame])
+        {
+            [commandEncoder setFragmentBuffer:m_FragmentUniformBufferGpu[frame] offset:0 atIndex:0];
         }
     }
 
-    void MaterialInstancePlatformResources::CreatePlatformResources(const std::shared_ptr<Material>& material)
+    void MaterialInstancePlatformResources::CreatePlatformResources(const MaterialState& material)
     {
         SPARK_PROFILE_FUNCTION();
 
-        auto vertUniforms = material->GetVertUniforms();
+        auto vertUniforms = material.GetVertUniforms();
         for (const auto& [name, uniform] : vertUniforms)
         {
             if (!m_VertexUniformOffsets.contains(name))
@@ -98,7 +102,7 @@ namespace se::render::metal
         }
         m_VertexUniformBufferCpu = static_cast<uint8_t*>(malloc(m_VertexUniformsSize));
 
-        auto fragUniforms = material->GetFragUniforms();
+        auto fragUniforms = material.GetFragUniforms();
         for (const auto& [name, uniform] : fragUniforms)
         {
             if (!m_FragmentUniformOffsets.contains(name))
@@ -162,15 +166,21 @@ namespace se::render::metal
         m_VertexUniformBufferCpu = nullptr;
         delete m_FragmentUniformBufferCpu;
         m_FragmentUniformBufferCpu = nullptr;
-        [m_VertexUniformBufferGpu release];
-        [m_FragmentUniformBufferGpu release];
+        for (auto buffer : m_VertexUniformBufferGpu)
+        {
+            [buffer release];
+        }
+        for (auto buffer : m_FragmentUniformBufferGpu)
+        {
+            [buffer release];
+        }
     }
 
     void MaterialInstancePlatformResources::SetUniformInternal(const std::string& name,
                                                                                    asset::shader::ast::AstType type,
                                                                                    int count,
                                                                                    const void* value,
-                                                                                   const std::shared_ptr<Material>&)
+                                                                                   const MaterialState&)
     {
         switch (type)
         {
@@ -242,7 +252,7 @@ namespace se::render::metal
                     }
                 }
 
-                m_VertexUniformsStale = true;
+                std::ranges::fill(m_VertexUniformsStale, true);
             }
             if (m_FragmentUniformOffsets.contains(name))
             {
@@ -259,7 +269,7 @@ namespace se::render::metal
                     }
                 }
 
-                m_FragmentUniformsStale = true;
+                std::ranges::fill(m_FragmentUniformsStale, true);
             }
 
             break;

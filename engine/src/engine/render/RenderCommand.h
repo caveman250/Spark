@@ -11,6 +11,9 @@ namespace se::render
 namespace se::render
 {
     class MaterialInstance;
+    class MaterialState;
+    class Renderer;
+    class UniformState;
 }
 
 namespace se
@@ -36,6 +39,7 @@ namespace se::render::commands
         virtual RenderStage GetRenderStage() const = 0;
         virtual const RenderState& GetRenderState() const = 0;
         virtual math::Vec3 GetPos() const { return {}; }
+        virtual void Prepare(const Renderer&) {}
     };
 
     class Clear : public RenderCommand
@@ -61,9 +65,13 @@ namespace se::render::commands
         RenderStage GetRenderStage() const override { return RenderStage::Scene; }
         const RenderState& GetRenderState() const override;
         math::Vec3 GetPos() const override;
+        void Prepare(const Renderer& renderer) override;
 
     private:
-        std::shared_ptr<MaterialInstance> m_MaterialInstance = {};
+        MaterialStateHandle m_Material = {};
+        UniformsHandle m_Uniforms = {};
+        MaterialState* m_MaterialState = nullptr;
+        UniformState* m_UniformState = nullptr;
         VertexBufferHandle m_VertBuffer = {};
         IndexBufferHandle m_IndexBuffer = {};
         math::Vec3 m_Pos = {};
@@ -76,9 +84,13 @@ namespace se::render::commands
         void Execute() override;
         RenderStage GetRenderStage() const override { return RenderStage::UI; }
         const RenderState& GetRenderState() const override;
+        void Prepare(const Renderer& renderer) override;
 
     private:
-        std::shared_ptr<MaterialInstance> m_MaterialInstance = {};
+        MaterialStateHandle m_Material = {};
+        UniformsHandle m_Uniforms = {};
+        MaterialState* m_MaterialState = nullptr;
+        UniformState* m_UniformState = nullptr;
         VertexBufferHandle m_VertBuffer = {};
         IndexBufferHandle m_IndexBuffer = {};
 

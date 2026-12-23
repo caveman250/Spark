@@ -1,6 +1,8 @@
 #pragma once
 
 #include "LightSetup.h"
+#include "MaterialState.h"
+#include "UniformStorage.h"
 #include "engine/memory/Arena.h"
 #include "RenderCommand.h"
 #include "RenderState.h"
@@ -10,6 +12,10 @@
 #include "engine/asset/texture/Format.h"
 #include "spark.h"
 #include "RenderGroup.h"
+
+#include <array>
+#include <atomic>
+#include <functional>
 
 namespace se::camera
 {
@@ -24,10 +30,7 @@ namespace se::render
 
     class FrameBuffer;
     class IndexBuffer;
-    class Material;
-    class MaterialInstance;
-    class MaterialInstancePlatformResources;
-    class MaterialPlatformResources;
+    class UniformState;
     class TextureResource;
 
     namespace commands
@@ -78,11 +81,14 @@ namespace se::render
 
         void Submit(size_t group, commands::RenderCommand* renderCommand);
         const RenderState& GetCachedRenderState() const { return m_CachedRenderState; }
-        const Material* GetBoundMaterial() const { return m_RenderGroups[m_ActiveRenderGroup].boundMaterial; }
-        void SetBoundMaterial(Material* material) { m_RenderGroups[m_ActiveRenderGroup].boundMaterial = material; }
+        const MaterialState* GetBoundMaterial() const { return m_Frames[m_RenderFrame].renderGroups[m_ActiveRenderGroup].boundMaterial; }
+        void SetBoundMaterial(MaterialState* material) { m_Frames[m_RenderFrame].renderGroups[m_ActiveRenderGroup].boundMaterial = material; }
         void SetLastRenderState(const RenderState& rs);
 
-        const LightSetup& GetLightSetup() const { return m_LightSetup; }
+        const LightSetup& GetLightSetup() const { return m_Frames[m_RecordFrame].lightSetup; }
+        const LightSetup& GetRenderLightSetup() const { return m_Frames[m_RenderFrame].lightSetup; }
+        const math::IntVec2& GetRenderWindowSize() const { return m_Frames[m_RenderFrame].windowSize; }
+        size_t GetRenderFrameIndex() const { return m_RenderFrame; }
         void AddPointLight(const PointLight& light);
         void AddDirLight(const DirLight& light);
         const std::shared_ptr<asset::Texture>& GetEmptyPointShadowMap();
@@ -96,6 +102,15 @@ namespace se::render
                                             const std::shared_ptr<asset::Texture>& depthTexture = nullptr,
                                             size_t depthSlice = 0);
         TextureResourceHandle CreateTextureResource(const asset::Texture& texture);
+
+        MaterialStateHandle CreateMaterialState(const MaterialDesc& desc);
+        UniformsHandle CreateUniforms(const UniformStorage& uniforms);
+
+        void UpdateMaterialState(const MaterialStateHandle& material, MaterialDesc desc);
+        void SetMaterialRenderState(const MaterialStateHandle& material, const RenderState& renderState);
+        void SetUniforms(const UniformsHandle& uniforms, const UniformStorage& values);
+        template <typename T>
+        void SetUniform(const UniformsHandle& uniforms, const std::string& name, int count, const T* value, bool internal = false);
 
         const std::map<VertexStreamType, VertexStream>& GetVertexStreams(const VertexBufferHandle& vertexBuffer) const;
         math::IntVec2 GetFrameBufferSize(const FrameBufferHandle& frameBuffer) const;
@@ -117,6 +132,10 @@ namespace se::render
 
         void Update();
 
+        // The render thread must be idle.
+        void BeginRender();
+        void WaitForIdle() const { m_Rendering.wait(true); }
+
         virtual void PrepareFrame() {}
         virtual void Render();
         virtual void EndFrame();
@@ -125,12 +144,22 @@ namespace se::render
         std::optional<ui::Rect> PeekScissor() const;
         std::optional<ui::Rect> PopScissor();
     protected:
+        static constexpr size_t FrameCount = 2;
+
+        struct FrameData
+        {
+            std::vector<RenderGroup> renderGroups = {};
+            memory::Arena commandsArena = memory::Arena(20000000);
+            LightSetup lightSetup = {};
+            math::Vec3 cameraPos = {};
+            math::IntVec2 windowSize = {};
+        };
 
         void SortDrawCommands();
         void ExecuteDrawCommands();
 
-        std::shared_ptr<MaterialPlatformResources> Resolve(const MaterialPlatformResourcesHandle& handle) const;
-        std::shared_ptr<MaterialInstancePlatformResources> Resolve(const MaterialInstancePlatformResourcesHandle& handle) const;
+        std::shared_ptr<MaterialState> Resolve(const MaterialStateHandle& handle) const;
+        std::shared_ptr<UniformState> Resolve(const UniformsHandle& handle) const;
         std::shared_ptr<TextureResource> Resolve(const TextureResourceHandle& handle) const;
         std::shared_ptr<VertexBuffer> Resolve(const VertexBufferHandle& handle) const;
         std::shared_ptr<IndexBuffer> Resolve(const IndexBufferHandle& handle) const;
@@ -138,12 +167,12 @@ namespace se::render
 
         RenderResourceRegistry m_Resources = {};
 
-        std::vector<RenderGroup> m_RenderGroups = {};
-
-        memory::Arena m_RenderCommandsArena = memory::Arena(20000000);
+        std::array<FrameData, FrameCount> m_Frames = {};
+        size_t m_RecordFrame = 0;
+        size_t m_RenderFrame = 1;
+        std::atomic<bool> m_Rendering = false;
 
         RenderState m_CachedRenderState = {};
-        LightSetup m_LightSetup = {};
         std::shared_ptr<asset::Texture> m_EmptyPointShadowMap;
         size_t m_DefaultRenderGroup = 0;
         size_t m_ActiveRenderGroup = 0;
@@ -157,12 +186,13 @@ namespace se::render
         static Renderer* s_Renderer;
 
     private:
-        MaterialPlatformResourcesHandle Register(std::shared_ptr<MaterialPlatformResources> resources);
-        MaterialInstancePlatformResourcesHandle Register(std::shared_ptr<MaterialInstancePlatformResources> resources);
+        void QueueUpdate(std::function<void()> update);
+        void SetUniformValues(const UniformsHandle& uniforms, const std::function<void(UniformStorage&)>& set) const;
+        void ApplyUpdates();
 
-        friend class Material;
-        friend class MaterialInstance;
-        friend class UniformStorage;
+        std::mutex m_UpdatesMutex = {};
+        std::vector<std::function<void()>> m_Updates = {};
+
         friend class RenderResourceRegistry;
         friend class commands::SubmitGeo;
         friend class commands::SubmitUI;
@@ -172,11 +202,35 @@ namespace se::render
         friend class opengl::MaterialInstancePlatformResources;
     };
 
+    template <typename T>
+    void Renderer::SetUniform(const UniformsHandle& uniforms, const std::string& name, const int count, const T* value, const bool internal)
+    {
+        if constexpr (std::is_same_v<T, asset::AssetReference<asset::Texture>>)
+        {
+            std::vector<std::shared_ptr<asset::Texture>> textures;
+            for (int i = 0; i < count; ++i)
+            {
+                textures.push_back(value[i].IsSet() ? value[i].GetAsset() : nullptr);
+            }
+            SetUniform(uniforms, name, count, textures.data(), internal);
+        }
+        else
+        {
+            QueueUpdate([this, uniforms, name, values = std::vector<T>(value, value + count), internal]
+            {
+                SetUniformValues(uniforms, [&](UniformStorage& storage)
+                {
+                    storage.SetValue(name, static_cast<int>(values.size()), values.data(), internal);
+                });
+            });
+        }
+    }
+
     template<ARenderCommand T, typename... Args>
     T* Renderer::AllocRenderCommand(Args &&... args)
     {
         m_RenderCommandMutex.lock();
-        T* ret = m_RenderCommandsArena.Alloc<T>(std::forward<Args>(args)...);
+        T* ret = m_Frames[m_RecordFrame].commandsArena.Alloc<T>(std::forward<Args>(args)...);
         m_RenderCommandMutex.unlock();
         return ret;
     }

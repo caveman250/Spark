@@ -4,7 +4,7 @@
 
 namespace se::render
 {
-	std::shared_ptr<MaterialPlatformResources> Material::CreateMaterialPlatformResources()
+	std::shared_ptr<MaterialPlatformResources> MaterialPlatformResources::Create()
 	{
 		return std::make_shared<opengl::MaterialPlatformResources>();
 	}

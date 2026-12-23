@@ -1,7 +1,9 @@
 #include "AssetManager.h"
 #include "Asset.h"
 #include "engine/Application.h"
+#include "engine/render/Material.h"
 #include "engine/render/MaterialInstance.h"
+#include "engine/render/Renderer.h"
 #include "engine/render/singleton_components/MeshRenderComponent.h"
 
 namespace se::asset
@@ -60,6 +62,8 @@ namespace se::asset
 #if SPARK_EDITOR
     void AssetManager::ForceReloadAsset(const std::string& path, reflect::Type* type)
     {
+        render::Renderer::Get<render::Renderer>()->WaitForIdle();
+
         if (m_AssetCache.contains(path))
         {
             auto& asset = m_AssetCache.at(path);
@@ -70,6 +74,14 @@ namespace se::asset
             }
             auto root = db->GetRoot();
             type->Deserialize(asset.get(), root, {});
+            if (type == reflect::TypeResolver<render::Material>::Get())
+            {
+                static_cast<render::Material*>(asset.get())->PushState();
+            }
+            else if (type == reflect::TypeResolver<render::MaterialInstance>::Get())
+            {
+                static_cast<render::MaterialInstance*>(asset.get())->PushUniforms();
+            }
             auto* meshRenderComp = Application::Get()->GetWorld()->GetSingletonComponent<render::singleton_components::MeshRenderComponent>();
             meshRenderComp->invalidatedMeshAssets.push_back(asset::AssetReference<Model>(path));
         }

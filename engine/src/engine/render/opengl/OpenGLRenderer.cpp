@@ -75,7 +75,7 @@ namespace se::render::opengl
     void OpenGLRenderer::SetViewport(const RenderViewport& viewport)
     {
         int y = viewport.y;
-        if (const auto frameBuffer = Resolve(m_RenderGroups[m_ActiveRenderGroup].frameBuffer))
+        if (const auto frameBuffer = Resolve(m_Frames[m_RenderFrame].renderGroups[m_ActiveRenderGroup].frameBuffer))
         {
             y = frameBuffer->GetSize().y - viewport.y - viewport.height;
         }

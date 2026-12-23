@@ -11,6 +11,7 @@ namespace se::editor::ui::properties
         ClassEditor::Update();
 
         auto* material = static_cast<render::Material*>(m_Value);
+        material->SetRenderState(material->GetRenderState());
         ShaderSettings& settings = material->GetShaderSettings();
         const auto& vertShaders = material->GetVertShaders();
         int numValidShaders = std::accumulate(vertShaders.begin(), vertShaders.end(), int{}, [](int val, const asset::AssetReference<asset::Shader>& asset)

@@ -5,6 +5,8 @@
 #if METAL_RENDERER
 #include "engine/render/Renderer.h"
 
+#include <semaphore>
+
 namespace se::render::metal
 {
     class MetalRenderer : public Renderer
@@ -36,6 +38,7 @@ namespace se::render::metal
         MTLDrawablePtr m_FrameDrawable = nullptr;
         MTLRenderCommandEncoderPtr m_CommandEncoder = nullptr;
         MTLRenderPassDescriptorPtr m_CurrentRenderPassDescriptor = nullptr;
+        std::binary_semaphore m_FrameResourcesFree[FrameCount] = { std::binary_semaphore{1}, std::binary_semaphore{1} };
     };
 }
 #endif

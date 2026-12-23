@@ -2,24 +2,14 @@
 
 #include "FrameBuffer.h"
 #include "IndexBuffer.h"
-#include "MaterialInstancePlatformResources.h"
 #include "MaterialPlatformResources.h"
 #include "TextureResource.h"
+#include "UniformState.h"
 #include "VertexBuffer.h"
 #include "engine/asset/texture/Texture.h"
 
 namespace se::render
 {
-    namespace
-    {
-        template <typename T>
-        std::shared_ptr<T> DestroyWithLastHandle(std::shared_ptr<T> resources)
-        {
-            T* raw = resources.get();
-            return std::shared_ptr<T>(raw, [resources = std::move(resources)](T* ptr) { ptr->DestroyPlatformResources(); });
-        }
-    }
-
     VertexBufferHandle Renderer::CreateVertexBuffer(const asset::StaticMesh& mesh)
     {
         auto buffer = VertexBuffer::CreateVertexBuffer(mesh);
@@ -83,24 +73,76 @@ namespace se::render
         return resource ? resource->GetDepthTexture() : nullptr;
     }
 
-    MaterialPlatformResourcesHandle Renderer::Register(std::shared_ptr<MaterialPlatformResources> resources)
+    MaterialStateHandle Renderer::CreateMaterialState(const MaterialDesc& desc)
     {
-        return m_Resources.Add<MaterialPlatformResourcesHandle>(DestroyWithLastHandle(std::move(resources)));
+        return m_Resources.Add<MaterialStateHandle>(std::make_shared<MaterialState>(desc, MaterialPlatformResources::Create()));
     }
 
-    MaterialInstancePlatformResourcesHandle Renderer::Register(std::shared_ptr<MaterialInstancePlatformResources> resources)
+    UniformsHandle Renderer::CreateUniforms(const UniformStorage& uniforms)
     {
-        return m_Resources.Add<MaterialInstancePlatformResourcesHandle>(DestroyWithLastHandle(std::move(resources)));
+        auto state = std::make_shared<UniformState>(uniforms);
+        state->GetUniforms().ResolveTextures();
+        return m_Resources.Add<UniformsHandle>(std::move(state));
     }
 
-    std::shared_ptr<MaterialPlatformResources> Renderer::Resolve(const MaterialPlatformResourcesHandle& handle) const
+    void Renderer::UpdateMaterialState(const MaterialStateHandle& material, MaterialDesc desc)
     {
-        return m_Resources.Get<MaterialPlatformResources>(handle);
+        QueueUpdate([this, material, desc = std::move(desc)]
+        {
+            Resolve(material)->SetDesc(desc);
+        });
     }
 
-    std::shared_ptr<MaterialInstancePlatformResources> Renderer::Resolve(const MaterialInstancePlatformResourcesHandle& handle) const
+    void Renderer::SetMaterialRenderState(const MaterialStateHandle& material, const RenderState& renderState)
     {
-        return m_Resources.Get<MaterialInstancePlatformResources>(handle);
+        QueueUpdate([this, material, renderState]
+        {
+            Resolve(material)->SetRenderState(renderState);
+        });
+    }
+
+    void Renderer::SetUniforms(const UniformsHandle& uniforms, const UniformStorage& values)
+    {
+        auto copy = std::make_shared<UniformStorage>(values);
+        copy->ResolveTextures();
+        QueueUpdate([this, uniforms, copy]
+        {
+            SetUniformValues(uniforms, [&](UniformStorage& storage) { copy->ApplyTo(storage); });
+        });
+    }
+
+    void Renderer::SetUniformValues(const UniformsHandle& uniforms, const std::function<void(UniformStorage&)>& set) const
+    {
+        set(Resolve(uniforms)->GetUniforms());
+    }
+
+    void Renderer::QueueUpdate(std::function<void()> update)
+    {
+        const std::lock_guard lock(m_UpdatesMutex);
+        m_Updates.push_back(std::move(update));
+    }
+
+    void Renderer::ApplyUpdates()
+    {
+        std::vector<std::function<void()>> updates;
+        {
+            const std::lock_guard lock(m_UpdatesMutex);
+            updates.swap(m_Updates);
+        }
+        for (const auto& update : updates)
+        {
+            update();
+        }
+    }
+
+    std::shared_ptr<MaterialState> Renderer::Resolve(const MaterialStateHandle& handle) const
+    {
+        return m_Resources.Get<MaterialState>(handle);
+    }
+
+    std::shared_ptr<UniformState> Renderer::Resolve(const UniformsHandle& handle) const
+    {
+        return m_Resources.Get<UniformState>(handle);
     }
 
     std::shared_ptr<TextureResource> Renderer::Resolve(const TextureResourceHandle& handle) const

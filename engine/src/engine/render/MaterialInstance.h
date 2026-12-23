@@ -2,6 +2,7 @@
 #include "UniformStorage.h"
 #include "engine/asset/shader/ast/Types.h"
 #include "Material.h"
+#include "Renderer.h"
 #include "ResourceHandle.h"
 
 namespace se::asset::shader::ast
@@ -11,9 +12,6 @@ namespace se::asset::shader::ast
 
 namespace se::render
 {
-    class MaterialInstancePlatformResources;
-    class VertexBuffer;
-
     class MaterialInstance : public asset::Asset
     {
         SPARK_CLASS()
@@ -24,10 +22,6 @@ namespace se::render
         explicit MaterialInstance(const std::shared_ptr<Material>& material);
         MaterialInstance(const MaterialInstance& other);
 
-        static std::shared_ptr<MaterialInstancePlatformResources> CreateMaterialInstancePlatformResources(const std::shared_ptr<Material>& material);
-
-        virtual void Bind(const VertexBuffer& vb);
-
         template <typename T>
         void SetUniform(const std::string& name, int count, const T* value, bool internal = false);
 
@@ -37,11 +31,10 @@ namespace se::render
         UniformStorage& GetUniforms() { return m_UniformStorage; }
 
         const std::shared_ptr<Material>& GetMaterial();
-        const MaterialInstancePlatformResourcesHandle& GetPlatformResources() const { return m_PlatformResources; }
+        const UniformsHandle& GetUniformsHandle();
+        void PushUniforms();
 
     protected:
-        LightSetup m_CachedLightSetup = {};
-
         SPARK_MEMBER(Serialized)
         asset::AssetReference<Material> m_Material = {};
 
@@ -50,15 +43,16 @@ namespace se::render
         SPARK_MEMBER(Serialized)
         UniformStorage m_UniformStorage = {};
 
-        MaterialInstancePlatformResourcesHandle m_PlatformResources = {};
-
-        friend class UniformStorage;
+        UniformsHandle m_Uniforms = {};
     };
 
     template <typename T>
     void MaterialInstance::SetUniform(const std::string& name, int count, const T* value, bool internal)
     {
-        m_UniformStorage.SetValue(name, count, value, internal);
+        if (m_UniformStorage.SetValue(name, count, value, internal) && m_Uniforms)
+        {
+            Renderer::Get<Renderer>()->SetUniform(m_Uniforms, name, count, value, internal);
+        }
     }
 
     template<typename T>

@@ -40,6 +40,7 @@ namespace se::mac
 
         if (m_Window->ShouldClose())
         {
+            WaitForRender();
             m_Window->Cleanup();
             delete m_Window;
         }
@@ -50,7 +51,6 @@ namespace se::mac
         }
 
         PlatformRunLoop::Update();
-        WaitForRender();
         SubmitRender();
     }
 

@@ -7,7 +7,8 @@
 
 #include "engine/render/RenderCommand.h"
 #include "engine/Application.h"
-#include "engine/render/MaterialInstance.h"
+#include "engine/render/MaterialState.h"
+#include "engine/render/UniformState.h"
 #include "engine/render/VertexBuffer.h"
 #import "engine/render/metal/MetalRenderer.h"
 #import <Metal/Metal.h>
@@ -40,14 +41,14 @@ namespace se::render::commands
         auto* renderer = Renderer::Get<Renderer>();
         const auto vertBuffer = renderer->Resolve(m_VertBuffer);
         const auto indexBuffer = renderer->Resolve(m_IndexBuffer);
-        m_MaterialInstance->Bind(*vertBuffer);
+        m_UniformState->Bind(*m_MaterialState, *vertBuffer);
         vertBuffer->Bind();
 
         id<MTLRenderCommandEncoder> commandEncoder = static_cast<id<MTLRenderCommandEncoder>>(Renderer::Get<metal::MetalRenderer>()->GetCurrentCommandEncoder());
         if (indexBuffer)
         {
             auto* mtlBuffer = static_cast<metal::IndexBuffer*>(indexBuffer.get());
-            [commandEncoder drawIndexedPrimitives:DrawModeToMTLPrimitiveType(m_MaterialInstance->GetMaterial()->GetRenderState().drawMode)
+            [commandEncoder drawIndexedPrimitives:DrawModeToMTLPrimitiveType(m_MaterialState->GetRenderState().drawMode)
                                        indexCount:indexBuffer->GetIndices().size()
                                        indexType:MTLIndexTypeUInt32
                                        indexBuffer:(id<MTLBuffer>)mtlBuffer->GetMTLBuffer()
@@ -61,7 +62,7 @@ namespace se::render::commands
                   offset:0
                  atIndex:0];
 
-            [commandEncoder drawPrimitives:DrawModeToMTLPrimitiveType(m_MaterialInstance->GetMaterial()->GetRenderState().drawMode)
+            [commandEncoder drawPrimitives:DrawModeToMTLPrimitiveType(m_MaterialState->GetRenderState().drawMode)
                         vertexStart:0
                         vertexCount:mtlBuffer->GetVertexCount()];
         }
@@ -73,7 +74,7 @@ namespace se::render::commands
         auto* renderer = Renderer::Get<Renderer>();
         const auto vertBuffer = renderer->Resolve(m_VertBuffer);
         const auto indexBuffer = renderer->Resolve(m_IndexBuffer);
-        m_MaterialInstance->Bind(*vertBuffer);
+        m_UniformState->Bind(*m_MaterialState, *vertBuffer);
         vertBuffer->Bind();
 
         id<MTLRenderCommandEncoder> commandEncoder = static_cast<id<MTLRenderCommandEncoder>>(Renderer::Get<metal::MetalRenderer>()->GetCurrentCommandEncoder());
@@ -103,18 +104,18 @@ namespace se::render::commands
         }
 
         auto commandEncoder = Renderer::Get<metal::MetalRenderer>()->GetCurrentCommandEncoder();
-        auto window = Application::Get()->GetWindow();
+        const auto& windowSize = Renderer::Get<Renderer>()->GetRenderWindowSize();
         MTLScissorRect scissor;
         scissor.x = std::max(0, m_Rect.topLeft.x);
         scissor.y = std::max(0, m_Rect.topLeft.y);
-        scissor.width = std::min(m_Rect.size.x, window->GetWidth() - static_cast<int>(scissor.x));
-        scissor.height = std::min(m_Rect.size.y, window->GetHeight() - static_cast<int>(scissor.y));
+        scissor.width = std::min(m_Rect.size.x, windowSize.x - static_cast<int>(scissor.x));
+        scissor.height = std::min(m_Rect.size.y, windowSize.y - static_cast<int>(scissor.y));
         [commandEncoder setScissorRect:scissor];
     }
 
     void PopScissor::Execute()
     {
-        auto primaryWindow = Application::Get()->GetWindow();
+        const auto& windowSize = Renderer::Get<Renderer>()->GetRenderWindowSize();
         auto commandEncoder = Renderer::Get<metal::MetalRenderer>()->GetCurrentCommandEncoder();
 
         auto renderer = Renderer::Get<Renderer>();
@@ -131,8 +132,8 @@ namespace se::render::commands
             MTLScissorRect scissor;
             scissor.x = std::max(0, rect.topLeft.x);
             scissor.y = std::max(0, rect.topLeft.y);
-            scissor.width = std::min(rect.size.x, primaryWindow->GetWidth() - static_cast<int>(scissor.x));
-            scissor.height = std::min(rect.size.y, primaryWindow->GetHeight() - static_cast<int>(scissor.y));
+            scissor.width = std::min(rect.size.x, windowSize.x - static_cast<int>(scissor.x));
+            scissor.height = std::min(rect.size.y, windowSize.y - static_cast<int>(scissor.y));
             [commandEncoder setScissorRect:scissor];
         }
         else
@@ -140,8 +141,8 @@ namespace se::render::commands
             MTLScissorRect scissor;
             scissor.x = 0;
             scissor.y = 0;
-            scissor.width = primaryWindow->GetWidth();
-            scissor.height = primaryWindow->GetHeight();
+            scissor.width = windowSize.x;
+            scissor.height = windowSize.y;
             [commandEncoder setScissorRect:scissor];
         }
     }

@@ -63,7 +63,14 @@ namespace se::render::metal
                 return;
             }
 
+            auto& frameResourcesFree = m_FrameResourcesFree[m_RenderFrame];
+            SPARK_PROFILE_BEGIN_BLOCK("Wait for GPU");
+            frameResourcesFree.acquire();
+            SPARK_PROFILE_END_BLOCK;
+
             m_CommandBuffer = [[m_CommandQueue commandBuffer] retain];
+            auto* semaphore = &frameResourcesFree;
+            [m_CommandBuffer addCompletedHandler:^(id<MTLCommandBuffer>) { semaphore->release(); }];
             SPARK_PROFILE_BEGIN_BLOCK("Create Command Encoder");
             m_CommandEncoder = [m_CommandBuffer renderCommandEncoderWithDescriptor:m_CurrentRenderPassDescriptor];
             SPARK_PROFILE_END_BLOCK;
@@ -100,7 +107,7 @@ namespace se::render::metal
 
     MTLRenderCommandEncoderPtr MetalRenderer::GetCurrentCommandEncoder() const
     {
-        if (const auto frameBuffer = Resolve(m_RenderGroups[m_ActiveRenderGroup].frameBuffer))
+        if (const auto frameBuffer = Resolve(m_Frames[m_RenderFrame].renderGroups[m_ActiveRenderGroup].frameBuffer))
         {
             return static_cast<se::render::metal::FrameBuffer*>(frameBuffer.get())->GetRenderCommandEncoder();
         }
@@ -114,7 +121,7 @@ namespace se::render::metal
 
     void MetalRenderer::SetClearColour(const math::Vec4& colour)
     {
-        if (const auto frameBuffer = Resolve(m_RenderGroups[m_ActiveRenderGroup].frameBuffer))
+        if (const auto frameBuffer = Resolve(m_Frames[m_RenderFrame].renderGroups[m_ActiveRenderGroup].frameBuffer))
         {
             return static_cast<metal::FrameBuffer*>(frameBuffer.get())->SetClearColour(colour);
         }

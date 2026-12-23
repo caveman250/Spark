@@ -10,7 +10,7 @@
 
 namespace se::render
 {
-    class Material;
+    class MaterialState;
     class TextureResource;
 }
 
@@ -20,13 +20,13 @@ namespace se::render::opengl
     {
     public:
         void Bind(const VertexBuffer& vb) override;
-        void CreatePlatformResources(const std::shared_ptr<Material>& material) override;
+        void CreatePlatformResources(const MaterialState& material) override;
         void DestroyPlatformResources() override;
         void SetUniformInternal(const std::string& name,
             asset::shader::ast::AstType type,
             int count,
             const void* value,
-            const std::shared_ptr<Material>& material) override;
+            const MaterialState& material) override;
 
         GLuint GetProgramID() { return m_CompiledProgram; }
 

@@ -2,8 +2,8 @@
 #include "engine/render/RenderCommand.h"
 #include "engine/Application.h"
 #include "GL_fwd.h"
-#include "engine/render/Material.h"
-#include "engine/render/MaterialInstance.h"
+#include "engine/render/MaterialState.h"
+#include "engine/render/UniformState.h"
 #include "engine/render/Renderer.h"
 #include "engine/render/VertexBuffer.h"
 #include "engine/render/IndexBuffer.h"
@@ -36,7 +36,7 @@ namespace se::render::commands
         auto* renderer = Renderer::Get<Renderer>();
         const auto vertBuffer = renderer->Resolve(m_VertBuffer);
         const auto indexBuffer = renderer->Resolve(m_IndexBuffer);
-        m_MaterialInstance->Bind(*vertBuffer);
+        m_UniformState->Bind(*m_MaterialState, *vertBuffer);
         vertBuffer->Bind();
         indexBuffer->Bind();
 
@@ -52,7 +52,7 @@ namespace se::render::commands
         auto* renderer = Renderer::Get<Renderer>();
         const auto vertBuffer = renderer->Resolve(m_VertBuffer);
         const auto indexBuffer = renderer->Resolve(m_IndexBuffer);
-        m_MaterialInstance->Bind(*vertBuffer);
+        m_UniformState->Bind(*m_MaterialState, *vertBuffer);
         vertBuffer->Bind();
         indexBuffer->Bind();
 
