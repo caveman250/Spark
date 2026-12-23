@@ -37,6 +37,7 @@ namespace se::render
         const std::shared_ptr<MaterialPlatformResources>& GetPlatformResources() const { return m_PlatformResources; }
         const std::map<std::string, asset::SerializedVariable>& GetVertUniforms() const { return m_VertUniforms; }
         const std::map<std::string, asset::SerializedVariable>& GetFragUniforms() const { return m_FragUniforms; }
+        const std::string& GetSharedLayoutKey() const { return m_SharedLayoutKey; }
 
     private:
         void CreatePlatformResources(const VertexBuffer& vb);
@@ -48,5 +49,6 @@ namespace se::render
         LightSetup m_CachedLightSetup = {};
         std::map<std::string, asset::SerializedVariable> m_VertUniforms = {};
         std::map<std::string, asset::SerializedVariable> m_FragUniforms = {};
+        std::string m_SharedLayoutKey = {};
     };
 }

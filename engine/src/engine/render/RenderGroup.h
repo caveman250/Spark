@@ -15,6 +15,7 @@ namespace se::render
     };
 
     class MaterialState;
+    class MaterialInstancePlatformResources;
     enum class RenderStage
     {
         Shadows,
@@ -28,6 +29,7 @@ namespace se::render
         FrameBufferHandle frameBuffer = {};
         std::optional<RenderViewport> viewport = std::nullopt;
         MaterialState* boundMaterial = {};
+        const MaterialInstancePlatformResources* boundSharedUniforms = {};
         int layer = 0;
         RenderStage stage = RenderStage::Main3D;
     };

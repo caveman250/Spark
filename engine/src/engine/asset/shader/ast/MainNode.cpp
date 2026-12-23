@@ -3,6 +3,7 @@
 #include "InputNode.h"
 #include "OutputNode.h"
 #include "ShaderCompileContext.h"
+#include "SharedBindings.h"
 #include "TypeUtil.h"
 #include "engine/asset/shader/Shader.h"
 
@@ -45,6 +46,8 @@ namespace se::asset::shader::ast
         {
             outShader.append("FragmentOutput fragment fragmentMain(v2f in [[stage_in]]");
             int index = 0;
+            int sharedIndex = SharedTextureSlotOffset;
+            bool hasSharedData = false;
             for (const auto& [name, uniform] : context.currentShader->GetUniformVariables())
             {
                 if (uniform.var.type == AstType::Sampler2D
@@ -61,6 +64,7 @@ namespace se::asset::shader::ast
                         // }
                     }
 
+                    int& slot = uniform.shared ? sharedIndex : index;
                     const char* texType = "texture2d";
                     if (uniform.var.type == AstType::Sampler2DDepth)
                     {
@@ -72,18 +76,26 @@ namespace se::asset::shader::ast
                     }
                     if (arraySize > 0)
                     {
-                        outShader += string::ArenaFormat(",\narray<{}<float, access::sample>, {}> {} [[texture({})]]", alloc, texType, arraySize, name, index);
-                        index += arraySize;
+                        outShader += string::ArenaFormat(",\narray<{}<float, access::sample>, {}> {} [[texture({})]]", alloc, texType, arraySize, name, slot);
+                        slot += arraySize;
                     }
                     else
                     {
-                        outShader += string::ArenaFormat(",\n{}<float, access::sample> {} [[texture({})]]", alloc, texType, name, index++);
+                        outShader += string::ArenaFormat(",\n{}<float, access::sample> {} [[texture({})]]", alloc, texType, name, slot++);
                     }
+                }
+                else if (uniform.shared)
+                {
+                    hasSharedData = true;
                 }
             }
             if (!context.currentShader->GetUniformVariables().empty())
             {
                 outShader += ",\nconstant UniformData& inUniforms [[buffer(0)]]";
+            }
+            if (hasSharedData)
+            {
+                outShader += string::ArenaFormat(",\nconstant SharedData& inShared [[buffer({})]]", alloc, SharedUniformBinding);
             }
             outShader.append(")\n{\nFragmentOutput out;\n");
         }

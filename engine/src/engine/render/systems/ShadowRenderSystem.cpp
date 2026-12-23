@@ -41,6 +41,13 @@ namespace
                     const auto& transform = transforms[i];
                     auto& meshComp = meshes[i];
 
+#if SPARK_EDITOR
+                    if (*entities[i].scene == Application::Get()->GetEditor()->GetEditorScene())
+                    {
+                        continue;
+                    }
+#endif
+
                     if (!meshComp.visible || !meshComp.vertexBuffer || !meshComp.indexBuffer)
                     {
                         continue;

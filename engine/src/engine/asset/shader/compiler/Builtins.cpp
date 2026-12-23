@@ -4,7 +4,7 @@
 
 namespace se::asset::shader::compiler
 {
-    std::array<std::string, 55> Builtins::s_Builtins =
+    std::array<std::string, 56> Builtins::s_Builtins =
         {
             "int",
             "float",
@@ -59,6 +59,7 @@ namespace se::asset::shader::compiler
             "transpose",
             "mat3",
             "internal",
+            "shared",
             "return",
             "const"
         };

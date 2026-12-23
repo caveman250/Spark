@@ -312,7 +312,7 @@ namespace se::asset
         return true;
     }
 
-    bool Shader::AddUniform(const std::string& name, const shader::ast::Variable& var, bool internal, std::string& outError)
+    bool Shader::AddUniform(const std::string& name, const shader::ast::Variable& var, bool internal, bool shared, std::string& outError)
     {
         if (m_GlobalVariables.contains(name))
         {
@@ -332,7 +332,7 @@ namespace se::asset
             return false;
         }
 
-        m_Uniforms[name] = SerializedVariable(var, internal);
+        m_Uniforms[name] = SerializedVariable(var, internal, shared);
         return true;
     }
 

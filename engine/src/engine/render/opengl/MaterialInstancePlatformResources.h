@@ -31,6 +31,30 @@ namespace se::render::opengl
         GLuint GetProgramID() { return m_CompiledProgram; }
 
     private:
+        struct SharedMember
+        {
+            GLint offset = 0;
+            GLint arrayStride = 0;
+            GLint matrixStride = 0;
+        };
+
+        struct SharedTextureSlot
+        {
+            size_t first = 0;
+            size_t count = 0;
+        };
+
+        void CreateSharedResources(const MaterialState& material);
+        void BindSharedBindings(const MaterialState& material) const;
+        void SetSharedUniform(const std::string& name, asset::shader::ast::AstType type, int count, const void* value);
+        void BindShared();
+
+        std::map<std::string, SharedMember> m_SharedMembers;
+        std::map<std::string, SharedTextureSlot> m_SharedTextureSlots;
+        std::vector<std::shared_ptr<render::TextureResource>> m_SharedTextures;
+        std::vector<uint8_t> m_SharedData;
+        GLuint m_SharedBuffer = 0;
+        bool m_SharedDataStale = false;
         std::vector<std::pair<std::string, std::shared_ptr<render::TextureResource>>> m_Textures;
         GLuint m_CompiledProgram = GL_INVALID_VALUE;
     };

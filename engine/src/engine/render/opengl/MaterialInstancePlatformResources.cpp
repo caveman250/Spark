@@ -2,6 +2,7 @@
 #include "GL_fwd.h"
 #include "MaterialPlatformResources.h"
 #include "engine/asset/shader/ast/TypeUtil.h"
+#include "engine/asset/shader/ast/SharedBindings.h"
 #include "engine/render/MaterialState.h"
 #include "engine/render/Renderer.h"
 #include "engine/asset/AssetReference.h"
@@ -12,9 +13,10 @@
 
 namespace se::render
 {
-    std::shared_ptr<MaterialInstancePlatformResources> MaterialInstancePlatformResources::Create(const MaterialState& material)
+    std::shared_ptr<MaterialInstancePlatformResources> MaterialInstancePlatformResources::Create(const MaterialState& material, const UniformScope scope)
     {
         auto platformResources = std::make_shared<opengl::MaterialInstancePlatformResources>();
+        platformResources->m_Scope = scope;
         platformResources->CreatePlatformResources(material);
         return platformResources;
     }
@@ -24,6 +26,12 @@ namespace se::render::opengl
 {
     void MaterialInstancePlatformResources::Bind(const VertexBuffer&)
     {
+        if (m_Scope == UniformScope::Shared)
+        {
+            BindShared();
+            return;
+        }
+
         glUseProgram(m_CompiledProgram);
         GL_CHECK_ERROR()
 
@@ -112,10 +120,178 @@ namespace se::render::opengl
         GL_CHECK_ERROR()
         glDetachShader(m_CompiledProgram, materialResources->GetFragShader());
         GL_CHECK_ERROR()
+
+        if (m_Scope == UniformScope::Shared)
+        {
+            CreateSharedResources(material);
+            glDeleteProgram(m_CompiledProgram);
+            GL_CHECK_ERROR()
+            m_CompiledProgram = GL_INVALID_VALUE;
+        }
+        else
+        {
+            BindSharedBindings(material);
+        }
+    }
+
+    void MaterialInstancePlatformResources::CreateSharedResources(const MaterialState& material)
+    {
+        size_t nextTextureSlot = 0;
+        for (const auto& [name, uniform] : material.GetFragUniforms())
+        {
+            if (!uniform.shared)
+            {
+                continue;
+            }
+
+            const bool isArray = uniform.var.arraySizeConstant > 0;
+            if (asset::shader::ast::TypeUtil::IsSamplerType(uniform.var.type))
+            {
+                const size_t count = isArray ? static_cast<size_t>(uniform.var.arraySizeConstant) : 1;
+                m_SharedTextureSlots[name] = { nextTextureSlot, count };
+                nextTextureSlot += count;
+                continue;
+            }
+
+            const std::string memberName = isArray ? name + "[0]" : name;
+            const char* memberNamePtr = memberName.c_str();
+            GLuint index = GL_INVALID_INDEX;
+            glGetUniformIndices(m_CompiledProgram, 1, &memberNamePtr, &index);
+            GL_CHECK_ERROR()
+            if (index == GL_INVALID_INDEX)
+            {
+                continue;
+            }
+
+            SharedMember member;
+            glGetActiveUniformsiv(m_CompiledProgram, 1, &index, GL_UNIFORM_OFFSET, &member.offset);
+            glGetActiveUniformsiv(m_CompiledProgram, 1, &index, GL_UNIFORM_ARRAY_STRIDE, &member.arrayStride);
+            glGetActiveUniformsiv(m_CompiledProgram, 1, &index, GL_UNIFORM_MATRIX_STRIDE, &member.matrixStride);
+            GL_CHECK_ERROR()
+            m_SharedMembers[name] = member;
+        }
+        m_SharedTextures.assign(nextTextureSlot, nullptr);
+
+        const GLuint block = glGetUniformBlockIndex(m_CompiledProgram, "SharedData");
+        if (block != GL_INVALID_INDEX)
+        {
+            GLint size = 0;
+            glGetActiveUniformBlockiv(m_CompiledProgram, block, GL_UNIFORM_BLOCK_DATA_SIZE, &size);
+            m_SharedData.assign(size, 0);
+            glGenBuffers(1, &m_SharedBuffer);
+            glBindBuffer(GL_UNIFORM_BUFFER, m_SharedBuffer);
+            glBufferData(GL_UNIFORM_BUFFER, size, nullptr, GL_DYNAMIC_DRAW);
+            GL_CHECK_ERROR()
+        }
+    }
+
+    void MaterialInstancePlatformResources::BindSharedBindings(const MaterialState& material) const
+    {
+        const GLuint block = glGetUniformBlockIndex(m_CompiledProgram, "SharedData");
+        if (block != GL_INVALID_INDEX)
+        {
+            glUniformBlockBinding(m_CompiledProgram, block, asset::shader::ast::SharedUniformBinding);
+            GL_CHECK_ERROR()
+        }
+
+        glUseProgram(m_CompiledProgram);
+        GL_CHECK_ERROR()
+        int unit = asset::shader::ast::SharedTextureSlotOffset;
+        for (const auto& [name, uniform] : material.GetFragUniforms())
+        {
+            if (!uniform.shared || !asset::shader::ast::TypeUtil::IsSamplerType(uniform.var.type))
+            {
+                continue;
+            }
+
+            std::vector<GLint> units(std::max(uniform.var.arraySizeConstant, 1));
+            for (auto& value : units)
+            {
+                value = unit++;
+            }
+            glUniform1iv(glGetUniformLocation(m_CompiledProgram, name.c_str()), static_cast<GLsizei>(units.size()), units.data());
+            GL_CHECK_ERROR()
+        }
+    }
+
+    void MaterialInstancePlatformResources::SetSharedUniform(const std::string& name,
+                                                             const asset::shader::ast::AstType type,
+                                                             const int count,
+                                                             const void* value)
+    {
+        if (const auto slot = m_SharedTextureSlots.find(name); slot != m_SharedTextureSlots.end())
+        {
+            const auto* textures = static_cast<const std::shared_ptr<asset::Texture>*>(value);
+            for (size_t i = 0; i < static_cast<size_t>(count) && i < slot->second.count; ++i)
+            {
+                m_SharedTextures[slot->second.first + i] = textures[i]
+                    ? Renderer::Get<Renderer>()->Resolve(textures[i]->GetPlatformResource())
+                    : nullptr;
+            }
+            return;
+        }
+
+        const auto member = m_SharedMembers.find(name);
+        if (member == m_SharedMembers.end())
+        {
+            return;
+        }
+
+        const size_t typeSize = asset::shader::ast::TypeUtil::GetTypeSize(type);
+        const auto* source = static_cast<const uint8_t*>(value);
+        for (int i = 0; i < count; ++i)
+        {
+            uint8_t* dest = m_SharedData.data() + member->second.offset + member->second.arrayStride * i;
+            if (type == asset::shader::ast::AstType::Mat3)
+            {
+                for (int column = 0; column < 3; ++column)
+                {
+                    memcpy(dest + member->second.matrixStride * column, source + typeSize * i + sizeof(math::Vec3) * column, sizeof(math::Vec3));
+                }
+            }
+            else
+            {
+                memcpy(dest, source + typeSize * i, typeSize);
+            }
+        }
+        m_SharedDataStale = true;
+    }
+
+    void MaterialInstancePlatformResources::BindShared()
+    {
+        if (m_SharedBuffer)
+        {
+            glBindBufferBase(GL_UNIFORM_BUFFER, asset::shader::ast::SharedUniformBinding, m_SharedBuffer);
+            GL_CHECK_ERROR()
+            if (m_SharedDataStale)
+            {
+                glBufferSubData(GL_UNIFORM_BUFFER, 0, m_SharedData.size(), m_SharedData.data());
+                GL_CHECK_ERROR()
+                m_SharedDataStale = false;
+            }
+        }
+
+        for (size_t i = 0; i < m_SharedTextures.size(); ++i)
+        {
+            if (m_SharedTextures[i])
+            {
+                const size_t unit = asset::shader::ast::SharedTextureSlotOffset + i;
+                glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + unit));
+                GL_CHECK_ERROR()
+                m_SharedTextures[i]->Bind(unit);
+            }
+        }
     }
 
     void MaterialInstancePlatformResources::DestroyPlatformResources()
     {
+        if (m_SharedBuffer)
+        {
+            glDeleteBuffers(1, &m_SharedBuffer);
+            GL_CHECK_ERROR()
+            m_SharedBuffer = 0;
+        }
+
         if (m_CompiledProgram != GL_INVALID_VALUE)
         {
             glDeleteProgram(m_CompiledProgram);
@@ -130,6 +306,12 @@ namespace se::render::opengl
                                                                                    const void* value,
                                                                                    const MaterialState& material)
     {
+        if (m_Scope == UniformScope::Shared)
+        {
+            SetSharedUniform(name, type, count, value);
+            return;
+        }
+
         auto platformResources = std::static_pointer_cast<MaterialPlatformResources>(material.GetPlatformResources());
 
 

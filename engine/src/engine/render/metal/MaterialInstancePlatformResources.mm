@@ -4,6 +4,7 @@
 #include "engine/profiling/Profiler.h"
 #include "MaterialPlatformResources.h"
 #include "engine/asset/shader/ast/TypeUtil.h"
+#include "engine/asset/shader/ast/SharedBindings.h"
 #include "engine/render/MaterialState.h"
 #include "engine/render/Renderer.h"
 #include "engine/asset/AssetReference.h"
@@ -13,9 +14,10 @@
 
 namespace se::render
 {
-    std::shared_ptr<MaterialInstancePlatformResources> MaterialInstancePlatformResources::Create(const MaterialState& material)
+    std::shared_ptr<MaterialInstancePlatformResources> MaterialInstancePlatformResources::Create(const MaterialState& material, const UniformScope scope)
     {
         auto platformResources = std::make_shared<metal::MaterialInstancePlatformResources>();
+        platformResources->m_Scope = scope;
         platformResources->CreatePlatformResources(material);
         return platformResources;
     }
@@ -29,11 +31,13 @@ namespace se::render::metal
         auto commandEncoder = (id<MTLRenderCommandEncoder>)renderer->GetCurrentCommandEncoder();
         auto device = (id<MTLDevice>)renderer->GetDevice();
 
+        const bool shared = m_Scope == UniformScope::Shared;
+        const size_t textureSlotOffset = shared ? asset::shader::ast::SharedTextureSlotOffset : 0;
         for (size_t i = 0; i < m_BoundTextures.size(); ++i)
         {
             if (m_BoundTextures[i])
             {
-                m_BoundTextures[i]->Bind(i);
+                m_BoundTextures[i]->Bind(textureSlotOffset + i);
             }
         }
 
@@ -66,7 +70,7 @@ namespace se::render::metal
         }
         if (m_FragmentUniformBufferGpu[frame])
         {
-            [commandEncoder setFragmentBuffer:m_FragmentUniformBufferGpu[frame] offset:0 atIndex:0];
+            [commandEncoder setFragmentBuffer:m_FragmentUniformBufferGpu[frame] offset:0 atIndex:shared ? asset::shader::ast::SharedUniformBinding : 0];
         }
     }
 
@@ -74,10 +78,11 @@ namespace se::render::metal
     {
         SPARK_PROFILE_FUNCTION();
 
+        const bool shared = m_Scope == UniformScope::Shared;
         auto vertUniforms = material.GetVertUniforms();
         for (const auto& [name, uniform] : vertUniforms)
         {
-            if (!m_VertexUniformOffsets.contains(name))
+            if (uniform.shared == shared && !m_VertexUniformOffsets.contains(name))
             {
                 auto varSize = asset::shader::ast::TypeUtil::GetTypePaddedSize(uniform.var.type);
                 auto alignment = asset::shader::ast::TypeUtil::GetTypeMetalAlignment(uniform.var.type);
@@ -105,7 +110,7 @@ namespace se::render::metal
         auto fragUniforms = material.GetFragUniforms();
         for (const auto& [name, uniform] : fragUniforms)
         {
-            if (!m_FragmentUniformOffsets.contains(name))
+            if (uniform.shared == shared && !m_FragmentUniformOffsets.contains(name))
             {
                 auto varSize = asset::shader::ast::TypeUtil::GetTypePaddedSize(uniform.var.type);
                 auto alignment = asset::shader::ast::TypeUtil::GetTypeMetalAlignment(uniform.var.type);
@@ -135,7 +140,7 @@ namespace se::render::metal
             const bool isDepth = uniform.var.type == asset::shader::ast::AstType::Sampler2DDepth
                 || uniform.var.type == asset::shader::ast::AstType::SamplerCubeDepth;
             const bool isCube = uniform.var.type == asset::shader::ast::AstType::SamplerCubeDepth;
-            if (uniform.var.type != asset::shader::ast::AstType::Sampler2D && !isDepth)
+            if (uniform.shared != shared || (uniform.var.type != asset::shader::ast::AstType::Sampler2D && !isDepth))
             {
                 continue;
             }

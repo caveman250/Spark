@@ -107,9 +107,9 @@ namespace se::render::metal
 
     MTLRenderCommandEncoderPtr MetalRenderer::GetCurrentCommandEncoder() const
     {
-        if (const auto frameBuffer = Resolve(m_Frames[m_RenderFrame].renderGroups[m_ActiveRenderGroup].frameBuffer))
+        if (m_ActiveFrameBuffer)
         {
-            return static_cast<se::render::metal::FrameBuffer*>(frameBuffer.get())->GetRenderCommandEncoder();
+            return static_cast<se::render::metal::FrameBuffer*>(m_ActiveFrameBuffer)->GetRenderCommandEncoder();
         }
         return m_CommandEncoder;
     }
@@ -121,9 +121,9 @@ namespace se::render::metal
 
     void MetalRenderer::SetClearColour(const math::Vec4& colour)
     {
-        if (const auto frameBuffer = Resolve(m_Frames[m_RenderFrame].renderGroups[m_ActiveRenderGroup].frameBuffer))
+        if (m_ActiveFrameBuffer)
         {
-            return static_cast<metal::FrameBuffer*>(frameBuffer.get())->SetClearColour(colour);
+            static_cast<metal::FrameBuffer*>(m_ActiveFrameBuffer)->SetClearColour(colour);
         }
     }
 

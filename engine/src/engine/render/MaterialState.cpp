@@ -103,6 +103,14 @@ namespace se::render
 
         m_VertUniforms = context.vertShader->GetUniformVariables();
         m_FragUniforms = context.fragShader->GetUniformVariables();
+        m_SharedLayoutKey.clear();
+        for (const auto& [name, uniform] : m_FragUniforms)
+        {
+            if (uniform.shared)
+            {
+                m_SharedLayoutKey += std::format("{}:{}:{};", name, static_cast<int>(uniform.var.type), uniform.var.arraySizeConstant);
+            }
+        }
 
         m_PlatformResources->CreatePlatformResources(vert.value(), frag.value(), m_Desc.renderState, m_Desc.colorFormat, m_Desc.depthFormat);
         m_PlatformResourcesCreated = true;

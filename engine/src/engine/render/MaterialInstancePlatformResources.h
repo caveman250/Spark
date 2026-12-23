@@ -7,10 +7,16 @@
 
 namespace se::render
 {
+    enum class UniformScope
+    {
+        Instance,
+        Shared
+    };
+
     class MaterialInstancePlatformResources
     {
     public:
-        static std::shared_ptr<MaterialInstancePlatformResources> Create(const MaterialState& material);
+        static std::shared_ptr<MaterialInstancePlatformResources> Create(const MaterialState& material, UniformScope scope = UniformScope::Instance);
         virtual ~MaterialInstancePlatformResources() = default;
         virtual void Bind(const VertexBuffer& vb) = 0;
         virtual void CreatePlatformResources(const MaterialState& material) = 0;
@@ -20,5 +26,8 @@ namespace se::render
                                 int count,
                                 const void* value,
                                 const MaterialState& material) = 0;
+
+    protected:
+        UniformScope m_Scope = UniformScope::Instance;
     };
 }

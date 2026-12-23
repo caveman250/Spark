@@ -920,9 +920,16 @@ namespace se::asset::shader::compiler
     bool Parser::ProcessUniformDeclaration(const Token&, ast::AstType& returnType, ParseError& outError)
     {
         bool internal = false;
+        bool shared = false;
         if (Peek({TokenType::Builtin }, { "internal" }))
         {
             internal = true;
+            m_Lexer.ConsumeToken();
+        }
+        else if (Peek({TokenType::Builtin }, { "shared" }))
+        {
+            internal = true;
+            shared = true;
             m_Lexer.ConsumeToken();
         }
         Token typeToken;
@@ -977,7 +984,7 @@ namespace se::asset::shader::compiler
         }
 
         std::string temp;
-        if (!m_Shader.AddUniform(name, var, internal, temp))
+        if (!m_Shader.AddUniform(name, var, internal, shared, temp))
         {
             outError = {nameToken.line, nameToken.pos, temp.data()};
             return false;

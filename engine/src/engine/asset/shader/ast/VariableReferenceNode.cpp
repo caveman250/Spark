@@ -101,7 +101,7 @@ namespace se::asset::shader::ast
         auto it = uniformVariables.find(m_Name);
         if (it != uniformVariables.end())
         {
-            outShader.append("inUniforms.");
+            outShader.append(it->second.shared ? "inShared." : "inUniforms.");
         }
         else if (IsVertexOutput(context) || IsFragmentOutput(context))
         {

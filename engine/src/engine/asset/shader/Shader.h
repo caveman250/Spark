@@ -53,8 +53,8 @@ namespace se::asset
         SPARK_CLASS()
 
         SerializedVariable() = default;
-        SerializedVariable(const shader::ast::Variable& _var, bool _internal)
-            : var(_var), internal(_internal)
+        SerializedVariable(const shader::ast::Variable& _var, bool _internal, bool _shared = false)
+            : var(_var), internal(_internal), shared(_shared)
         {
 
         }
@@ -64,6 +64,9 @@ namespace se::asset
 
         SPARK_MEMBER(Serialized)
         bool internal = false;
+
+        SPARK_MEMBER(Serialized)
+        bool shared = false;
     };
 
     struct FunctionSignature : reflect::ObjectBase
@@ -139,7 +142,7 @@ namespace se::asset
         const std::shared_ptr<shader::ast::InputNode>& FindInput(const std::string& name) const;
         const std::shared_ptr<shader::ast::OutputNode>& FindOutput(const std::string& name) const;
         bool RecordVariableForScope(const std::string& name, const shader::ast::Variable& var, std::string& outError);
-        bool AddUniform(const std::string& name, const shader::ast::Variable& var, bool internal, std::string& outError);
+        bool AddUniform(const std::string& name, const shader::ast::Variable& var, bool internal, bool shared, std::string& outError);
         bool HasUniform(const std::string& name) const;
         bool AddSetting(const std::string& name, const shader::ast::Variable& var, bool internal, std::string& outError);
 

@@ -156,6 +156,11 @@ namespace se::asset::shader::ast
         return AstType::Invalid;
     }
 
+    bool TypeUtil::IsSamplerType(const AstType type)
+    {
+        return type == AstType::Sampler2D || type == AstType::Sampler2DDepth || type == AstType::SamplerCubeDepth;
+    }
+
     bool TypeUtil::IsIntegerType(const AstType type)
     {
         return type == AstType::Int || type == AstType::IVec2 || type == AstType::IVec3 || type == AstType::IVec4;

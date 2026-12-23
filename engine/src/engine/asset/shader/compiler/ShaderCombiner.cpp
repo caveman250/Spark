@@ -373,7 +373,7 @@ namespace se::asset::shader::compiler
             if (!leftCopy.HasUniform(name, type.var))
             {
                 std::string outError;
-                leftCopy.AddUniform(name, type.var, type.internal, outError);
+                leftCopy.AddUniform(name, type.var, type.internal, type.shared, outError);
             }
         }
     }

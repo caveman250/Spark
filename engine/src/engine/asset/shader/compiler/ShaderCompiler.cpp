@@ -201,7 +201,7 @@ namespace se::asset::shader
             node->ToGlsl(context, shader);
         }
 
-        for (const auto& [name, var] : ast.GetUniformVariables())
+        const auto declare = [](const std::string& name, const SerializedVariable& var)
         {
             std::string arrayText = "";
             if (!var.var.arraySizeVariable.empty())
@@ -213,8 +213,27 @@ namespace se::asset::shader
                 arrayText = std::format("[{}]", var.var.arraySizeConstant);
             }
 
-            auto uniformText = std::format("uniform {0} {1}{2};\n", ast::TypeUtil::TypeToGlsl(var.var.type), name, arrayText);
-            shader.append(uniformText);
+            return std::format("{0} {1}{2};\n", ast::TypeUtil::TypeToGlsl(var.var.type), name, arrayText);
+        };
+
+        std::string sharedBlock;
+        for (const auto& [name, var] : ast.GetUniformVariables())
+        {
+            if (var.shared && !ast::TypeUtil::IsSamplerType(var.var.type))
+            {
+                sharedBlock += declare(name, var);
+                continue;
+            }
+
+            shader.append("uniform ");
+            shader.append(declare(name, var));
+        }
+
+        if (!sharedBlock.empty())
+        {
+            shader.append("layout(std140) uniform SharedData\n{\n");
+            shader.append(sharedBlock);
+            shader.append("};\n");
         }
 
         for (const auto& node: ast.GetNodes())
@@ -268,32 +287,43 @@ namespace se::asset::shader
             shader.append("};\n");
         }
 
-        shader.append("struct UniformData\n{\n");
-
-        for (const auto& [name, var] : ast.GetUniformVariables())
+        const auto appendStruct = [&ast, &shader](const char* structName, const bool shared)
         {
-            if (var.var.type == ast::AstType::Sampler2D
-                || var.var.type == ast::AstType::Sampler2DDepth
-                || var.var.type == ast::AstType::SamplerCubeDepth)
+            std::string members;
+            for (const auto& [name, var] : ast.GetUniformVariables())
             {
-                // Metal defines these as fragment shader main args.
-                continue;
-            }
-            std::string arrayText = "";
-            if (!var.var.arraySizeVariable.empty())
-            {
-                arrayText = std::format("[{}]", var.var.arraySizeVariable);
-            }
-            else if (var.var.arraySizeConstant != 0)
-            {
-                arrayText = std::format("[{}]", var.var.arraySizeConstant);
+                // Metal defines samplers as fragment shader main args.
+                if (var.shared != shared || ast::TypeUtil::IsSamplerType(var.var.type))
+                {
+                    continue;
+                }
+                std::string arrayText = "";
+                if (!var.var.arraySizeVariable.empty())
+                {
+                    arrayText = std::format("[{}]", var.var.arraySizeVariable);
+                }
+                else if (var.var.arraySizeConstant != 0)
+                {
+                    arrayText = std::format("[{}]", var.var.arraySizeConstant);
+                }
+
+                members += std::format("{0} {1}{2};\n", ast::TypeUtil::TypeToMtl(var.var.type), name, arrayText);
             }
 
-            auto uniformText = std::format("{0} {1}{2};\n", ast::TypeUtil::TypeToMtl(var.var.type), name, arrayText);
-            shader.append(uniformText);
-        }
+            if (shared && members.empty())
+            {
+                return;
+            }
 
-        shader.append("};\n");
+            shader.append("struct ");
+            shader.append(structName);
+            shader.append("\n{\n");
+            shader.append(members);
+            shader.append("};\n");
+        };
+
+        appendStruct("UniformData", false);
+        appendStruct("SharedData", true);
 
         for (const auto& node: ast.GetNodes())
         {

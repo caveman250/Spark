@@ -37,6 +37,12 @@ namespace se::render
         m_CachedRenderState = rs;
     }
 
+    void Renderer::BindSharedUniforms(const MaterialState& material, const VertexBuffer& vb)
+    {
+        auto& group = m_Frames[m_RenderFrame].renderGroups[m_ActiveRenderGroup];
+        group.boundSharedUniforms = m_SharedLightUniforms.Bind(material, vb, group.boundSharedUniforms);
+    }
+
     void Renderer::AddPointLight(const PointLight &light)
     {
         m_LightsMutex.lock();
@@ -108,6 +114,7 @@ namespace se::render
                 renderCommand->Prepare(*this);
             }
         }
+        m_SharedLightUniforms.Update(m_Frames[m_RenderFrame].lightSetup);
         SortDrawCommands();
         ExecuteDrawCommands();
     }
@@ -230,8 +237,9 @@ namespace se::render
                 groupName = "UI";
                 break;
             }
-            BeginDebugEvent(groupName);
             const auto frameBuffer = Resolve(renderGroup.frameBuffer);
+            m_ActiveFrameBuffer = frameBuffer.get();
+            BeginDebugEvent(groupName);
             if (frameBuffer)
             {
                 SPARK_PROFILE_BEGIN_BLOCK("Bind Framebuffer")
@@ -254,6 +262,7 @@ namespace se::render
             }
             SPARK_PROFILE_END_BLOCK
             EndDebugEvent();
+            m_ActiveFrameBuffer = nullptr;
         }
 
         SPARK_PROFILE_BEGIN_BLOCK("Commit framebuffers")

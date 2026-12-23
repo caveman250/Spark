@@ -100,6 +100,11 @@
                     },
                     {
                         "AssetReference<Shader>": {
+                            "m_AssetPath": "/engine_assets/shaders/pbr_default.sass"
+                        }
+                    },
+                    {
+                        "AssetReference<Shader>": {
                             "m_AssetPath": "/engine_assets/shaders/lighting.sass"
                         }
                     }

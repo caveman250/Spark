@@ -12,6 +12,7 @@
 #include "engine/asset/texture/Format.h"
 #include "spark.h"
 #include "RenderGroup.h"
+#include "SharedLightUniforms.h"
 
 #include <array>
 #include <atomic>
@@ -86,6 +87,7 @@ namespace se::render
         const MaterialState* GetBoundMaterial() const { return m_Frames[m_RenderFrame].renderGroups[m_ActiveRenderGroup].boundMaterial; }
         void SetBoundMaterial(MaterialState* material) { m_Frames[m_RenderFrame].renderGroups[m_ActiveRenderGroup].boundMaterial = material; }
         void SetLastRenderState(const RenderState& rs);
+        void BindSharedUniforms(const MaterialState& material, const VertexBuffer& vb);
 
         const LightSetup& GetLightSetup() const { return m_Frames[m_RecordFrame].lightSetup; }
         const LightSetup& GetRenderLightSetup() const { return m_Frames[m_RenderFrame].lightSetup; }
@@ -177,9 +179,11 @@ namespace se::render
         std::atomic<bool> m_Rendering = false;
 
         RenderState m_CachedRenderState = {};
+        SharedLightUniforms m_SharedLightUniforms = {};
         std::shared_ptr<asset::Texture> m_EmptyPointShadowMap;
         size_t m_DefaultRenderGroup = 0;
         size_t m_ActiveRenderGroup = 0;
+        FrameBuffer* m_ActiveFrameBuffer = nullptr;
 
         std::mutex m_RenderGroupMutex = {};
         std::mutex m_RenderCommandMutex = {};
