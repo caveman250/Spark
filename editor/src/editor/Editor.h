@@ -76,6 +76,8 @@ namespace se::editor
         size_t GetPrefabRenderGroup() const { return m_PrefabRenderGroup; }
         const render::FrameBufferHandle& GetPrefabFrameBuffer() const { return m_PrefabFrameBuffer; }
         se::ui::Rect GetViewportRect() const { return m_ViewportWindow ? m_ViewportWindow->GetViewportScreenspaceRect() : se::ui::Rect{}; }
+        ecs::Id GetViewportImage() const { return m_ViewportWindow ? m_ViewportWindow->GetViewportImage() : ecs::Id(ecs::InvalidEntity); }
+        bool IsGameUIVisible() const { return !m_ViewportWindow || m_ViewportWindow->IsUIVisible(); }
         void OnViewportSizeChanged(int x, int y);
 
         void ToggleGameMode();

@@ -1,7 +1,9 @@
 #pragma once
 
 #include "engine/ecs/ecs_fwd.h"
+#include "engine/math/math.h"
 #include "engine/math/Vec3.h"
+#include "engine/ui/Rect.h"
 
 namespace se::asset
 {
@@ -29,9 +31,23 @@ namespace se::editor
         void DestroyGizmo();
         GizmoType GetGizmoType() const { return m_GizmoType; }
         void SetGizmoType(GizmoType type);
-        void OnSelectEntity(const ecs::Id& entity);
+        void Update();
+        std::optional<math::IntVec2> TakeUIClick() { return std::exchange(m_UIClick, std::nullopt); }
 
     private:
+        static constexpr int UIHandleCount = 8;
+        static constexpr int UIEdgeCount = 4;
+
+        struct RectOffsets
+        {
+            float minX = 0.f;
+            float minY = 0.f;
+            float maxX = 0.f;
+            float maxY = 0.f;
+
+            bool operator==(const RectOffsets&) const = default;
+        };
+
         void CreateTranslateGizmo();
         void CreateTranslateGizmoAxis(components::GizmoAxis axis);
         void CreateRotationGizmo();
@@ -41,14 +57,42 @@ namespace se::editor
         void SetHideOtherGizmoAxis(components::RotationAxis axis, bool visible) const;
 
         void UpdateSelectedEntityTranslation(const math::Vec3& worldPos);
-        void UpdateSelectedEntityRotation(components::RotationAxis axis, float angle) const;
+        static void ApplyEntityPosition(const ecs::Id& entity, const math::Vec3& pos);
+        static void ApplyEntityRotation(const ecs::Id& entity,
+                                        const math::Vec3& initialRotation,
+                                        components::RotationAxis axis,
+                                        float angle);
+        static bool HasTransform(const ecs::Id& entity);
+        void UpdateTransformGizmo();
         void SnapGizmoToSelectedEntity();
-        void HideGizmo() const;
+
+        static void ApplyRectOffsets(const ecs::Id& entity, const RectOffsets& offsets);
+        bool CanResize(const ecs::Id& entity) const;
+        void CreateUIGizmo(const ecs::Id& parent);
+        ecs::Id CreateUIGizmoHandle(const std::string& name, const math::IntVec2& direction);
+        void DestroyUIGizmo();
+        void UpdateUIGizmo();
+        void UpdateUIGizmoCursor();
+        void ResizeSelectedRect(const math::IntVec2& direction, const math::IntVec2& mouseDelta);
+        void FinishResize();
 
         ecs::Id m_Gizmo = ecs::InvalidEntity;
         GizmoType m_GizmoType = GizmoType::Translate;
         std::vector<ecs::Id> m_GizmoAxisEntities = {};
         math::Vec3 m_SelectedEntityInitialPosition = {};
         math::Vec3 m_SelectedEntityInitialRotation = {};
+        bool m_Moving = false;
+
+        ecs::Id m_UIGizmo = ecs::InvalidEntity;
+        std::array<ecs::Id, UIEdgeCount> m_UIGizmoEdges = {};
+        std::array<ecs::Id, UIHandleCount> m_UIGizmoHandles = {};
+        ecs::Id m_UIGizmoMoveArea = ecs::InvalidEntity;
+        std::optional<math::IntVec2> m_UIClick = std::nullopt;
+        ecs::Id m_ResizeTarget = ecs::InvalidEntity;
+        se::ui::Rect m_ViewportRect = {};
+        RectOffsets m_StartOffsets = {};
+        se::ui::Rect m_StartRect = {};
+        bool m_Resizing = false;
+        bool m_ShowingResizeCursor = false;
     };
 }

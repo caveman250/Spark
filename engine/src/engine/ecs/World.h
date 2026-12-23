@@ -148,6 +148,8 @@ namespace se::ecs
         template<typename T>
         bool HasComponent(const Id& entity);
 
+        bool IsAlive(const Id& entity) const { return m_EntityRecords.contains(entity); }
+
         bool HasComponent(const Id& entity, const Id& component);
         void* GetComponent(const Id& entity, const Id& component);
 

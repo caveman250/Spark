@@ -157,6 +157,11 @@ namespace se::editor
         auto* meshRenderComp = Application::Get()->GetWorld()->GetSingletonComponent<render::singleton_components::MeshRenderComponent>();
         meshRenderComp->invalidatedMeshAssets.clear();
 
+        if (m_SelectedEntity != ecs::InvalidEntity && !Application::Get()->GetWorld()->IsAlive(m_SelectedEntity))
+        {
+            m_SelectedEntity = ecs::InvalidEntity;
+        }
+
         if (m_ForceSelection ||
             m_SelectedEntity != m_LastSelectedEntity ||
             m_SelectedAsset != m_LastSelectedAsset ||
@@ -167,14 +172,10 @@ namespace se::editor
             m_LastSelectedSingletonComp = m_SelectedSingletonComp;
             m_ForceSelection = false;
 
-            if (!m_GameMode)
-            {
-                m_GizmoManager.OnSelectEntity(m_SelectedEntity);
-            }
-
             m_PropertiesWindow->RebuildProperties();
         }
 
+        m_GizmoManager.Update();
         m_PropertiesWindow->Update();
         m_ViewportWindow->Update();
         m_AssetBrowserWindow->Update();
@@ -439,13 +440,10 @@ namespace se::editor
         {
             m_LoadedScene = world->ReloadSceneFromTemp(m_LoadedScene);
             world->UnloadDefaultScene();
-            m_GizmoManager.CreateGizmo();
             CreateEditorPlane();
         }
         else
         {
-            m_GizmoManager.DestroyGizmo();
-
             if (m_Plane != ecs::InvalidEntity)
             {
                 Application::Get()->GetWorld()->DestroyEntity(m_Plane);

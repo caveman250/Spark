@@ -1,5 +1,6 @@
 #include "TranslationGizmoSystem.h"
 
+#include "UIResizeGizmoSystem.h"
 #include "editor/components/TransformGizmoComponent.h"
 #include "editor/util/ViewportUtil.h"
 #include "engine/camera/ActiveCameraComponent.h"
@@ -22,7 +23,8 @@ namespace se::editor::systems
             .WithComponent<ecs::components::MeshComponent>()
             .WithSingletonComponent<const camera::ActiveCameraComponent>()
             .WithSingletonComponent<input::InputComponent>()
-            .WithDependency<render::systems::MeshRenderSystem>();
+            .WithDependency<render::systems::MeshRenderSystem>()
+            .WithDependency<UIResizeGizmoSystem>();
     }
 
     void TranslationGizmoSystem::OnUpdate(const ecs::QueryResults& results)

@@ -33,6 +33,14 @@ namespace se
             case MouseCursor::ResizeUpDown:
                 selectedCursor = [NSCursor resizeUpDownCursor];
                 break;
+            case MouseCursor::ResizeTopLeftBottomRight:
+                selectedCursor = [NSCursor frameResizeCursorFromPosition:NSCursorFrameResizePositionTopLeft
+                                                            inDirections:NSCursorFrameResizeDirectionsAll];
+                break;
+            case MouseCursor::ResizeTopRightBottomLeft:
+                selectedCursor = [NSCursor frameResizeCursorFromPosition:NSCursorFrameResizePositionTopRight
+                                                            inDirections:NSCursorFrameResizeDirectionsAll];
+                break;
         }
 
         [window->GetView() setCurrentCursor:selectedCursor];

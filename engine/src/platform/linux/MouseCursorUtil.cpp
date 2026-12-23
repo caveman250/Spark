@@ -8,6 +8,8 @@ namespace se
     static SDL_Cursor* IBeamCursor = nullptr;
     static SDL_Cursor* ResizeLRCursor = nullptr;
     static SDL_Cursor* ResizeUDCursor = nullptr;
+    static SDL_Cursor* ResizeNWSECursor = nullptr;
+    static SDL_Cursor* ResizeNESWCursor = nullptr;
     static bool HasInitializedCursors = false;
 
     void MouseCursorUtil::InitCursors()
@@ -16,6 +18,8 @@ namespace se
         IBeamCursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_IBEAM);
         ResizeLRCursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_SIZEWE);
         ResizeUDCursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_SIZENS);
+        ResizeNWSECursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_SIZENWSE);
+        ResizeNESWCursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_SIZENESW);
         HasInitializedCursors = true;
     }
 
@@ -24,6 +28,8 @@ namespace se
         SDL_FreeCursor(IBeamCursor);
         SDL_FreeCursor(ResizeLRCursor);
         SDL_FreeCursor(ResizeUDCursor);
+        SDL_FreeCursor(ResizeNWSECursor);
+        SDL_FreeCursor(ResizeNESWCursor);
         HasInitializedCursors = false;
     }
 
@@ -49,6 +55,12 @@ namespace se
                 break;
             case MouseCursor::ResizeUpDown:
                 desiredCursor = ResizeUDCursor;
+                break;
+            case MouseCursor::ResizeTopLeftBottomRight:
+                desiredCursor = ResizeNWSECursor;
+                break;
+            case MouseCursor::ResizeTopRightBottomLeft:
+                desiredCursor = ResizeNESWCursor;
                 break;
         }
 

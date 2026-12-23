@@ -68,6 +68,7 @@ namespace se::ui::singleton_components
         std::unordered_map<ecs::Id, std::vector<UIRenderCommand>> entityPostRenderCommands = {};
 
         std::unordered_map<UILayerKey, size_t> LayerToRenderGroupMap = {};
+        std::unordered_map<UILayerKey, size_t> PrefabLayerToRenderGroupMap = {};
 
         std::mutex mutex = {};
     };

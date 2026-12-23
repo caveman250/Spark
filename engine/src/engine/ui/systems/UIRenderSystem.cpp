@@ -10,18 +10,20 @@
 namespace se::ui::systems
 {
     size_t GetGroupForLayer(const UILayerKey& layer,
-                            singleton_components::UIRenderComponent* rendComp)
+                            singleton_components::UIRenderComponent* rendComp,
+                            [[maybe_unused]] const bool prefab)
     {
         auto renderer = render::Renderer::Get<render::Renderer>();
-        auto it = rendComp->LayerToRenderGroupMap.find(layer);
-        if (it == rendComp->LayerToRenderGroupMap.end())
+        auto& groups = prefab ? rendComp->PrefabLayerToRenderGroupMap : rendComp->LayerToRenderGroupMap;
+        auto it = groups.find(layer);
+        if (it == groups.end())
         {
-            it = rendComp->LayerToRenderGroupMap.insert(std::make_pair(layer, renderer->AllocRenderGroup(render::RenderStage::UI, layer.layer))).first;
+            it = groups.insert(std::make_pair(layer, renderer->AllocRenderGroup(render::RenderStage::UI, layer.layer))).first;
 #if SPARK_EDITOR
             if (!layer.editor)
             {
                 editor::Editor* editor = Application::Get()->GetEditor();
-                renderer->SetFrameBuffer(it->second, editor->GetFrameBuffer());
+                renderer->SetFrameBuffer(it->second, prefab ? editor->GetPrefabFrameBuffer() : editor->GetFrameBuffer());
             }
 #endif
         }
@@ -33,13 +35,14 @@ namespace se::ui::systems
                       singleton_components::UIRenderComponent* renderComp,
                       render::Renderer* renderer,
                       IWindow* window,
-                      ecs::World* world)
+                      ecs::World* world,
+                      const bool prefab)
     {
         if (renderComp->entityPreRenderCommands.contains(id))
         {
             for (const auto& renderCommand: renderComp->entityPreRenderCommands.at(id))
             {
-                renderer->Submit(GetGroupForLayer(renderCommand.layer, renderComp), renderCommand.renderCmd);
+                renderer->Submit(GetGroupForLayer(renderCommand.layer, renderComp, prefab), renderCommand.renderCmd);
             }
 
             renderComp->entityPreRenderCommands.at(id).clear();
@@ -49,7 +52,7 @@ namespace se::ui::systems
         {
             for (const auto& renderCommand: renderComp->entityRenderCommands.at(id))
             {
-                renderer->Submit(GetGroupForLayer(renderCommand.layer, renderComp), renderCommand.renderCmd);
+                renderer->Submit(GetGroupForLayer(renderCommand.layer, renderComp, prefab), renderCommand.renderCmd);
             }
 
             renderComp->entityRenderCommands.at(id).clear();
@@ -57,14 +60,14 @@ namespace se::ui::systems
 
         for (const auto& child: world->GetChildren(id))
         {
-            RenderEntity(child, renderComp, renderer, window, world);
+            RenderEntity(child, renderComp, renderer, window, world, prefab);
         }
 
         if (renderComp->entityPostRenderCommands.contains(id))
         {
             for (const auto& renderCommand: renderComp->entityPostRenderCommands.at(id))
             {
-                renderer->Submit(GetGroupForLayer(renderCommand.layer, renderComp), renderCommand.renderCmd);
+                renderer->Submit(GetGroupForLayer(renderCommand.layer, renderComp, prefab), renderCommand.renderCmd);
             }
 
             renderComp->entityPostRenderCommands.at(id).clear();
@@ -97,17 +100,27 @@ namespace se::ui::systems
             auto* renderComp = updateData.GetSingletonComponent<singleton_components::UIRenderComponent>();
 
             renderComp->LayerToRenderGroupMap.clear();
+            renderComp->PrefabLayerToRenderGroupMap.clear();
     #if SPARK_EDITOR
             auto* editorRuntime = Application::Get()->GetEditor();
             renderComp->LayerToRenderGroupMap.insert(std::make_pair(UILayerKey(0), editorRuntime->GetOffscreenRenderGroup()));
             renderComp->LayerToRenderGroupMap.insert(std::make_pair(UILayerKey(0, true), renderer->GetDefaultRenderGroup()));
+            const bool prefabMode = editorRuntime->GetMode() == editor::EditorMode::Prefab;
+            if (prefabMode)
+            {
+                renderComp->PrefabLayerToRenderGroupMap.insert(std::make_pair(UILayerKey(0), editorRuntime->GetPrefabRenderGroup()));
+            }
     #else
             renderComp->LayerToRenderGroupMap.insert(std::make_pair(UILayerKey(0), renderer->GetDefaultRenderGroup()));
     #endif
 
             for (const auto& entity: entities)
             {
-                RenderEntity(entity, renderComp, renderer, primaryWindow, world);
+                bool prefab = false;
+    #if SPARK_EDITOR
+                prefab = prefabMode && *entity.scene == editorRuntime->GetPrefabEditorScene();
+    #endif
+                RenderEntity(entity, renderComp, renderer, primaryWindow, world, prefab);
             }
         });
     }

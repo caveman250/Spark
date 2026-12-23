@@ -81,6 +81,11 @@ namespace se::ui::systems
                 {
                     continue;
                 }
+
+                if (*entity.scene != editor->GetEditorScene() && !editor->InGameMode())
+                {
+                    continue;
+                }
 #endif
 
                 rootEntities.push_back({ entity, &inputReceiver, &rectTransform });

@@ -23,6 +23,12 @@ namespace se
             case MouseCursor::ResizeUpDown:
                 hCursor = LoadCursor(NULL, IDC_SIZENS);
                 break;
+            case MouseCursor::ResizeTopLeftBottomRight:
+                hCursor = LoadCursor(NULL, IDC_SIZENWSE);
+                break;
+            case MouseCursor::ResizeTopRightBottomLeft:
+                hCursor = LoadCursor(NULL, IDC_SIZENESW);
+                break;
         }
 
         auto window = static_cast<windows::Window*>(Application::Get()->GetWindow());

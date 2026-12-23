@@ -10,7 +10,9 @@ namespace se
         Arrow,
         IBeam,
         ResizeLeftRight,
-        ResizeUpDown
+        ResizeUpDown,
+        ResizeTopLeftBottomRight,
+        ResizeTopRightBottomLeft
     };
 
     class MouseCursorUtil

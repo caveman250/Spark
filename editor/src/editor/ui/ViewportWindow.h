@@ -20,6 +20,8 @@ namespace se::editor::ui
 
         const se::ui::Rect& GetViewportScreenspaceRect() const { return m_ViewportRect; }
         const ecs::Id& GetWindow() const { return m_Window; }
+        const ecs::Id& GetViewportImage() const { return m_Viewport; }
+        bool IsUIVisible() const { return m_UIVisible; }
 
 
     private:

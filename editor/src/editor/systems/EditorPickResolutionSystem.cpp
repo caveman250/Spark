@@ -4,6 +4,7 @@
 #include "EditorPointLightPickSystem.h"
 #include "EditorRectLightPickSystem.h"
 #include "EditorSpotLightPickSystem.h"
+#include "EditorUIPickSystem.h"
 #include "editor/singleton_components/EditorPickComponent.h"
 #include "editor/util/ViewportUtil.h"
 #include "engine/camera/ActiveCameraComponent.h"
@@ -19,7 +20,8 @@ namespace se::editor::systems
             .WithDependency<EditorPointLightPickSystem>()
             .WithDependency<EditorDirLightPickSystem>()
             .WithDependency<EditorSpotLightPickSystem>()
-            .WithDependency<EditorRectLightPickSystem>();
+            .WithDependency<EditorRectLightPickSystem>()
+            .WithDependency<EditorUIPickSystem>();
     }
 
     void EditorPickResolutionSystem::OnUpdate(const ecs::QueryResults& results)
@@ -37,6 +39,11 @@ namespace se::editor::systems
 
             std::ranges::sort(pickComp->results, [cameraComp](const singleton_components::EditorPickResult& a, const singleton_components::EditorPickResult& b)
             {
+                if (a.isUI != b.isUI)
+                {
+                    return a.isUI;
+                }
+
                 return math::MagnitudeSquared(cameraComp->pos - a.pos) < math::MagnitudeSquared(cameraComp->pos - b.pos);
             });
 
