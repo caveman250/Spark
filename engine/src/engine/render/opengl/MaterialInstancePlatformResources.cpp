@@ -170,7 +170,7 @@ namespace se::render::opengl
                 break;
             case asset::shader::ast::AstType::Sampler2D:
             {
-                EASY_BLOCK("asset::shader::ast::AstType::Sampler2D");
+                SPARK_PROFILE_BEGIN_BLOCK("asset::shader::ast::AstType::Sampler2D");
                 SPARK_ASSERT(count == 1, "Setting arrays of texture uniforms not supported.");
                 const auto& texture = *reinterpret_cast<const std::shared_ptr<asset::Texture>*>(value);
                 const auto& platformResource = texture->GetPlatformResource();
@@ -187,7 +187,7 @@ namespace se::render::opengl
             }
             case asset::shader::ast::AstType::Sampler2DReference:
             {
-                EASY_BLOCK("asset::shader::ast::AstType::Sampler2DReference");
+                SPARK_PROFILE_BEGIN_BLOCK("asset::shader::ast::AstType::Sampler2DReference");
                 SPARK_ASSERT(count == 1, "Setting arrays of texture uniforms not supported.");
                 const auto* texture = reinterpret_cast<const asset::AssetReference<asset::Texture>*>(value);
                 if (!texture->IsSet())

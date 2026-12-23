@@ -80,7 +80,7 @@ namespace se::render::systems
 
     void ShadowRenderSystem::OnRender(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("ShadowRenderSystem::OnRender");
+        SPARK_PROFILE_BEGIN_BLOCK("ShadowRenderSystem::OnRender");
         auto renderer = Renderer::Get<Renderer>();
         const auto updateMode = renderer->SupportsMultiThreadedRendering() ? ecs::UpdateMode::MultiThreaded : ecs::UpdateMode::SingleThreaded;
 

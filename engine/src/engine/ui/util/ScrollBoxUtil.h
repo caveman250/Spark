@@ -17,7 +17,13 @@ namespace se::ui::util
         ecs::Id scrollBoxEntity = ecs::InvalidEntity;
         ecs::Id scrollViewEntity = ecs::InvalidEntity;
         ecs::Id scrollBarEntity = ecs::InvalidEntity;
+        ecs::Id horizontalScrollBarEntity = ecs::InvalidEntity;
     };
 
-    NewScrollBox CreateScrollBox(const ecs::Id& scene);
+    // Space kept beside or below the scroll view for each scroll bar.
+    constexpr float ScrollBarGutterSize = 10.f;
+
+    NewScrollBox CreateScrollBox(const ecs::Id& scene,
+                                 bool verticalScrolling = true,
+                                 bool horizontalScrolling = false);
 }

@@ -1,11 +1,12 @@
 #include "PlatformRunLoop.h"
 
-#include "easy/profiler.h"
+#include "engine/profiling/Profiler.h"
 #include "engine/Application.h"
 #include "engine/debug/Graphics.h"
 #include "engine/input/InputComponent.h"
 #include "engine/render/Renderer.h"
 #include "platform/IWindow.h"
+#include "engine/threads/ThreadPool.h"
 
 namespace se
 {
@@ -29,16 +30,16 @@ namespace se
 
     void PlatformRunLoop::Shutdown()
     {
+        WaitForRender();
         const auto app = Application::Get();
         app->Shutdown();
-#if SPARK_ENABLE_PROFILING
-        profiler::dumpBlocksToFile(std::format("{}/save/profile.prof", APP_DIR).c_str());
-#endif
     }
 
     void PlatformRunLoop::Update()
     {
-        EASY_BLOCK("PlatformRunLoop::Update");
+        profiling::Profiler::Get().BeginFrame();
+        SPARK_PROFILE_BEGIN_BLOCK("PlatformRunLoop::Update");
+        WaitForRender();
         Application* app = Application::Get();
 
         render::Renderer::Get<render::Renderer>()->Update();
@@ -56,6 +57,48 @@ namespace se
 
         auto* window = app->GetWindow();
         window->SetLastContentScale(window->GetContentScale());
+    }
+
+    void PlatformRunLoop::WaitForRender()
+    {
+        if (!m_RenderJob)
+        {
+            return;
+        }
+
+        auto renderJob = std::move(m_RenderJob);
+        threads::ThreadPool::Get().Wait(renderJob);
+
+        RestoreRenderContextOnMain();
+    }
+
+    void PlatformRunLoop::SubmitRender(std::function<void()> present)
+    {
+        SPARK_PROFILE_BEGIN_BLOCK("PrepareFrame");
+        auto* renderer = render::Renderer::Get<render::Renderer>();
+        renderer->PrepareFrame();
+        SPARK_PROFILE_END_BLOCK
+
+        SPARK_PROFILE_BEGIN_BLOCK("ReleaseRenderContextOnMain");
+        ReleaseRenderContextOnMain();
+        SPARK_PROFILE_END_BLOCK
+
+        auto& threadPool = threads::ThreadPool::Get();
+        m_RenderJob = threadPool.CreateJobGroup();
+        SPARK_PROFILE_BEGIN_BLOCK("SubmitRender");
+        threadPool.SubmitRender(m_RenderJob, [this, renderer, present = std::move(present)]
+        {
+            BeginRenderOnWorker();
+            renderer->Render();
+            if (present)
+            {
+                present();
+            }
+            renderer->EndFrame();
+
+            EndRenderOnWorker();
+        });
+        SPARK_PROFILE_END_BLOCK
     }
 
     void PlatformRunLoop::RequestExit()

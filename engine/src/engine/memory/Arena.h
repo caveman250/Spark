@@ -1,6 +1,8 @@
 #pragma once
 #include "spark.h"
 
+#include <vector>
+
 namespace se::memory
 {
     struct ObjectRecord
@@ -37,10 +39,13 @@ namespace se::memory
         }
     };
 
+    // Allocations stay where they are until Reset. When a block fills up, another one is added.
     class Arena
     {
     public:
         Arena(size_t capacity = 65535);
+        Arena(const Arena&) = delete;
+        Arena& operator=(const Arena&) = delete;
         ~Arena();
         template <typename T, typename... Args>
         T* Alloc(Args &&... args);
@@ -55,8 +60,12 @@ namespace se::memory
 
     private:
         void ReleaseObjects() const;
+        char* Allocate(size_t size);
+        void FreeFullBlocks();
 
         char* m_Arena;
+        std::vector<char*> m_FullBlocks = {};
+        size_t m_BlockSize = 0; // in chars
         ObjectRecord* m_ObjectRecordsBegin = nullptr;
         size_t m_Current = 0; // in chars
         size_t m_Capacity = 0; // in chars
@@ -65,17 +74,14 @@ namespace se::memory
     template <typename T, typename ... Args>
     T* Arena::Alloc(Args &&... args)
     {
-        if (!SPARK_VERIFY(m_Current + sizeof(T) < m_Capacity))
+        char* item = Allocate(sizeof(T));
+        char* recordMemory = item ? Allocate(sizeof(ObjectRecordTemplated<T>)) : nullptr;
+        if (!recordMemory)
         {
             return nullptr;
         }
 
-        char* item = m_Arena + m_Current;
-        m_Current += sizeof(T);
-
-        char* recordMemory = m_Arena + m_Current;
         ObjectRecordTemplated<T>* record = new (recordMemory) ObjectRecordTemplated<T>();
-        m_Current += sizeof(ObjectRecordTemplated<T>);
         record->next = m_ObjectRecordsBegin;
         record->objects_begin = item;
         record->objects_count = 1;
@@ -87,17 +93,14 @@ namespace se::memory
     template<typename BaseClass>
     void* Arena::AllocUninitialized(size_t size)
     {
-        if (!SPARK_VERIFY(m_Current + size < m_Capacity))
+        char* item = Allocate(size);
+        char* recordMemory = item ? Allocate(sizeof(ObjectRecordTemplated<BaseClass>)) : nullptr;
+        if (!recordMemory)
         {
             return nullptr;
         }
 
-        char* item = m_Arena + m_Current;
-        m_Current += size;
-
-        char* recordMemory = m_Arena + m_Current;
         ObjectRecordTemplated<BaseClass>* record = new (recordMemory) ObjectRecordTemplated<BaseClass>();
-        m_Current += sizeof(ObjectRecord);
         record->next = m_ObjectRecordsBegin;
         record->objects_begin = item;
         record->objects_count = 1;
@@ -109,17 +112,14 @@ namespace se::memory
     template <typename T>
     T* Arena:: Alloc(size_t n)
     {
-        if (!SPARK_VERIFY(m_Current + (n * sizeof(T)) <= m_Capacity))
+        char* item = Allocate(n * sizeof(T));
+        char* recordMemory = item ? Allocate(sizeof(ObjectRecordTemplated<T>)) : nullptr;
+        if (!recordMemory)
         {
             return nullptr;
         }
 
-        char* item = m_Arena + m_Current;
-        m_Current += n * sizeof(T);
-
-        char* recordMemory = m_Arena + m_Current;
         ObjectRecordTemplated<T>* record = new (recordMemory) ObjectRecordTemplated<T>();
-        m_Current += sizeof(ObjectRecord);
         record->next = m_ObjectRecordsBegin;
         record->objects_begin = item;
         record->objects_count = static_cast<uint32_t>(n);

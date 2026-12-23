@@ -2,7 +2,7 @@
 
 #include "engine/threads/util/ThreadUtil.h"
 #include "DeferredOpenGLOperations.h"
-#include "easy/profiler.h"
+#include "engine/profiling/Profiler.h"
 
 #if OPENGL_RENDERER
 
@@ -29,7 +29,7 @@ namespace se::render::opengl
     {
         if (threads::util::IsMainThread())
         {
-            EASY_FUNCTION();
+            SPARK_PROFILE_FUNCTION();
             glGenBuffers(1, &m_Resource);
             GL_CHECK_ERROR()
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_Resource);

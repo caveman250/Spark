@@ -1,7 +1,7 @@
 #include "InputSystem.h"
 
 #include "InputComponent.h"
-#include "easy/profiler.h"
+#include "engine/profiling/Profiler.h"
 
 namespace se::input
 {
@@ -13,7 +13,7 @@ namespace se::input
 
     void InputSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("InputSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("InputSystem::OnUpdate");
 
         ecs::ForEachArcheType(results, ecs::UpdateMode::SingleThreaded, true, [](const ecs::SystemUpdateData& updateData)
         {

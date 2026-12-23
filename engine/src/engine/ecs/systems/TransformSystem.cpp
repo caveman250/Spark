@@ -1,7 +1,7 @@
 #include "TransformSystem.h"
 
 #include "spark.h"
-#include "easy/profiler.h"
+#include "engine/profiling/Profiler.h"
 #include "engine/Application.h"
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/ecs/util/SystemUtil.h"
@@ -20,7 +20,7 @@ namespace se::ecs::systems
 
     void TransformSystem::OnUpdate(const QueryResults& results)
     {
-        EASY_BLOCK("TransformSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("TransformSystem::OnUpdate");
 
         ForEachArcheType(results, UpdateMode::MultiThreaded, false, [](const SystemUpdateData& updateData)
         {

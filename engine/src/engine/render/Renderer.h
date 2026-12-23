@@ -75,6 +75,7 @@ namespace se::render
 
         void Update();
 
+        virtual void PrepareFrame() {}
         virtual void Render();
         virtual void EndFrame();
 

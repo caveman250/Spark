@@ -28,7 +28,7 @@ namespace se::ui
                                          int layer,
                                          T*)
         {
-            EASY_FUNCTION();
+            SPARK_PROFILE_FUNCTION();
             DoLayoutChildren(world, system, entity, layer, thisRect);
         }
     };

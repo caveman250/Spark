@@ -9,7 +9,7 @@
 #include "engine/asset/shader/ast/TypeUtil.h"
 #include "TextureResource.h"
 #import <Metal/Metal.h>
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 #import "engine/render/metal/MetalTypeUtil.h"
 
 namespace se::render
@@ -35,7 +35,7 @@ namespace se::render::metal
                                                             asset::texture::Format colorFormat,
                                                             asset::texture::Format depthFormat)
     {
-        EASY_FUNCTION();
+        SPARK_PROFILE_FUNCTION();
 
         auto device = Renderer::Get<metal::MetalRenderer>()->GetDevice();
 

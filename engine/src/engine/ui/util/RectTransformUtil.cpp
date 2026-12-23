@@ -186,7 +186,7 @@ namespace se::ui::util
     void InvalidateParent(const ecs::Id& entity,
                             const ecs::System* system)
     {
-        EASY_BLOCK("InvalidateParent");
+        SPARK_PROFILE_BEGIN_BLOCK("InvalidateParent");
         const auto world = Application::Get()->GetWorld();
         auto currentEntity = entity;
         const auto dec = ecs::HeirachyQueryDeclaration()

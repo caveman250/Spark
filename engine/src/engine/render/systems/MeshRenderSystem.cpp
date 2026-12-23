@@ -29,7 +29,7 @@ namespace se::render::systems
 
     void MeshRenderSystem::OnRender(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("MeshRenderSystem::OnRender");
+        SPARK_PROFILE_BEGIN_BLOCK("MeshRenderSystem::OnRender");
         auto renderer = Renderer::Get<Renderer>();
         const auto updateMode = renderer->SupportsMultiThreadedRendering() ? ecs::UpdateMode::MultiThreaded : ecs::UpdateMode::SingleThreaded;
 
@@ -60,7 +60,7 @@ namespace se::render::systems
 
                 if (const auto& material = meshComp.materialInstance)
                 {
-                    EASY_BLOCK("Set Uniforms")
+                    SPARK_PROFILE_BEGIN_BLOCK("Set Uniforms")
 
                     math::Mat4 inverseModel = transform.worldTransform;
                     inverseModel = math::Inverse(inverseModel);

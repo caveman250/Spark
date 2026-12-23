@@ -14,7 +14,9 @@ namespace se::render::metal
         ~MetalRenderer() override;
         RenderAPI GetRenderAPIType() const override { return RenderAPI::Metal; }
         void Init() override;
+        void PrepareFrame() override;
         void Render() override;
+        void EndFrame() override;
         bool SupportsMultiThreadedRendering() const override;
 
         void BeginDebugEvent(const char* name) override;
@@ -31,6 +33,7 @@ namespace se::render::metal
         MTLDevicePtr m_Device = nullptr;
         MTLCommandQueuePtr m_CommandQueue = nullptr;
         MTLCommandBufferPtr m_CommandBuffer = nullptr;
+        MTLDrawablePtr m_FrameDrawable = nullptr;
         MTLRenderCommandEncoderPtr m_CommandEncoder = nullptr;
         MTLRenderPassDescriptorPtr m_CurrentRenderPassDescriptor = nullptr;
     };

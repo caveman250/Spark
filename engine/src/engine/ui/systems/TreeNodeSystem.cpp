@@ -18,7 +18,7 @@ namespace se::ui::systems
 
     void TreeNodeSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("TreeNodeSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("TreeNodeSystem::OnUpdate");
 
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [this](const ecs::SystemUpdateData& updateData)
         {

@@ -1,7 +1,7 @@
 #include "spark.h"
 
 #include "TitleBarSystem.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
 #include "engine/ui/systems/UIMouseInputSystem.h"
@@ -23,7 +23,7 @@ namespace se::ui::systems
 
     void TitleBarSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("TitleBarSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("TitleBarSystem::OnUpdate");
 
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [](const ecs::SystemUpdateData& updateData)
         {

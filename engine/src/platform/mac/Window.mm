@@ -57,7 +57,7 @@ namespace se::mac
         [m_View setDepthStencilPixelFormat:MTLPixelFormatDepth16Unorm];
         [m_View setClearDepth:1.f];
         [m_View setDrawableSize:CGSize { static_cast<double>(resX), static_cast<double>(resY) } ];
-        [m_View setPreferredFramesPerSecond: 240];
+        [m_View setPreferredFramesPerSecond: 120];
         m_ContentScale = [[m_View layer] contentsScale];
 
         NSRect viewport = [m_View bounds];

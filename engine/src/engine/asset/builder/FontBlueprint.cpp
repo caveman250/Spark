@@ -8,7 +8,6 @@
 #include "engine/asset/texture/Texture.h"
 #include "engine/ui/FloatRect.h"
 #include "engine/asset/builder/util/Bitmap.h"
-#include "engine/threads/ParallelForEach.h"
 
 namespace se::asset::builder
 {

@@ -39,7 +39,7 @@ namespace se::asset
         if (fontSize > builder::FontBlueprint::BitmapCutoffSize)
         {
             auto it = m_SDFCharData.find(c);
-            if (!SPARK_VERIFY(it != m_SDFCharData.end()))
+            if (it == m_SDFCharData.end())
             {
                 static CharData nullCharData = {};
                 return nullCharData;
@@ -51,7 +51,7 @@ namespace se::asset
         {
             const auto& map = m_BitmapCharData.at(fontSize);
             auto it = map.find(c);
-            if (!SPARK_VERIFY(it != map.end()))
+            if (it == map.end())
             {
                 static CharData nullCharData = {};
                 return nullCharData;

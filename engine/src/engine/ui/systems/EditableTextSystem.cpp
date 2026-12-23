@@ -602,7 +602,7 @@ namespace se::ui::systems
 
     void EditableTextSystem::OnRender([[maybe_unused]] const ecs::QueryResults& results)
     {
-        EASY_BLOCK("EditableTextSystem::OnRender");
+        SPARK_PROFILE_BEGIN_BLOCK("EditableTextSystem::OnRender");
 
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [](const ecs::SystemUpdateData& updateData)
         {

@@ -1,7 +1,7 @@
 #include "Material.h"
 
 #include "Renderer.h"
-#include "easy/profiler.h"
+#include "engine/profiling/Profiler.h"
 #include "engine/asset/shader/ast/NameGenerator.h"
 #include "engine/asset/shader/ast/ShaderCompileContext.h"
 #include "engine/asset/shader/compiler/ShaderCompiler.h"
@@ -10,7 +10,7 @@ namespace se::render
 {
     void Material::Bind(const VertexBuffer& vb)
     {
-        EASY_FUNCTION();
+        SPARK_PROFILE_FUNCTION();
         const auto renderer = Renderer::Get<Renderer>();
         const auto boundMat = renderer->GetBoundMaterial();
         if (boundMat == this)

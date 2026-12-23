@@ -2,12 +2,18 @@
 
 #include "spark.h"
 #include "Widgets.generated.h"
+#include "engine/ui/Visibility.h"
 
 namespace se::ecs
 {
     class System;
     struct HeirachyQueryDeclaration;
     class SystemUpdateData;
+}
+
+namespace se::ui::components
+{
+    struct WidgetComponent;
 }
 
 namespace se::ui::util

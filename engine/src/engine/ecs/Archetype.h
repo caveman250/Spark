@@ -11,13 +11,6 @@ namespace se::ecs
     typedef std::bitset<NumComponents> Type;
     typedef std::vector<Id> TypeVector;
 
-    struct Archetype;
-    struct ArchetypeEdge
-    {
-        Archetype* add = nullptr;
-        Archetype* remove = nullptr;
-    };
-
     struct Archetype
     {
         Id id;
@@ -25,6 +18,5 @@ namespace se::ecs
         TypeVector typeVector;
         std::vector<Id> entities;
         std::vector<ComponentList> components;
-        std::unordered_map<Id, ArchetypeEdge> edges;
     };
 }

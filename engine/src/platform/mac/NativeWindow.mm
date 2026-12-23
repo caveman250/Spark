@@ -133,9 +133,13 @@
     auto inputComp = app->GetWorld()->GetSingletonComponent<se::input::InputComponent>();
     inputComp->mouseScrollDelta = [event scrollingDeltaY];
 
+    auto window = app->GetWindow();
+    const auto contentScale = window ? window->GetContentScale() : 1.f;
+
     se::input::MouseEvent mouseEvent;
     mouseEvent.button = se::input::MouseButton::None;
     mouseEvent.scrollDelta = -inputComp->mouseScrollDelta;
+    mouseEvent.horizontalScrollDelta = [event scrollingDeltaX] * contentScale;
     inputComp->mouseEvents.push_back(mouseEvent);
 }
 

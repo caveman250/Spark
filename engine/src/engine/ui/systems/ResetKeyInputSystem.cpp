@@ -3,7 +3,7 @@
 #include "ResetKeyInputSystem.h"
 
 #include "engine/input/InputSystem.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 #include "engine/ui/components/KeyInputComponent.h"
 
 using namespace se;
@@ -20,7 +20,7 @@ namespace se::ui::systems
 
     void ResetKeyInputSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("ResetKeyInputSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("ResetKeyInputSystem::OnUpdate");
 
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [](const ecs::SystemUpdateData& updateData)
         {

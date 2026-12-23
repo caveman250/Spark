@@ -1,7 +1,7 @@
 #include "GenerateNavmeshSystem.h"
 
 #include "spark.h"
-#include "easy/profiler.h"
+#include "engine/profiling/Profiler.h"
 #include "engine/Application.h"
 #include "engine/ecs/components/MeshComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
@@ -29,7 +29,7 @@ namespace se::navigation::systems
 
     void GenerateNavmeshSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("GenerateNavmeshSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("GenerateNavmeshSystem::OnUpdate");
 
         std::vector<geo::OBB> obbs = {};
         auto* navMesh = results.updateData.GetSingletonComponent<singleton_components::NavMeshComponent>();

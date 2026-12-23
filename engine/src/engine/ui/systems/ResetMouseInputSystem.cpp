@@ -4,7 +4,7 @@
 
 #include "engine/input/InputSystem.h"
 #include "engine/input/InputUtil.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 
 #include "engine/input/InputComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
@@ -32,7 +32,7 @@ namespace se::ui::systems
 
     void ResetMouseInputSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("ResetMouseInputSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("ResetMouseInputSystem::OnUpdate");
 
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [](const ecs::SystemUpdateData& updateData)
         {

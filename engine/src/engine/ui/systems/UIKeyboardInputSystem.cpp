@@ -4,7 +4,7 @@
 
 #include "ResetKeyInputSystem.h"
 #include "engine/input/InputUtil.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 #include "engine/ui/components/WidgetComponent.h"
 #include "engine/input/InputComponent.h"
 
@@ -25,7 +25,7 @@ namespace se::ui::systems
 
     void UIKeyboardInputSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("UIKeyboardInputSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("UIKeyboardInputSystem::OnUpdate");
 
         auto* world = Application::Get()->GetWorld();
         ecs::ForEachArcheType(results, ecs::UpdateMode::SingleThreaded, false, [this, world](const ecs::SystemUpdateData& updateData)

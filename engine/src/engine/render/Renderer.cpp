@@ -2,7 +2,7 @@
 
 #include "FrameBuffer.h"
 #include "engine/Application.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 
 #include "engine/camera/ActiveCameraComponent.h"
 #include "opengl/OpenGLRenderer.h"
@@ -61,7 +61,7 @@ namespace se::render
 
     void Renderer::Update()
     {
-        EASY_BLOCK("Renderer::Update");
+        SPARK_PROFILE_BEGIN_BLOCK("Renderer::Update");
         m_LightSetup.Reset();
         m_DefaultRenderGroup = AllocRenderGroup(render::RenderStage::Main3D, 0);
         Submit<commands::Clear>(true, true, math::Vec4(0.1f, 0.1f, 0.1f, 1.f));
@@ -69,7 +69,7 @@ namespace se::render
 
     void Renderer::Render()
     {
-        EASY_BLOCK("Renderer::Render");
+        SPARK_PROFILE_BEGIN_BLOCK("Renderer::Render");
         SortDrawCommands();
         ExecuteDrawCommands();
     }
@@ -104,7 +104,7 @@ namespace se::render
 
     void Renderer::SortDrawCommands()
     {
-        EASY_FUNCTION();
+        SPARK_PROFILE_FUNCTION();
         auto* activeCameraComp = Application::Get()->GetWorld()->GetSingletonComponent<camera::ActiveCameraComponent>();
         for (auto &group: m_RenderGroups)
         {
@@ -130,10 +130,10 @@ namespace se::render
 
     void Renderer::ExecuteDrawCommands()
     {
-        EASY_FUNCTION();
+        SPARK_PROFILE_FUNCTION();
         std::vector<render::FrameBuffer*> frameBuffers = {};
 
-        EASY_BLOCK("Sort Draw Calls")
+        SPARK_PROFILE_BEGIN_BLOCK("Sort Draw Calls")
         std::ranges::sort(m_RenderGroups, [](const RenderGroup& lhs, const RenderGroup& rhs)
         {
             if (lhs.stage != rhs.stage)
@@ -148,9 +148,9 @@ namespace se::render
 
             return lhs.layer < rhs.layer;
         });
-        EASY_END_BLOCK
+        SPARK_PROFILE_END_BLOCK
 
-        EASY_BLOCK("Prepare framebuffers")
+        SPARK_PROFILE_BEGIN_BLOCK("Prepare framebuffers")
         for (int i = static_cast<int>(m_RenderGroups.size()) - 1; i >= 0; --i)
         {
             auto* frameBuffer = m_RenderGroups[i].frameBuffer.get();
@@ -164,11 +164,11 @@ namespace se::render
         {
             frameBuffer->PreRender();
         }
-        EASY_END_BLOCK
+        SPARK_PROFILE_END_BLOCK
 
         for (int i = static_cast<int>(m_RenderGroups.size()) - 1; i >= 0; --i)
         {
-            EASY_BLOCK("Render Group")
+            SPARK_PROFILE_BEGIN_BLOCK("Render Group")
             auto& renderGroup = m_RenderGroups[i];
             m_ActiveRenderGroup = i;
             m_CachedRenderState = {};
@@ -189,7 +189,7 @@ namespace se::render
             BeginDebugEvent(groupName);
             if (renderGroup.frameBuffer)
             {
-                EASY_BLOCK("Bind Framebuffer")
+                SPARK_PROFILE_BEGIN_BLOCK("Bind Framebuffer")
                 renderGroup.frameBuffer->Bind();
             }
             if (renderGroup.viewport)
@@ -204,19 +204,19 @@ namespace se::render
 
             if (renderGroup.frameBuffer)
             {
-                EASY_BLOCK("Unbind Framebuffer")
+                SPARK_PROFILE_BEGIN_BLOCK("Unbind Framebuffer")
                 renderGroup.frameBuffer->UnBind();
             }
-            EASY_END_BLOCK
+            SPARK_PROFILE_END_BLOCK
             EndDebugEvent();
         }
 
-        EASY_BLOCK("Commit framebuffers")
+        SPARK_PROFILE_BEGIN_BLOCK("Commit framebuffers")
         for (const auto& frameBuffer : frameBuffers)
         {
             frameBuffer->Commit();
         }
-        EASY_END_BLOCK
+        SPARK_PROFILE_END_BLOCK
     }
 
     void Renderer::Submit(size_t group, commands::RenderCommand *renderCommand)

@@ -17,6 +17,8 @@ namespace se::render::metal
 
     MetalRenderer::~MetalRenderer()
     {
+        [m_FrameDrawable release];
+        [m_CurrentRenderPassDescriptor release];
         [m_Device release];
         [m_CommandQueue release];
     }
@@ -27,31 +29,73 @@ namespace se::render::metal
         m_CommandQueue = [m_Device newCommandQueue];
     }
 
-    void MetalRenderer::Render()
+    void MetalRenderer::PrepareFrame()
     {
-        EASY_BLOCK("MetalRenderer::Render");
-        m_CommandBuffer = [m_CommandQueue commandBuffer];
+        SPARK_PROFILE_BEGIN_BLOCK("release");
+        [m_CurrentRenderPassDescriptor release];
+        m_CurrentRenderPassDescriptor = nil;
+        [m_FrameDrawable release];
+        m_FrameDrawable = nil;
+        SPARK_PROFILE_END_BLOCK
 
         auto macWindow = static_cast<se::mac::Window*>(Application::Get()->GetWindow());
         auto nativeWindow = macWindow->GetNativeWindow();
         auto view = [nativeWindow contentView];
-        EASY_BLOCK("Create Command Encoder");
-        m_CurrentRenderPassDescriptor = [view currentRenderPassDescriptor];
-        m_CommandEncoder = [m_CommandBuffer renderCommandEncoderWithDescriptor:m_CurrentRenderPassDescriptor];
-        EASY_END_BLOCK;
+        SPARK_PROFILE_BEGIN_BLOCK("Aquire render pass descriptor");
+        m_CurrentRenderPassDescriptor = [[view currentRenderPassDescriptor] retain];
+        SPARK_PROFILE_END_BLOCK
+        SPARK_PROFILE_BEGIN_BLOCK("Aquire frame drawable");
+        m_FrameDrawable = [[view currentDrawable] retain];
+        SPARK_PROFILE_END_BLOCK
+    }
 
-        EASY_BLOCK("Set Render State");
-        [m_CommandEncoder setFrontFacingWinding:MTLWindingCounterClockwise];
-        EASY_END_BLOCK;
+    void MetalRenderer::Render()
+    {
+        @autoreleasepool
+        {
+            SPARK_PROFILE_BEGIN_BLOCK("MetalRenderer::Render");
+            if (!m_FrameDrawable || !m_CurrentRenderPassDescriptor)
+            {
+                [m_CurrentRenderPassDescriptor release];
+                m_CurrentRenderPassDescriptor = nil;
+                [m_FrameDrawable release];
+                m_FrameDrawable = nil;
+                return;
+            }
 
-        Renderer::Render();
+            m_CommandBuffer = [[m_CommandQueue commandBuffer] retain];
+            SPARK_PROFILE_BEGIN_BLOCK("Create Command Encoder");
+            m_CommandEncoder = [m_CommandBuffer renderCommandEncoderWithDescriptor:m_CurrentRenderPassDescriptor];
+            SPARK_PROFILE_END_BLOCK;
 
-        EASY_BLOCK("End Encoding");
-        [m_CommandEncoder endEncoding];
-        [m_CommandBuffer presentDrawable:[view currentDrawable]];
-        [m_CommandBuffer commit];
-        m_CachedRenderState = {};
-        EASY_END_BLOCK;
+            SPARK_PROFILE_BEGIN_BLOCK("Set Render State");
+            [m_CommandEncoder setFrontFacingWinding:MTLWindingCounterClockwise];
+            SPARK_PROFILE_END_BLOCK;
+
+            Renderer::Render();
+
+            SPARK_PROFILE_BEGIN_BLOCK("End Encoding");
+            [m_CommandEncoder endEncoding];
+            [m_CommandBuffer presentDrawable:m_FrameDrawable];
+            [m_CommandBuffer commit];
+            [m_CommandBuffer release];
+            m_CommandBuffer = nil;
+            [m_CurrentRenderPassDescriptor release];
+            m_CurrentRenderPassDescriptor = nil;
+            [m_FrameDrawable release];
+            m_FrameDrawable = nil;
+            m_CommandEncoder = nil;
+            m_CachedRenderState = {};
+            SPARK_PROFILE_END_BLOCK;
+        }
+    }
+
+    void MetalRenderer::EndFrame()
+    {
+        @autoreleasepool
+        {
+            Renderer::EndFrame();
+        }
     }
 
     MTLRenderCommandEncoderPtr MetalRenderer::GetCurrentCommandEncoder() const

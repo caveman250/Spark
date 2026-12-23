@@ -2,7 +2,7 @@
 #include "Material.h"
 #include "MaterialInstancePlatformResources.h"
 #include "Renderer.h"
-#include "easy/profiler.h"
+#include "engine/profiling/Profiler.h"
 
 namespace se::render
 {
@@ -16,7 +16,7 @@ namespace se::render
 
     void MaterialInstance::Bind(const VertexBuffer& vb)
     {
-        EASY_FUNCTION();
+        SPARK_PROFILE_FUNCTION();
 
         const auto& material = GetMaterial();
         material->Bind(vb);
@@ -30,7 +30,7 @@ namespace se::render
             }
             m_CachedLightSetup = material->GetCachedLightSetup();
 
-            EASY_BLOCK("Apply Lights");
+            SPARK_PROFILE_BEGIN_BLOCK("Apply Lights");
 
             const auto& lightSetup = Renderer::Get<Renderer>()->GetLightSetup();
             std::vector<math::Vec3> dir;
@@ -106,7 +106,7 @@ namespace se::render
 
         if (m_UniformStorage.IsStale())
         {
-            EASY_BLOCK("Apply Uniforms");
+            SPARK_PROFILE_BEGIN_BLOCK("Apply Uniforms");
             m_UniformStorage.Apply(this);
         }
 

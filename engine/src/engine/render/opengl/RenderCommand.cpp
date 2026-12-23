@@ -12,7 +12,7 @@ namespace se::render::commands
 {
     void Clear::Execute()
     {
-        EASY_BLOCK("Clear");
+        SPARK_PROFILE_BEGIN_BLOCK("Clear");
         GLbitfield mask = 0;
         if (m_ClearColour)
         {
@@ -31,7 +31,7 @@ namespace se::render::commands
 
     void SubmitGeo::Execute()
     {
-        EASY_BLOCK("SubmitGeo");
+        SPARK_PROFILE_BEGIN_BLOCK("SubmitGeo");
         m_MaterialInstance->Bind(*m_VertBuffer);
         m_VertBuffer->Bind();
         m_IndexBuffer->Bind();
@@ -44,7 +44,7 @@ namespace se::render::commands
 
     void SubmitUI::Execute()
     {
-        EASY_BLOCK("SubmitUI");
+        SPARK_PROFILE_BEGIN_BLOCK("SubmitUI");
         m_MaterialInstance->Bind(*m_VertBuffer);
         m_VertBuffer->Bind();
         m_IndexBuffer->Bind();
@@ -57,7 +57,7 @@ namespace se::render::commands
 
     void PushScissor::Execute()
     {
-        EASY_BLOCK("PushScissor");
+        SPARK_PROFILE_BEGIN_BLOCK("PushScissor");
 
         auto renderer = Renderer::Get<Renderer>();
 
@@ -86,7 +86,7 @@ namespace se::render::commands
 
     void PopScissor::Execute()
     {
-        EASY_BLOCK("PopScissor");
+        SPARK_PROFILE_BEGIN_BLOCK("PopScissor");
 
         auto renderer = Renderer::Get<Renderer>();
         auto ret = renderer->PopScissor();

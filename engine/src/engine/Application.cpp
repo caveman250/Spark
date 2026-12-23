@@ -28,7 +28,7 @@
 #include "geo/singleton_components/CollisionComponent.h"
 #include "navigation/singleton_components/NavMeshComponent.h"
 #include "platform/MouseCursorUtil.h"
-#include "threads/util/ThreadUtil.h"
+#include "threads/ThreadPool.h"
 
 namespace se
 {
@@ -42,7 +42,7 @@ namespace se
 
     void Application::Init()
     {
-        threads::util::SetMainThread(std::this_thread::get_id());
+        threads::ThreadPool::Get().Start();
 
 #if SPARK_EDITOR
         io::VFS::Get().Mount(std::format("{}/{}", ENGINE_DIR, "engine_assets"), "/engine_source_assets", false);
@@ -121,7 +121,11 @@ namespace se
 
     void Application::Shutdown()
     {
+#if SPARK_EDITOR
+        m_Editor.Shutdown();
+#endif
         MouseCursorUtil::FreeCursors();
+        threads::ThreadPool::Get().Shutdown();
     }
 
     math::IntVec2 Application::GetGameViewportSize()
@@ -135,7 +139,7 @@ namespace se
 
     void Application::Update()
     {
-        EASY_BLOCK("Application::Update");
+        SPARK_PROFILE_BEGIN_BLOCK("Application::Update");
         const auto now = std::chrono::system_clock::now();
         const std::chrono::duration<float> elapsed_seconds = now - m_TimeLastFrame;
         m_DeltaTime = elapsed_seconds.count();
@@ -151,7 +155,7 @@ namespace se
 
     void Application::Render()
     {
-        EASY_BLOCK("Application::Render");
+        SPARK_PROFILE_BEGIN_BLOCK("Application::Render");
 
 #if SPARK_EDITOR
         m_Editor.Render();

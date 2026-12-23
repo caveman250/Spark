@@ -3,7 +3,7 @@
 #include "spark.h"
 #include "UIMouseInputSystem.h"
 #include "engine/Application.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 #include "engine/render/MaterialInstance.h"
 #include "engine/time/TimeUtil.h"
 #include "engine/ui/components/ImageComponent.h"
@@ -28,7 +28,7 @@ namespace se::ui::systems
 
     void ButtonSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("ButtonSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("ButtonSystem::OnUpdate");
 
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [](const ecs::SystemUpdateData& updateData)
         {

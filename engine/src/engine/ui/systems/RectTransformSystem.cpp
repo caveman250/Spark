@@ -1,11 +1,12 @@
 #include "RectTransformSystem.h"
 
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 
 #include "RootRectTransformSystem.h"
 #include "Widgets.generated.h"
 #include "engine/Application.h"
 #include "engine/ecs/util/SystemUtil.h"
+#include "engine/ui/components/ScrollBoxComponent.h"
 #include "engine/ui/util/RectTransformUtil.h"
 
 using namespace se;
@@ -18,13 +19,14 @@ namespace se::ui::systems
         return ecs::SystemDeclaration("RectTransformSystem")
                     .WithComponent<ui::components::RectTransformComponent>()
                     .WithVariantComponent<SPARK_WIDGET_TYPES_WITH_NULLTYPE>(ecs::ComponentMutability::Mutable)
+                    .WithHeirachyQuery<const components::ScrollBoxComponent>()
                     .WithHeirachyQuery<components::WidgetComponent>()
                     .WithDependency<RootRectTransformSystem>();
     }
 
     void RectTransformSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("RectTransformSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("RectTransformSystem::OnUpdate");
         auto world = Application::Get()->GetWorld();
 
         ecs::ForEachArcheType(results, ecs::UpdateMode::SingleThreaded, false, [this, world](const ecs::SystemUpdateData& updateData)
@@ -32,15 +34,30 @@ namespace se::ui::systems
             const auto& entities = updateData.GetEntities();
             auto* transform = updateData.GetComponentArray<components::RectTransformComponent>();
 
-            std::visit([this, &updateData, entities, world, transform](auto&& value)
+            std::vector<size_t> dirty;
+            for (size_t i = 0; i < entities.size(); ++i)
             {
-                ecs::util::ParallelForEachEntity(updateData,
-                [this, world, entities, transform, value](size_t i)
+                if (transform[i].needsLayout && world->HasComponent<ParentComponent>(entities[i]))
                 {
-                    const auto& entity = entities[i];
+                    dirty.push_back(i);
+                }
+            }
+
+            if (dirty.empty())
+            {
+                return;
+            }
+
+            std::visit([this, &dirty, &entities, world, transform](auto&& value)
+            {
+                ecs::util::ParallelForEachIndex(dirty.size(),
+                [this, world, &dirty, &entities, transform, value](size_t dirtyIndex)
+                {
+                    const auto i = dirty[dirtyIndex];
                     auto& trans = transform[i];
 
-                    if (trans.needsLayout && world->HasComponent<ParentComponent>(entity))
+                    // Laying out another entity may have already handled this one.
+                    if (trans.needsLayout)
                     {
                         Layout::LayoutWidgetChildren(world, this, entities[i], trans, trans.layer, value + i);
                         trans.needsLayout = false;

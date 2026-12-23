@@ -2,6 +2,7 @@
 
 #include "UpdateMode.h"
 #include "engine/Application.h"
+#include "engine/threads/ThreadPool.h"
 
 namespace se::ecs
 {
@@ -54,7 +55,7 @@ namespace se::ecs
         bool force,
         Func&& func)
     {
-        EASY_BLOCK("ForEachArcheType");
+        SPARK_PROFILE_BEGIN_BLOCK("ForEachArcheType");
         auto world = Application::Get()->GetWorld();
         auto runOnArchetype = [&queryResults, func, world](const QueryArchetype& archetype) mutable
         {
@@ -85,12 +86,30 @@ namespace se::ecs
                 }
                 break;
             case UpdateMode::MultiThreaded:
-                threads::ParallelForEach(queryResults.archetypes, runOnArchetype);
-                break;
-        }
-        EASY_END_BLOCK
+            {
+                // Not worth a trip through the queue.
+                if (queryResults.archetypes.size() == 1)
+                {
+                    runOnArchetype(queryResults.archetypes.front());
+                    break;
+                }
 
-        EASY_BLOCK("Run on empty");
+                auto& threadPool = threads::ThreadPool::Get();
+                auto group = threadPool.CreateJobGroup();
+                for (const auto& archetype: queryResults.archetypes)
+                {
+                    threadPool.Submit(group, [&runOnArchetype, &archetype]
+                    {
+                        runOnArchetype(archetype);
+                    });
+                }
+                threadPool.Wait(group);
+                break;
+            }
+        }
+        SPARK_PROFILE_END_BLOCK
+
+        SPARK_PROFILE_BEGIN_BLOCK("Run on empty");
         if (force && queryResults.archetypes.empty())
         {
             auto updateDataCopy = queryResults.updateData;
@@ -102,6 +121,6 @@ namespace se::ecs
             }
             func(updateDataCopy);
         }
-        EASY_END_BLOCK
+        SPARK_PROFILE_END_BLOCK
     }
 }

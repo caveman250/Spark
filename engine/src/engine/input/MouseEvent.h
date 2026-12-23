@@ -19,9 +19,13 @@ namespace se::input
         SPARK_MEMBER()
         int scrollDelta = 0;
 
+        SPARK_MEMBER()
+        float horizontalScrollDelta = 0.f;
+
         bool operator==(const MouseEvent& rhs) const
         {
-            return button == rhs.button && state == rhs.state && scrollDelta == rhs.scrollDelta;
+            return button == rhs.button && state == rhs.state && scrollDelta == rhs.scrollDelta &&
+                   horizontalScrollDelta == rhs.horizontalScrollDelta;
         }
     };
 }

@@ -24,6 +24,42 @@ namespace se::linux
     {
     }
 
+    void LinuxRunLoop::ReleaseRenderContextOnMain()
+    {
+        auto* window = static_cast<Window*>(m_Window);
+        if (SDL_GL_MakeCurrent(window->GetSDLWindow(), nullptr) != 0)
+        {
+            throw std::runtime_error(SDL_GetError());
+        }
+    }
+
+    void LinuxRunLoop::BeginRenderOnWorker()
+    {
+        auto* window = static_cast<Window*>(m_Window);
+        if (SDL_GL_MakeCurrent(window->GetSDLWindow(), window->GetGLContext()) != 0)
+        {
+            throw std::runtime_error(SDL_GetError());
+        }
+    }
+
+    void LinuxRunLoop::EndRenderOnWorker()
+    {
+        auto* window = static_cast<Window*>(m_Window);
+        if (SDL_GL_MakeCurrent(window->GetSDLWindow(), nullptr) != 0)
+        {
+            throw std::runtime_error(SDL_GetError());
+        }
+    }
+
+    void LinuxRunLoop::RestoreRenderContextOnMain()
+    {
+        auto* window = static_cast<Window*>(m_Window);
+        if (SDL_GL_MakeCurrent(window->GetSDLWindow(), window->GetGLContext()) != 0)
+        {
+            throw std::runtime_error(SDL_GetError());
+        }
+    }
+
     void LinuxRunLoop::Run()
     {
         Init();
@@ -55,6 +91,7 @@ namespace se::linux
 
     void LinuxRunLoop::Update()
     {
+        WaitForRender();
         auto app = Application::Get();
         auto inputComp = app->GetWorld()->GetSingletonComponent<input::InputComponent>();
         inputComp->mouseEvents.clear();
@@ -118,6 +155,7 @@ namespace se::linux
                     input::MouseEvent mouseEvent;
                     mouseEvent.button = input::MouseButton::None;
                     mouseEvent.scrollDelta = inputComp->mouseScrollDelta;
+                    mouseEvent.horizontalScrollDelta = horizontalDelta * 50.f;
                     inputComp->mouseEvents.push_back(mouseEvent);
                     break;
                 }
@@ -153,11 +191,11 @@ namespace se::linux
         }
 
         PlatformRunLoop::Update();
-
-        render::Renderer::Get<render::Renderer>()->Render();
-        SDL_GL_SwapWindow(static_cast<Window*>(m_Window)->GetSDLWindow());
-
-        render::Renderer::Get<render::Renderer>()->EndFrame();
+        auto* window = static_cast<Window*>(m_Window)->GetSDLWindow();
+        SubmitRender([window]
+        {
+            SDL_GL_SwapWindow(window);
+        });
     }
 
     bool LinuxRunLoop::ShouldExit()

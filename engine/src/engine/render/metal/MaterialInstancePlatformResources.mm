@@ -1,7 +1,7 @@
 #include "MaterialInstancePlatformResources.h"
 
 #import <Metal/Metal.h>
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 #include "MaterialPlatformResources.h"
 #include "engine/asset/shader/ast/TypeUtil.h"
 #include "engine/render/MaterialInstance.h"
@@ -68,7 +68,7 @@ namespace se::render::metal
 
     void MaterialInstancePlatformResources::CreatePlatformResources(const std::shared_ptr<Material>& material)
     {
-        EASY_FUNCTION();
+        SPARK_PROFILE_FUNCTION();
 
         auto vertUniforms = material->GetVertUniforms();
         for (const auto& [name, uniform] : vertUniforms)

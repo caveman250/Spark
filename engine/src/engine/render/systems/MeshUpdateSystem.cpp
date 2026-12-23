@@ -33,7 +33,7 @@ namespace se::render::systems
 
     void MeshUpdateSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("MeshUpdateSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("MeshUpdateSystem::OnUpdate");
         const auto renderer = Renderer::Get<Renderer>();
         const auto updateMode = renderer->SupportsMultiThreadedRendering() ? ecs::UpdateMode::MultiThreaded : ecs::UpdateMode::SingleThreaded;
 
@@ -66,7 +66,7 @@ namespace se::render::systems
 
                 if (!buffersValid)
                 {
-                    EASY_BLOCK("Create Buffers")
+                    SPARK_PROFILE_BEGIN_BLOCK("Create Buffers")
                     if (!mesh.model.IsSet())
                     {
                         continue;
@@ -113,7 +113,7 @@ namespace se::render::systems
 
                 if (isOutOfDate)
                 {
-                    EASY_BLOCK("Create Material Instance")
+                    SPARK_PROFILE_BEGIN_BLOCK("Create Material Instance")
                     if (mesh.materialInstanceAsset.IsSet())
                     {
                         mesh.materialInstance = mesh.materialInstanceAsset.GetAsset();

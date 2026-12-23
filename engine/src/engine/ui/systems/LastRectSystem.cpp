@@ -7,7 +7,7 @@
 #include <engine/ui/util/RectTransformUtil.h>
 
 #include "engine/Application.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 
 #include "engine/ecs/util/SystemUtil.h"
 
@@ -24,7 +24,7 @@ namespace se::ui::systems
 
     void LastRectSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("LastRectSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("LastRectSystem::OnUpdate");
 
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [](const ecs::SystemUpdateData& updateData)
         {

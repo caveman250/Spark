@@ -26,6 +26,7 @@
 #include "engine/ui/components/SplitViewComponent.h"
 #include "engine/ui/util/SplitViewUtil.h"
 #include "ui/ProjectSettingsWindow.h"
+#include "ui/profiler/ProfilerWindow.h"
 #include "util/ViewportUtil.h"
 
 namespace se::editor
@@ -109,6 +110,7 @@ namespace se::editor
         CreateEditorPlane();
 
         EditorShortcutsManager::RegisterShortcuts();
+
     }
 
     void Editor::Update()
@@ -141,6 +143,10 @@ namespace se::editor
         if (m_ProjectSettingsWindow)
         {
             m_ProjectSettingsWindow->Update();
+        }
+        if (m_ProfilerWindow)
+        {
+            m_ProfilerWindow->Update();
         }
 
         auto world = Application::Get()->GetWorld();
@@ -184,6 +190,12 @@ namespace se::editor
 
     void Editor::Shutdown()
     {
+        if (m_ProfilerWindow)
+        {
+            m_ProfilerWindow->DestroyUI();
+            delete m_ProfilerWindow;
+            m_ProfilerWindow = nullptr;
+        }
     }
 
     const ecs::Id& Editor::GetEditorScene() const
@@ -454,6 +466,21 @@ namespace se::editor
         {
             m_ProjectSettingsWindow = new ui::ProjectSettingsWindow(this);
             m_ProjectSettingsWindow->ConstructUI();
+        }
+    }
+
+    void Editor::ToggleProfiler()
+    {
+        if (m_ProfilerWindow)
+        {
+            m_ProfilerWindow->DestroyUI();
+            delete m_ProfilerWindow;
+            m_ProfilerWindow = nullptr;
+        }
+        else
+        {
+            m_ProfilerWindow = new ui::profiler::ProfilerWindow(this);
+            m_ProfilerWindow->ConstructUI();
         }
     }
 

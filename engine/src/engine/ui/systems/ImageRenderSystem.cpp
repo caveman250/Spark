@@ -5,7 +5,7 @@
 #include "ImageRenderSystem.h"
 
 #include "engine/Application.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 #include "engine/render/Renderer.h"
 #include "engine/render/VertexBuffer.h"
 #include "engine/ui/components/ImageComponent.h"
@@ -29,7 +29,7 @@ namespace se::ui::systems
 
     void ImageRenderSystem::OnRender(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("ImageRenderSystem::OnRender");
+        SPARK_PROFILE_BEGIN_BLOCK("ImageRenderSystem::OnRender");
 
         auto app = Application::Get();
         auto renderer = render::Renderer::Get<render::Renderer>();
@@ -46,14 +46,14 @@ namespace se::ui::systems
 
             for (size_t i = 0; i < entities.size(); ++i)
             {
+                const auto& entity = entities[i];
                 const auto& widget = widgetComps[i];
+                const auto& transform = transformComps[i];
                 if (widget.visibility != Visibility::Visible || widget.parentVisibility != Visibility::Visible)
                 {
                     continue;
                 }
 
-                const auto& entity = entities[i];
-                const auto& transform = transformComps[i];
                 auto& image = imageComps[i];
 
                 if (!image.materialInstance && image.texture.IsSet())

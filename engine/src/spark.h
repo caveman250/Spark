@@ -27,8 +27,7 @@
 #include <bitset>
 
 #include "json.hpp"
-
-#define SPARK_ENABLE_PROFILING 0
+#include "engine/profiling/Profiler.h"
 
 #if SPARK_PLATFORM_WINDOWS
 #include "windows.h"

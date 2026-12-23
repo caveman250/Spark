@@ -6,7 +6,7 @@
 #include "engine/ui/util/RectTransformUtil.h"
 
 #include "engine/Application.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 #include "platform/IWindow.h"
 #include "Widgets.generated.h"
 #include "engine/ecs/components/RootComponent.h"
@@ -30,7 +30,7 @@ namespace se::ui::systems
 
     void RootRectTransformSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("RootRectTransformSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("RootRectTransformSystem::OnUpdate");
 
         auto world = Application::Get()->GetWorld();
 

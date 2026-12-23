@@ -95,7 +95,7 @@ namespace se::render::commands
         {
             return;
         }
-        
+
         auto commandEncoder = Renderer::Get<metal::MetalRenderer>()->GetCurrentCommandEncoder();
         auto window = Application::Get()->GetWindow();
         MTLScissorRect scissor;

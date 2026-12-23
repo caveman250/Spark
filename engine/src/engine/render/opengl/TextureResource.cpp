@@ -1,7 +1,7 @@
 #include "engine/render/TextureResource.h"
 #include "engine/render/render_fwd.h"
 #if OPENGL_RENDERER
-#include "easy/profiler.h"
+#include "engine/profiling/Profiler.h"
 #include "TextureResource.h"
 #include "engine/asset/texture/Mipmap.h"
 #include "engine/asset/texture/Format.h"
@@ -18,10 +18,10 @@ namespace se::render::opengl
 {
     void TextureResource::CreatePlatformResources()
     {
-        EASY_FUNCTION()
+        SPARK_PROFILE_FUNCTION()
 
         render::TextureResource::CreatePlatformResources();
-        EASY_BLOCK("glGenTextures")
+        SPARK_PROFILE_BEGIN_BLOCK("glGenTextures")
         glGenTextures(1, &m_ID);
         GL_CHECK_ERROR()
         const GLenum textureTarget = m_IsCube ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D;
@@ -36,7 +36,7 @@ namespace se::render::opengl
             {
                 if (!IsCompressedFormat(m_Format))
                 {
-                    EASY_BLOCK("glTexImage2D")
+                    SPARK_PROFILE_BEGIN_BLOCK("glTexImage2D")
                     glTexImage2D(textureTarget,
                                            level,
                                            TextureFormatToGLInternalFormat(m_Format),
@@ -50,7 +50,7 @@ namespace se::render::opengl
                 }
                 else
                 {
-                    EASY_BLOCK("glCompressedTexImage2D")
+                    SPARK_PROFILE_BEGIN_BLOCK("glCompressedTexImage2D")
                     glCompressedTexImage2D(textureTarget,
                            level,
                            TextureFormatToGLInternalFormat(m_Format),
@@ -69,7 +69,7 @@ namespace se::render::opengl
         {
             if (SPARK_VERIFY(!IsCompressedFormat(m_Format)), "TextureResource::CreatePlatformResources - Compressed format without any mip data?")
             {
-                EASY_BLOCK("glTexImage2D")
+                SPARK_PROFILE_BEGIN_BLOCK("glTexImage2D")
                 const int faceCount = m_IsCube ? 6 : 1;
                 for (int face = 0; face < faceCount; ++face)
                 {
@@ -88,7 +88,7 @@ namespace se::render::opengl
             }
         }
 
-        EASY_BLOCK("Set Params")
+        SPARK_PROFILE_BEGIN_BLOCK("Set Params")
         glTexParameteri(textureTarget, GL_TEXTURE_WRAP_S, GL_REPEAT);
         GL_CHECK_ERROR()
         glTexParameteri(textureTarget, GL_TEXTURE_WRAP_T, GL_REPEAT);
@@ -115,7 +115,7 @@ namespace se::render::opengl
             glTexParameteri(textureTarget, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
             GL_CHECK_ERROR()
         }
-        EASY_END_BLOCK
+        SPARK_PROFILE_END_BLOCK
     }
 
     GLuint TextureResource::TextureFormatToGLInternalFormat(asset::texture::Format format)

@@ -3,7 +3,7 @@
 #include "platform/PlatformRunLoop.h"
 
 #include "engine/Application.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 #include "engine/render/Renderer.h"
 #include "platform/mac/Window.h"
 #import <AppKit/AppKit.h>
@@ -36,7 +36,7 @@ namespace se::mac
 
     void MacRunLoop::Update()
     {
-        EASY_BLOCK("MacRunLoop::Update");
+        SPARK_PROFILE_BEGIN_BLOCK("MacRunLoop::Update");
 
         if (m_Window->ShouldClose())
         {
@@ -50,11 +50,8 @@ namespace se::mac
         }
 
         PlatformRunLoop::Update();
-
-        render::Renderer* renderer = render::Renderer::Get<render::Renderer>();
-        renderer->Render();
-
-        renderer->EndFrame();
+        WaitForRender();
+        SubmitRender();
     }
 
     void MacRunLoop::Shutdown()

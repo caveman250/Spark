@@ -6,9 +6,11 @@
 
 #include "Window.h"
 #include "engine/Application.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 #include "engine/render/Renderer.h"
 #include "platform/IWindow.h"
+
+#include <stdexcept>
 
 namespace se
 {
@@ -25,6 +27,40 @@ namespace se::windows
 {
     WindowsRunLoop::WindowsRunLoop()
     {
+    }
+
+    void WindowsRunLoop::ReleaseRenderContextOnMain()
+    {
+        if (!wglMakeCurrent(nullptr, nullptr))
+        {
+            throw std::runtime_error("Failed to release the OpenGL context from the main thread");
+        }
+    }
+
+    void WindowsRunLoop::BeginRenderOnWorker()
+    {
+        auto* window = static_cast<Window*>(m_Window);
+        if (!wglMakeCurrent(window->GetHDC(), window->GetHGLRC()))
+        {
+            throw std::runtime_error("Failed to make the OpenGL context current on the render thread");
+        }
+    }
+
+    void WindowsRunLoop::EndRenderOnWorker()
+    {
+        if (!wglMakeCurrent(nullptr, nullptr))
+        {
+            throw std::runtime_error("Failed to release the OpenGL context from the render thread");
+        }
+    }
+
+    void WindowsRunLoop::RestoreRenderContextOnMain()
+    {
+        auto* window = static_cast<Window*>(m_Window);
+        if (!wglMakeCurrent(window->GetHDC(), window->GetHGLRC()))
+        {
+            throw std::runtime_error("Failed to restore the OpenGL context to the main thread");
+        }
     }
 
     void WindowsRunLoop::Init()
@@ -44,10 +80,11 @@ namespace se::windows
 
     void WindowsRunLoop::Update()
     {
+        WaitForRender();
         Window* window = static_cast<Window*>(m_Window);
-        EASY_BLOCK("WindowsRunLoop::Update");
+        SPARK_PROFILE_BEGIN_BLOCK("WindowsRunLoop::Update");
         {
-            EASY_BLOCK("Process Messages")
+            SPARK_PROFILE_BEGIN_BLOCK("Process Messages")
             MSG msg;
             while (PeekMessage(&msg, window->GetHWND(), 0, 0, PM_REMOVE))
             {
@@ -78,13 +115,13 @@ namespace se::windows
         }
 
         PlatformRunLoop::Update();
-
-        render::Renderer::Get<render::Renderer>()->Render();
-        EASY_BLOCK("SwapBuffers");
-        SwapBuffers(window->GetHDC());
-        EASY_END_BLOCK
-
-        render::Renderer::Get<render::Renderer>()->EndFrame();
+        const auto hdc = window->GetHDC();
+        SubmitRender([hdc]
+        {
+            SPARK_PROFILE_BEGIN_BLOCK("SwapBuffers");
+            SwapBuffers(hdc);
+            SPARK_PROFILE_END_BLOCK
+        });
     }
 
     bool WindowsRunLoop::ShouldExit()

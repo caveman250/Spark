@@ -218,6 +218,16 @@ namespace se::windows
                 input::MouseEvent mouseEvent;
                 mouseEvent.button = input::MouseButton::None;
                 mouseEvent.scrollDelta = window->GetTempInputComponent().mouseScrollDelta;
+                mouseEvent.control = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+                window->GetTempInputComponent().mouseEvents.push_back(mouseEvent);
+                return 0;
+            }
+            case WM_MOUSEHWHEEL:
+            {
+                input::MouseEvent mouseEvent;
+                mouseEvent.button = input::MouseButton::None;
+                mouseEvent.horizontalScrollDelta = GET_WHEEL_DELTA_WPARAM(wParam) / 6.f;
+                mouseEvent.control = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
                 window->GetTempInputComponent().mouseEvents.push_back(mouseEvent);
                 return 0;
             }

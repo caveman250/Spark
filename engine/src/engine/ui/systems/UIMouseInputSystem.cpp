@@ -1,7 +1,7 @@
 #include "spark.h"
 
 #include "UIMouseInputSystem.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 #include "ResetMouseInputSystem.h"
 #include "RootRectTransformSystem.h"
 #include "editor/util/ViewportUtil.h"
@@ -29,7 +29,7 @@ namespace se::ui::systems
 
     void UIMouseInputSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("UIMouseInputSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("UIMouseInputSystem::OnUpdate");
 
         input::InputComponent* inputComp = nullptr;
         struct InputRootEntity
@@ -141,7 +141,8 @@ namespace se::ui::systems
         {
             if (static_cast<int>(mouseEvent.state) & inputReceiver.stateMask)
             {
-                if (mouseEvent.scrollDelta == 0 || inputReceiver.receivesScrollEvents)
+                const bool isScrollEvent = mouseEvent.scrollDelta != 0 || mouseEvent.horizontalScrollDelta != 0.f;
+                if (!isScrollEvent || inputReceiver.receivesScrollEvents)
                 {
                     inputReceiver.mouseEvents.push_back(mouseEvent);
                     return true;

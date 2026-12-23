@@ -29,7 +29,7 @@ namespace se::render::opengl
     {
         if (threads::util::IsMainThread())
         {
-            EASY_FUNCTION();
+            SPARK_PROFILE_FUNCTION();
             Cleanup();
 
             glGenVertexArrays(1, &m_VertexArrayID);

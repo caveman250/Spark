@@ -13,6 +13,17 @@ namespace se::ui::components
 
         ecs::Signal<const RectTransformComponent*, float> onScrolled = {};
         float scrollAmount = 0.f;
+        // View rect, scroll amount and whether the content overflows. Sent every frame while scrolling horizontally.
+        ecs::Signal<const RectTransformComponent*, double, bool> onHorizontalScrollUpdated = {};
+
+        SPARK_MEMBER()
+        double horizontalScrollAmount = 0.0;
+
+        SPARK_MEMBER()
+        double horizontalScrollRemainder = 0.0;
+
+        SPARK_MEMBER()
+        bool usesDominantWheelAxis = false;
     };
 }
 

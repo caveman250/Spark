@@ -3,13 +3,12 @@
 
 #include "RectTransformSystem.h"
 #include "engine/Application.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 #include "engine/ui/components/CollapsingHeaderComponent.h"
 #include "engine/ui/components/TextComponent.h"
 #include "engine/ui/components/WidgetComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
 #include "engine/math/IntVec2.h"
-#include "engine/threads/ParallelForEach.h"
 #include "engine/ecs/util/SystemUtil.h"
 
 using namespace se;
@@ -29,7 +28,7 @@ namespace se::ui::systems
 
     void CollapsingHeaderSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("CollapsingHeaderSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("CollapsingHeaderSystem::OnUpdate");
 
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [this](const ecs::SystemUpdateData& updateData)
         {

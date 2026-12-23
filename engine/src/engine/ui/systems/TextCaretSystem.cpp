@@ -2,7 +2,7 @@
 
 #include "Widgets.generated.h"
 #include "engine/Application.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 
 #include "engine/ecs/util/SystemUtil.h"
 #include "engine/ui/components/TextCaretComponent.h"
@@ -22,7 +22,7 @@ namespace se::ui::systems
 
     void TextCaretSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("TextCaretSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("TextCaretSystem::OnUpdate");
 
         auto app = Application::Get();
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [app](const ecs::SystemUpdateData& updateData)

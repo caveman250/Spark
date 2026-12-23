@@ -1,7 +1,7 @@
 #include "spark.h"
 
 #include "WidgetVisibilitySystem.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 
 #include "engine/ecs/util/SystemUtil.h"
 
@@ -18,7 +18,7 @@ namespace se::ui::systems
 
     void WidgetVisibilitySystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("WidgetVisibilitySystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("WidgetVisibilitySystem::OnUpdate");
 
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [this](const ecs::SystemUpdateData& updateData)
         {

@@ -22,4 +22,12 @@ namespace se::ui
                 bb.topLeft.y <= bottomRight.y && otherBottomRight.y >= topLeft.y;
     }
 
+    bool Rect::Intersects(const Rect& bb) const
+    {
+        return size.x > 0 && size.y > 0 && bb.size.x > 0 && bb.size.y > 0 &&
+               static_cast<int64_t>(topLeft.x) < static_cast<int64_t>(bb.topLeft.x) + bb.size.x &&
+               static_cast<int64_t>(bb.topLeft.x) < static_cast<int64_t>(topLeft.x) + size.x &&
+               static_cast<int64_t>(topLeft.y) < static_cast<int64_t>(bb.topLeft.y) + bb.size.y &&
+               static_cast<int64_t>(bb.topLeft.y) < static_cast<int64_t>(topLeft.y) + size.y;
+    }
 }

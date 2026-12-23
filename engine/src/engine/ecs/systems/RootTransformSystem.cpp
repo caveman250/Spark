@@ -2,7 +2,7 @@
 
 #include "RootTransformSystem.h"
 #include "TransformSystem.h"
-#include "easy/profiler.h"
+#include "engine/profiling/Profiler.h"
 #include "engine/ecs/components/RootComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/ecs/util/SystemUtil.h"
@@ -23,7 +23,7 @@ namespace se::ecs::systems
 
     void RootTransformSystem::OnUpdate(const QueryResults& results)
     {
-        EASY_BLOCK("RootTransformSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("RootTransformSystem::OnUpdate");
 
         ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [this](const ecs::SystemUpdateData& updateData)
         {

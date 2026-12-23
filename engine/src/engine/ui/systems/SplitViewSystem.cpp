@@ -6,7 +6,7 @@
 #include "RectTransformSystem.h"
 #include "engine/Application.h"
 #include "engine/input/InputComponent.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 
 #include "UIMouseInputSystem.h"
 #include "engine/ecs/util/SystemUtil.h"
@@ -64,7 +64,7 @@ namespace se::ui::systems
 
     void SplitViewSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("SplitViewSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("SplitViewSystem::OnUpdate");
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [](const ecs::SystemUpdateData& updateData)
         {
             const auto* inputComp = updateData.GetSingletonComponent<const input::InputComponent>();

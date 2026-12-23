@@ -1,6 +1,8 @@
 #pragma once
 
-#include <easy/profiler.h>
+#include <array>
+
+#include "engine/profiling/Profiler.h"
 #include "Archetype.h"
 #include "ComponentRecord.h"
 #include "ecs_fwd.h"
@@ -15,7 +17,6 @@
 #include "engine/math/Vec3.h"
 #include "engine/memory/Arena.h"
 #include "engine/reflect/TypeResolver.h"
-#include "engine/threads/ParallelForEach.h"
 
 #if SPARK_EDITOR
 #include "editor/ui/PropertiesWindow.h"
@@ -128,6 +129,11 @@ namespace se::ecs
         Id CreateEntity(const std::string& name);
         Id CreateEntity(const Id& scene,
                         const std::string& name);
+        // Creates count entities that each have the given components.
+        template<typename... Cs>
+        std::vector<Id> CreateEntities(const Id& scene,
+                                       const std::string& name,
+                                       size_t count);
         void RenameEntity(const Id& entity,
                         const std::string& name);
         void DestroyEntity(const Id& entity);
@@ -179,6 +185,7 @@ namespace se::ecs
         T* GetSingletonComponent();
 
         System* GetAppSystem(const Id& systemId);
+        System* GetEngineSystem(const Id& systemId);
 
         std::vector<reflect::ObjectBase*> GetSingletonComponents() const;
 
@@ -278,17 +285,25 @@ namespace se::ecs
                              bool parallel,
                              bool processPending);
 
-        struct PendingComponent
+        // Everything queued for one entity, applied together so that it only moves once.
+        struct PendingComponentChanges
         {
-            Id entity;
-            Id comp;
-            void* tempData;
-            bool move = true;
+            std::vector<std::pair<Id, void*>> added = { };
+            std::vector<Id> removed = { };
         };
 
-        void AddComponentInternal(const PendingComponent& pendingComp);
-        void RemoveComponentInternal(const Id& entity,
-                                     const Id& comp);
+        PendingComponentChanges& GetPendingChanges(const Id& entity);
+        void QueuePendingComponent(const Id& entity,
+                                   const Id& comp,
+                                   void* tempData);
+        void* FindPendingComponent(const Id& entity,
+                                   const Id& comp) const;
+        void ApplyPendingChanges(const Id& entity,
+                                 const PendingComponentChanges& changes);
+        void MoveEntityToType(const Id& entity,
+                              const Type& type);
+        void NotifyComponentRemoved(const Id& entity,
+                                    const Id& comp);
 
         static void CreateSystemInternal(std::unordered_map<Id, SystemRecord>& systemMap,
                                          const Id& system,
@@ -301,7 +316,9 @@ namespace se::ecs
 
         uint64_t NewEntity();
         uint64_t RecycleEntity();
-        void DestroyEntityInternal(const Id& entity);
+        // Destroys the entities and their descendants together, so that each list is only compacted once.
+        void DestroyEntitiesInternal(const std::vector<Id>& entities);
+        void DestroyArchetype(Archetype* archetype);
         size_t MoveEntity(const Id& entity,
                           Archetype* archetype,
                           size_t entityIdx,
@@ -311,10 +328,6 @@ namespace se::ecs
                                 bool createIfMissing);
         bool HasArchetype(const Type& type) const;
         void CreateArchetype(const Type& type);
-        Archetype* GetNextArchetype(Archetype* archetype,
-                                    Id component,
-                                    bool add,
-                                    bool createIfMissing);
 
         void ProcessPendingComponents();
         void ProcessPendingSystems();
@@ -367,14 +380,20 @@ namespace se::ecs
         std::mutex m_SignalMutex = { };
 
         std::vector<Id> m_PendingEntityDeletions = { };
-        std::vector<PendingComponent> m_PendingComponentCreations = { };
-        std::vector<std::pair<Id, Id>> m_PendingComponentDeletions = { };
+        std::unordered_map<Id, PendingComponentChanges> m_PendingComponentChanges = { };
+        std::vector<Id> m_PendingComponentEntities = { }; // keys of the above, in the order they were first changed
 
         std::vector<std::pair<Id, SystemDeclaration>> m_PendingAppSystemCreations = { };
         std::vector<Id> m_PendingAppSystemDeletions = { };
         std::vector<std::pair<Id, SystemDeclaration>> m_PendingEngineSystemCreations = { };
         std::vector<Id> m_PendingEngineSystemDeletions = { };
-        memory::Arena m_TempStore = memory::Arena(20000000); // cleared after all pending creations/deletions
+        // Holds components until they are moved into archetype storage. There are two so that one can be
+        // cleared after each pass while observers queue more into the other.
+        static constexpr size_t TempStoreBlockSize = 16'000'000;
+        std::array<memory::Arena, 2> m_TempStores = { memory::Arena(TempStoreBlockSize),
+                                                      memory::Arena(TempStoreBlockSize) };
+        size_t m_CurrentTempStore = 0;
+        memory::Arena& TempStore() { return m_TempStores[m_CurrentTempStore]; }
         bool m_ClearingTempObjects = { };
         bool m_Paused = false;
 
@@ -482,23 +501,36 @@ namespace se::ecs
                      const std::vector<ComponentUsage>& singletonComponents,
                      Func&& func)
     {
-        EASY_BLOCK("World::Each");
+        SPARK_PROFILE_BEGIN_BLOCK("World::Each");
 
         SPARK_ASSERT(EachDepth == 0, "Each may not be called recursively.");
-        EachDepth++;
+        struct EachDepthGuard
+        {
+            explicit EachDepthGuard(int& depth) : depth(depth)
+            {
+                ++depth;
+            }
 
-        EASY_BLOCK("Collect Archetypes");
+            ~EachDepthGuard()
+            {
+                --depth;
+            }
+
+            int& depth;
+        } depthGuard(EachDepth);
+
+        SPARK_PROFILE_BEGIN_BLOCK("Collect Archetypes");
         std::vector<QueryArchetype> archetypes = { };
         CollectArchetypes(components, variantComponent, archetypes);
-        EASY_END_BLOCK
+        SPARK_PROFILE_END_BLOCK
 
-        EASY_BLOCK("Collect Singletons");
+        SPARK_PROFILE_BEGIN_BLOCK("Collect Singletons");
         SystemUpdateData updateData = { };
         for (const auto& compUsage: singletonComponents)
         {
             updateData.AddSingletonComponent(compUsage.id, m_SingletonComponents.at(compUsage.id), compUsage.mutability);
         }
-        EASY_END_BLOCK
+        SPARK_PROFILE_END_BLOCK
 
         QueryResults results = {
             .archetypes = archetypes,
@@ -509,7 +541,6 @@ namespace se::ecs
         };
         func(results);
 
-        EachDepth--;
     }
 
     template<typename Func>
@@ -518,7 +549,7 @@ namespace se::ecs
                           const HeirachyQueryDeclaration& declaration,
                           Func&& func)
     {
-        EASY_BLOCK("World::ChildEach");;
+        SPARK_PROFILE_BEGIN_BLOCK("World::ChildEach");;
 
         if (!HasComponent<components::ParentComponent>(entity))
         {
@@ -698,7 +729,7 @@ namespace se::ecs
                                    const HeirachyQueryDeclaration& declaration,
                                    Func&& func)
     {
-        EASY_BLOCK("World::RecursiveChildEach");
+        SPARK_PROFILE_BEGIN_BLOCK("World::RecursiveChildEach");
 
         if (RecurseChildren(entity, system, declaration, func))
         {
@@ -743,10 +774,29 @@ namespace se::ecs
             return nullptr;
         }
 
-        T* tempComp = m_TempStore.Alloc<T>();
-        m_PendingComponentCreations.emplace_back(PendingComponent { .entity = entity, .comp = T::GetComponentId(), .tempData = tempComp });
-        SPARK_ASSERT(m_PendingComponentCreations.back().comp.name != nullptr);
+        T* tempComp = TempStore().Alloc<T>();
+        GetPendingChanges(entity).added.emplace_back(T::GetComponentId(), tempComp);
         return tempComp;
+    }
+
+    template<typename... Cs>
+    std::vector<Id> World::CreateEntities(const Id& scene,
+                                          const std::string& name,
+                                          const size_t count)
+    {
+        std::vector<Id> entities;
+        entities.reserve(count);
+        for (size_t i = 0; i < count; ++i)
+        {
+            const auto entity = CreateEntity(scene, name);
+            if (entity == InvalidEntity)
+            {
+                break;
+            }
+            (AddComponent<Cs>(entity), ...);
+            entities.push_back(entity);
+        }
+        return entities;
     }
 
     template<typename T>

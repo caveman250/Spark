@@ -24,6 +24,11 @@ namespace se::render
 
 namespace se::editor
 {
+    namespace ui::profiler
+    {
+        class ProfilerWindow;
+    }
+
     namespace ui
     {
         class ProjectSettingsWindow;
@@ -86,6 +91,7 @@ namespace se::editor
         void SaveAll();
 
         void ToggleProjectSettings();
+        void ToggleProfiler();
 
     private:
         void SaveScene();
@@ -104,6 +110,7 @@ namespace se::editor
         ui::ViewportWindow* m_ViewportWindow = nullptr;
         std::shared_ptr<ui::asset_browser::AssetBrowserWindow> m_AssetBrowserWindow = nullptr;
         ui::ProjectSettingsWindow* m_ProjectSettingsWindow = nullptr;
+        ui::profiler::ProfilerWindow* m_ProfilerWindow = nullptr;
 
         ecs::Id m_LoadedScene = ecs::InvalidEntity;
         std::string m_ScenePath = {};

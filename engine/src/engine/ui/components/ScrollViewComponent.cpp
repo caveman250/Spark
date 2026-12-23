@@ -1,6 +1,11 @@
 #include "ScrollViewComponent.h"
 
+#include "engine/ui/components/ScrollBoxComponent.h"
 #include "engine/ui/util/WidgetUtil.h"
+
+#include <algorithm>
+#include <climits>
+#include <cmath>
 
 namespace se::ui
 {
@@ -10,7 +15,7 @@ namespace se::ui
                                                                    components::RectTransformComponent& thisRect,
                                                                    const components::ScrollViewComponent*)
     {
-        EASY_BLOCK("GetDesiredSize - ScrollViewComponent");
+        SPARK_PROFILE_BEGIN_BLOCK("GetDesiredSize - ScrollViewComponent");
         auto window = Application::Get()->GetWindow();
         math::IntVec2 rectSize = GetDesiredSizeFromRect(thisRect);
         auto ret = math::IntVec2(std::max(rectSize.x, static_cast<int>(thisRect.minWidth * window->GetContentScale())),
@@ -35,21 +40,52 @@ namespace se::ui
                                                                        components::ScrollViewComponent* scrollView)
     {
         auto window = Application::Get()->GetWindow();
+        const components::ScrollBoxComponent* scrollBox = nullptr;
+        if (system)
+        {
+            auto parentDeclaration = ecs::HeirachyQueryDeclaration()
+                .WithComponent<const components::ScrollBoxComponent>();
+            system->RunQueryOnParent(entity, parentDeclaration,
+                [&scrollBox](const ecs::SystemUpdateData& parentData)
+                {
+                    scrollBox = parentData.GetComponentArray<const components::ScrollBoxComponent>();
+                    return false;
+                });
+        }
+        else
+        {
+            const auto parent = world->GetParent(entity);
+            scrollBox = world->GetComponent<components::ScrollBoxComponent>(parent);
+        }
+        const bool horizontalScrolling = scrollBox && scrollBox->horizontalScrolling;
         auto declaration = ecs::HeirachyQueryDeclaration()
                 .WithComponent<components::RectTransformComponent>()
                 .WithComponent<components::WidgetComponent>();
         float totalChildSize = 0.f;
+        int minChildX = INT_MAX;
+        int maxChildX = INT_MIN;
         util::ForEachWidgetChild(entity, system, declaration,
-        [system, world, window, &rectTransform, &totalChildSize, layer](const ecs::SystemUpdateData& updateData, auto&& widgetComp)
+        [system, world, window, &rectTransform, &totalChildSize, &minChildX, &maxChildX, layer, horizontalScrolling](const ecs::SystemUpdateData& updateData, auto&& widgetComp)
         {
             const auto& child = updateData.GetEntity();
             auto* childTransform = updateData.GetComponentArray<components::RectTransformComponent>();
             auto widget = updateData.GetComponentArray<components::WidgetComponent>();
-            childTransform->anchors = { 0, 1, 0, 0 };
+            childTransform->anchors = horizontalScrolling
+                ? Anchors{ 0, 0, 0, 0 }
+                : Anchors{ 0, 1, 0, 0 };
             auto desiredSize = DesiredSizeCalculator::GetDesiredSize(system, child, widget, rectTransform, *childTransform, widgetComp);
+            if (horizontalScrolling)
+            {
+                const auto desiredWidth = std::max(desiredSize.x, rectTransform.rect.size.x);
+                childTransform->minX = 0.f;
+                childTransform->maxX = static_cast<float>(desiredWidth) / window->GetContentScale();
+            }
             childTransform->maxY = childTransform->minY + desiredSize.y / window->GetContentScale();
             childTransform->rect = util::CalculateScreenSpaceRect(*childTransform, rectTransform);
+            childTransform->layer = layer;
             totalChildSize += childTransform->rect.size.y;
+            minChildX = std::min(minChildX, childTransform->rect.topLeft.x);
+            maxChildX = std::max(maxChildX, childTransform->rect.topLeft.x + childTransform->rect.size.x);
             LayoutWidgetChildren(world, system, child, *childTransform, layer, widgetComp);
             childTransform->needsLayout = false;
 
@@ -61,6 +97,22 @@ namespace se::ui
         {
             util::TranslateChildren(entity, system, math::IntVec2(0, static_cast<int>(-availableScrollSpaceBottom * scrollView->scrollAmount)));
             scrollView->onScrolled.Broadcast(&rectTransform, scrollView->scrollAmount);
+        }
+
+        if (horizontalScrolling && minChildX != INT_MAX)
+        {
+            const auto viewLeft = rectTransform.rect.topLeft.x;
+            const auto viewRight = viewLeft + rectTransform.rect.size.x;
+            const auto availableLeft = std::max(0, viewLeft - minChildX);
+            const auto availableRight = std::max(0, maxChildX - viewRight);
+            const auto totalScrollSpace = availableLeft + availableRight;
+            const auto targetAvailableLeft = totalScrollSpace * std::clamp(scrollView->horizontalScrollAmount, 0.0, 1.0);
+            const auto childTranslationX = static_cast<int>(std::lround(availableLeft - targetAvailableLeft));
+            scrollView->horizontalScrollRemainder = 0.0;
+            if (childTranslationX != 0)
+            {
+                util::TranslateChildren(entity, system, math::IntVec2(childTranslationX, 0));
+            }
         }
 
         rectTransform.needsLayout = false;

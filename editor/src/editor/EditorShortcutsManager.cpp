@@ -143,6 +143,16 @@ namespace se
            {
                editor->ToggleProjectSettings();
            });
+
+        util::RegisterShortcut(shortcuts, input::Key::F2, singleton_components::ShortcutModifier::None,
+           []()
+           {
+               return true;
+           },
+           [editor]()
+           {
+               editor->ToggleProfiler();
+           });
     }
 
 #if SPARK_PLATFORM_MAC

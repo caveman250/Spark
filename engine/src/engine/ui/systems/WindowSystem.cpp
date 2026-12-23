@@ -1,5 +1,5 @@
 #include "WindowSystem.h"
-#include <easy/profiler.h>
+#include "engine/profiling/Profiler.h"
 #include "spark.h"
 #include "UIMouseInputSystem.h"
 #include "engine/Application.h"
@@ -27,7 +27,7 @@ namespace se::ui::systems
 
     void WindowSystem::OnUpdate(const ecs::QueryResults& results)
     {
-        EASY_BLOCK("WindowSystem::OnUpdate");
+        SPARK_PROFILE_BEGIN_BLOCK("WindowSystem::OnUpdate");
 
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [this](const ecs::SystemUpdateData& updateData)
         {

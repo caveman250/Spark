@@ -6,7 +6,7 @@
 #include "Widgets.generated.h"
 #include "components/ParentComponent.h"
 #include "components/RootComponent.h"
-#include "easy/profiler.h"
+#include "engine/profiling/Profiler.h"
 #include "engine/containers/MapUtil.h"
 #include "engine/ecs/Signal.h"
 #include "engine/ecs/System.h"
@@ -18,10 +18,14 @@
 #include "engine/render/opengl/DeferredOpenGLOperations.h"
 #include "engine/render/singleton_components/MeshRenderComponent.h"
 #include "engine/string/util/StringUtil.h"
+#include "engine/threads/ThreadPool.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "ecs_fwd.h"
 #include "components/TransformComponent.h"
 #include "engine/ecs/Prefab.h"
+
+#include <new>
+#include <unordered_set>
 
 namespace se::ecs
 {
@@ -108,6 +112,17 @@ namespace se::ecs
         return nullptr;
     }
 
+    System* World::GetEngineSystem(const Id& systemId)
+    {
+        const auto it = m_EngineSystems.find(systemId);
+        if (it != m_EngineSystems.end())
+        {
+            return it->second.instance;
+        }
+
+        return nullptr;
+    }
+
     std::vector<reflect::ObjectBase*> World::GetSingletonComponents() const
     {
         return ::se::util::ToValueArray<reflect::ObjectBase*>(m_SingletonComponents);
@@ -142,16 +157,7 @@ namespace se::ecs
 
         if (!hasComp)
         {
-            // check pending comps
-            for (const auto& pendingComp: m_PendingComponentCreations)
-            {
-                if (pendingComp.entity == entity && pendingComp.comp == component)
-                {
-                    return pendingComp.tempData;
-                }
-            }
-
-            return nullptr;
+            return FindPendingComponent(entity, component);
         }
 
         const ArchetypeComponentKey& archetypeRecord = it->second;
@@ -160,66 +166,135 @@ namespace se::ecs
         return comp;
     }
 
-    void World::DestroyEntityInternal(const Id& entity)
+    void World::DestroyEntitiesInternal(const std::vector<Id>& entities)
     {
-        if (entity == InvalidEntity)
-        {
-            return;
-        }
-
-        const auto it = m_EntityRecords.find(entity);
-        if (!SPARK_VERIFY(it != m_EntityRecords.end()))
-        {
-            return;
-        }
-
 #if SPARK_EDITOR
         const auto editorRuntime = Application::Get()->GetEditor();
-        if (entity == editorRuntime->GetSelectedEntity())
-        {
-            editorRuntime->SelectEntity(InvalidEntity);
-        }
-        const auto& scene = m_IdMetaMap[entity].scene;
-        if (scene != editorRuntime->GetEditorScene() && scene != m_DefaultScene)
-        {
-            m_EntitiesChangedThisFrame = true;
-        }
 #endif
 
-        const auto& record = it->second;
+        // Children come before their parents.
+        std::vector<Id> ordered;
+        std::unordered_set<Id> doomed;
+        const std::function<void(const Id&)> collect = [&](const Id& entity)
+        {
+            if (entity == InvalidEntity || doomed.contains(entity))
+            {
+                return;
+            }
 
-        auto safeCopy = record.children;
-        for (const auto& child: safeCopy)
+            const auto it = m_EntityRecords.find(entity);
+            if (!SPARK_VERIFY(it != m_EntityRecords.end()))
+            {
+                return;
+            }
+
+            doomed.insert(entity);
+            for (const auto& child: it->second.children)
+            {
+                collect(child);
+            }
+            ordered.push_back(entity);
+        };
+        for (const auto& entity: entities)
         {
-            DestroyEntityInternal(child);
+            collect(entity);
         }
 
-        safeCopy = record.archetype->typeVector;
-        for (const auto& comp: safeCopy)
+        // Observers see every entity while it is still intact.
+        for (const auto& entity: ordered)
         {
-            RemoveComponentInternal(entity, comp);
+#if SPARK_EDITOR
+            if (entity == editorRuntime->GetSelectedEntity())
+            {
+                editorRuntime->SelectEntity(InvalidEntity);
+            }
+            const auto& scene = m_IdMetaMap[entity].scene;
+            if (scene != editorRuntime->GetEditorScene() && scene != m_DefaultScene)
+            {
+                m_EntitiesChangedThisFrame = true;
+            }
+#endif
+            const auto typeVector = m_EntityRecords.at(entity).archetype->typeVector;
+            for (const auto& comp: typeVector)
+            {
+                NotifyComponentRemoved(entity, comp);
+            }
         }
 
-        const Id parentId = record.parent;
-        if (parentId != InvalidEntity)
+        std::unordered_set<Archetype*> archetypes;
+        std::unordered_set<Id> parents;
+        std::unordered_set<Id> scenes;
+        for (const auto& entity: ordered)
         {
-            auto& childrenRecord = m_EntityRecords[parentId].children;
-            std::erase(childrenRecord, entity);
+            const auto& record = m_EntityRecords.at(entity);
+            archetypes.insert(record.archetype);
+            if (record.parent != InvalidEntity && !doomed.contains(record.parent))
+            {
+                parents.insert(record.parent);
+            }
+            scenes.insert(*entity.scene);
         }
 
-        auto& sceneRecord = m_SceneRecords.at(*entity.scene);
+        const auto isDoomed = [&doomed](const Id& entity) { return doomed.contains(entity); };
+        for (const auto& parent: parents)
         {
-            auto [first, last] = std::ranges::remove(sceneRecord.entities, entity);
-            sceneRecord.entities.erase(first, last);
+            std::erase_if(m_EntityRecords.at(parent).children, isDoomed);
         }
-        if (bits::GetFlag(*entity.flags, IdFlags::PrefabEntity))
+
+        for (const auto& scene: scenes)
         {
-            auto [first, last] = std::ranges::remove_if(sceneRecord.prefabs, [entity](const PrefabRecord& record) { return entity == record.entity; });
-            sceneRecord.prefabs.erase(first, last);
+            auto& sceneRecord = m_SceneRecords.at(scene);
+            std::erase_if(sceneRecord.entities, isDoomed);
+            std::erase_if(sceneRecord.prefabs,
+                          [&isDoomed](const PrefabRecord& record) { return isDoomed(record.entity); });
         }
-        std::erase(record.archetype->entities, entity);
-        m_EntityRecords.erase(entity);
-        m_FreeEntities.push_back(entity);
+
+        for (Archetype* archetype: archetypes)
+        {
+            // Only archetypes with components keep their entities in row order.
+            if (!archetype->components.empty())
+            {
+                std::vector<bool> remove(archetype->entities.size());
+                size_t nextIdx = 0;
+                for (size_t i = 0; i < archetype->entities.size(); ++i)
+                {
+                    remove[i] = isDoomed(archetype->entities[i]);
+                    if (!remove[i])
+                    {
+                        m_EntityRecords.at(archetype->entities[i]).entity_idx = nextIdx++;
+                    }
+                }
+
+                for (auto& componentList: archetype->components)
+                {
+                    componentList.RemoveComponents(remove);
+                }
+            }
+
+            std::erase_if(archetype->entities, isDoomed);
+            if (archetype->entities.empty() && !archetype->typeVector.empty())
+            {
+                DestroyArchetype(archetype);
+            }
+        }
+
+        for (const auto& entity: ordered)
+        {
+            m_PendingComponentChanges.erase(entity);
+            m_EntityRecords.erase(entity);
+            m_FreeEntities.push_back(entity);
+        }
+    }
+
+    void World::DestroyArchetype(Archetype* archetype)
+    {
+        for (const auto& comp: archetype->typeVector)
+        {
+            m_ComponentRecords[comp].archetypeRecords.erase(archetype->id);
+        }
+
+        m_ArchetypeTypeLookup.erase(archetype->type);
+        m_Archetypes.erase(archetype->id);
     }
 
     bool World::HasComponent(const Id& entity, const Id& component)
@@ -238,15 +313,45 @@ namespace se::ecs
         }
 
         // need to check pending comps.
-        for (const auto& pendingComp: m_PendingComponentCreations)
+        return FindPendingComponent(entity, component) != nullptr;
+    }
+
+    void* World::FindPendingComponent(const Id& entity, const Id& component) const
+    {
+        if (const auto changes = m_PendingComponentChanges.find(entity); changes != m_PendingComponentChanges.end())
         {
-            if (pendingComp.entity == entity && pendingComp.comp == component)
+            for (const auto& [comp, tempData]: changes->second.added)
             {
-                return true;
+                if (comp == component)
+                {
+                    return tempData;
+                }
             }
         }
 
-        return false;
+        return nullptr;
+    }
+
+    void World::QueuePendingComponent(const Id& entity, const Id& comp, void* tempData)
+    {
+        // Applying the same component twice would corrupt the archetype's storage.
+        if (!SPARK_VERIFY(!HasComponent(entity, comp)))
+        {
+            return;
+        }
+
+        GetPendingChanges(entity).added.emplace_back(comp, tempData);
+    }
+
+    World::PendingComponentChanges& World::GetPendingChanges(const Id& entity)
+    {
+        const auto [it, inserted] = m_PendingComponentChanges.try_emplace(entity);
+        if (inserted)
+        {
+            m_PendingComponentEntities.push_back(entity);
+        }
+
+        return it->second;
     }
 
     bool World::HasArchetype(const Type& type) const
@@ -270,8 +375,7 @@ namespace se::ecs
             .type = type,
             .typeVector = typeVector,
             .entities = {},
-            .components = {},
-            .edges = {}
+            .components = {}
         };
 
         archetype.components.reserve(typeVector.size());
@@ -282,19 +386,29 @@ namespace se::ecs
             archetype.components.emplace_back(compInfo.type);
         }
 
-        m_Archetypes.insert(std::make_pair(archetype.id, archetype));
-        m_ArchetypeTypeLookup.insert(std::make_pair(type, archetype.id));
+        const Id archetypeId = archetype.id;
+        m_Archetypes.emplace(archetypeId, std::move(archetype));
+        m_ArchetypeTypeLookup.insert(std::make_pair(type, archetypeId));
 
         for (size_t i = 0; i < typeVector.size(); ++i)
         {
             auto& compInfo = m_ComponentRecords[typeVector[i]];
-            compInfo.archetypeRecords.insert(std::make_pair(archetype.id, i));
+            compInfo.archetypeRecords.insert(std::make_pair(archetypeId, i));
         }
     }
 
     size_t World::MoveEntity(const Id& entity, Archetype* archetype, size_t entityIdx, Archetype* nextArchetype)
     {
         //need to update all entity records when an archetype is updated ew.
+        const size_t nextEntityIdx = nextArchetype->entities.size();
+        for (auto& componentList : nextArchetype->components)
+        {
+            if (!componentList.EnsureCapacity(componentList.Count() + 1))
+            {
+                throw std::bad_alloc();
+            }
+        }
+
         std::vector<std::pair<Id, uint8_t*>> compData;
         for (size_t i = 0; i < archetype->components.size(); ++i)
         {
@@ -325,9 +439,7 @@ namespace se::ecs
         {
             if (!componentsAccountedFor.contains(nextArchetype->typeVector[i]))
             {
-                auto compInfo = m_ComponentRecords[nextArchetype->typeVector[i]];
-                std::vector<uint8_t> tempCompData(compInfo.type->size);
-                nextArchetype->components[i].AddComponent(tempCompData.data());
+                nextArchetype->components[i].ReserveComponent();
             }
         }
 
@@ -351,35 +463,12 @@ namespace se::ecs
 
         if (archetype->entities.empty() && !archetype->typeVector.empty())
         {
-            for (auto& otherArchetype: m_Archetypes | std::views::values)
-            {
-                for (auto& edge : otherArchetype.edges | std::views::values)
-                {
-                    if (edge.add == archetype)
-                    {
-                        edge.add = nullptr;
-                    }
-
-                    if (edge.remove == archetype)
-                    {
-                        edge.remove = nullptr;
-                    }
-                }
-            }
-
-            for (size_t i = 0; i < archetype->typeVector.size(); ++i)
-            {
-                auto& compInfo = m_ComponentRecords[archetype->typeVector[i]];
-                compInfo.archetypeRecords.erase(archetype->id);
-            }
-
-            m_ArchetypeTypeLookup.erase(archetype->type);
-            m_Archetypes.erase(archetype->id);
+            DestroyArchetype(archetype);
         }
 
         if (nextArchetype->components.size() > 0)
         {
-            return nextArchetype->components[0].m_Count - 1;
+            return nextEntityIdx;
         }
 
         return 0;
@@ -390,40 +479,11 @@ namespace se::ecs
         CreateArchetype({});
     }
 
-    Archetype* World::GetNextArchetype(Archetype* archetype, Id component, const bool add, const bool createIfMissing)
-    {
-        if (!archetype->edges.contains(component))
-        {
-            archetype->edges.insert(std::make_pair(component, ArchetypeEdge()));
-        }
-        auto& edge = archetype->edges.at(component);
-        if (!edge.add && !edge.remove)
-        {
-            if (add)
-            {
-                auto addType = archetype->type;
-                if (!addType.test(component - 1))
-                {
-                    addType.set(component - 1);
-                }
-                edge.add = GetArchetype(addType, createIfMissing);
-            }
-            else
-            {
-                auto removeType = archetype->type;
-                removeType.set(component - 1, false);
-                edge.remove = GetArchetype(removeType, createIfMissing);
-            }
-        }
-        const auto ret = add ? edge.add : edge.remove;
-        return ret;
-    }
-
     void World::ProcessAllPending()
     {
         SPARK_ASSERT(!m_Running);
 
-         if (!m_PendingComponentCreations.empty() || !m_PendingComponentDeletions.empty() ||
+         if (!m_PendingComponentEntities.empty() ||
              !m_PendingAppSystemCreations.empty() || !m_PendingAppSystemDeletions.empty() ||
              !m_PendingEngineSystemCreations.empty() || !m_PendingEngineSystemDeletions.empty() ||
              !m_PendingEntityDeletions.empty())
@@ -431,14 +491,6 @@ namespace se::ecs
             ProcessPendingComponents();
             ProcessPendingSystems();
             ProcessPendingEntityDeletions();
-
-            if (m_PendingComponentCreations.empty() && m_PendingComponentDeletions.empty() &&
-                m_PendingAppSystemCreations.empty() && m_PendingAppSystemDeletions.empty() &&
-                m_PendingEngineSystemCreations.empty() && m_PendingEngineSystemDeletions.empty() &&
-                m_PendingEntityDeletions.empty())
-            {
-                m_TempStore.Reset();
-            }
          }
     }
 
@@ -473,7 +525,7 @@ namespace se::ecs
 
     void World::Update()
     {
-        EASY_FUNCTION();
+        SPARK_PROFILE_FUNCTION();
         ProcessAllPending();
 
 #if OPENGL_RENDERER
@@ -489,7 +541,7 @@ namespace se::ecs
             {
                 RunOnAllSystems([this](auto&& systemId)
                 {
-                    EASY_BLOCK(systemId.name->c_str());
+                    SPARK_PROFILE_BEGIN_BLOCK(systemId.name->c_str());
                     if (auto* system = m_AppSystems[systemId].instance)
                     {
                         system->Update();
@@ -504,7 +556,7 @@ namespace se::ecs
 
         RunOnAllSystems([this](const Id& systemId)
         {
-            EASY_BLOCK(systemId.name->c_str());
+            SPARK_PROFILE_BEGIN_BLOCK(systemId.name->c_str());
             if (auto* system = m_EngineSystems[systemId].instance)
             {
                 system->Update();
@@ -521,7 +573,7 @@ namespace se::ecs
         m_PendingSignals.clear();
         for (auto* signal: safeCopy)
         {
-            EASY_BLOCK("Execute Signals");
+            SPARK_PROFILE_BEGIN_BLOCK("Execute Signals");
             signal->Execute();
         }
         ProcessAllPending();
@@ -549,7 +601,7 @@ namespace se::ecs
 
         RunOnAllSystems([this](auto&& systemId)
         {
-            EASY_BLOCK(systemId.name->c_str());
+            SPARK_PROFILE_BEGIN_BLOCK(systemId.name->c_str());
             if (auto* system = m_EngineSystems[systemId].instance)
             {
                 system->Render();
@@ -558,7 +610,7 @@ namespace se::ecs
 
         RunOnAllSystems([this](auto&& systemId)
         {
-            EASY_BLOCK(systemId.name->c_str());
+            SPARK_PROFILE_BEGIN_BLOCK(systemId.name->c_str());
             if (auto* system = m_AppSystems[systemId].instance)
             {
                 system->Render();
@@ -638,9 +690,9 @@ namespace se::ecs
                 if (component->GetStaticComponentId() != components::RootComponent::GetComponentId()) // Already added by CreateEntity.
                 {
                     auto* reflect = component->GetReflectType();
-                    void* tempData = m_TempStore.AllocUninitialized<Component>(reflect->size);
+                    void* tempData = TempStore().AllocUninitialized<Component>(reflect->size);
                     reflect->inplace_copy_constructor(tempData, component);
-                    m_PendingComponentCreations.emplace_back(PendingComponent { .entity = newId, .comp = component->GetStaticComponentId(), .tempData = tempData });
+                    QueuePendingComponent(newId, component->GetStaticComponentId(), tempData);
                 }
 
                 delete component;
@@ -824,7 +876,7 @@ namespace se::ecs
                 }
 
                 auto* reflect = component->GetReflectType();
-                void* tempData = m_TempStore.AllocUninitialized<Component>(reflect->size);
+                void* tempData = TempStore().AllocUninitialized<Component>(reflect->size);
                 reflect->inplace_copy_constructor(tempData, component);
                 if (component->GetStaticComponentId() == components::TransformComponent::GetComponentId())
                 {
@@ -837,7 +889,7 @@ namespace se::ecs
                         transform->scale = *scale;
                 }
                 ret.AddComponent(newId, component->GetStaticComponentId(), tempData);
-                m_PendingComponentCreations.emplace_back(PendingComponent { .entity = newId, .comp = component->GetStaticComponentId(), .tempData = tempData });
+                QueuePendingComponent(newId, component->GetStaticComponentId(), tempData);
             }
         }
 
@@ -1066,6 +1118,7 @@ namespace se::ecs
                                           std::function<bool(System*)>&& predicate)
     {
         updateGroups.clear();
+        const auto maxGroupSize = threads::ThreadPool::Get().GetEcsThreadCount();
 
         std::unordered_map<Id, std::map<Id, ComponentMutability>> usedComponents;
         std::unordered_map<Id, size_t> updateGroupLookup;
@@ -1100,6 +1153,10 @@ namespace se::ecs
                 for (size_t i = 0; i < updateGroups.size(); ++i)
                 {
                     auto& updateGroup = updateGroups[i];
+                    if (updateGroup.size() >= maxGroupSize)
+                    {
+                        continue;
+                    }
 
                     bool blockedOnDependency = false;
                     for (Id dependency: record.instance->GetDeclaration().dependencies)
@@ -1240,9 +1297,10 @@ namespace se::ecs
                             continue;
                         }
 
-                        auto it = std::ranges::find_if(archetypes, [archetype](const QueryArchetype& queryType)
+                        const auto queryArchetypeId = archetype.id;
+                        auto it = std::ranges::find_if(archetypes, [queryArchetypeId](const QueryArchetype& queryType)
                         {
-                            return queryType.archetype->id == archetype.id;
+                            return queryType.archetype->id == queryArchetypeId;
                         });
 
                         if (it != archetypes.end())
@@ -1280,14 +1338,38 @@ namespace se::ecs
                                 const bool parallel,
                                 const bool processPending)
     {
-        EASY_BLOCK("World::RunOnAllSystems");
+        SPARK_PROFILE_BEGIN_BLOCK("World::RunOnAllSystems");
 
         for (const auto& updateGroup: systems)
         {
             m_Running = true;
-            if (parallel && updateGroup.size() > 1)
+            if (parallel)
             {
-                threads::ParallelForEach(updateGroup, func);
+                // A system's index in its update group picks its thread: lane 0 is this (the main) thread,
+                // lane N is always ECS worker N - 1.
+                auto& threadPool = threads::ThreadPool::Get();
+                const auto laneCount = threadPool.GetEcsThreadCount();
+                auto group = threadPool.CreateJobGroup();
+
+                // Hand out the worker lanes first so they run alongside the main thread's share.
+                for (size_t index = 0; index < updateGroup.size(); ++index)
+                {
+                    if (const auto lane = index % laneCount; lane != 0)
+                    {
+                        threadPool.SubmitToEcsWorker(group, lane - 1, [&func, systemId = updateGroup[index]]
+                        {
+                            func(systemId);
+                        });
+                    }
+                }
+                for (size_t index = 0; index < updateGroup.size(); index += laneCount)
+                {
+                    threadPool.RunInline(group, [&func, systemId = updateGroup[index]]
+                    {
+                        func(systemId);
+                    });
+                }
+                threadPool.Wait(group);
             }
             else
             {
@@ -1316,21 +1398,23 @@ namespace se::ecs
     {
         SPARK_ASSERT(!m_Running, "Duplicating while ecs running not currently supported.");
         Id newEntity = CreateEntity(*entity.scene, *entity.name + " (Copy)");
-        const auto& entityRecord = m_EntityRecords.at(entity);
-        for (const auto& comp : entityRecord.archetype->typeVector)
+        auto comps = m_EntityRecords.at(entity).archetype->typeVector;
+        std::erase(comps, components::RootComponent::GetComponentId());
+        Type type = m_EntityRecords.at(newEntity).archetype->type;
+        for (const auto& comp : comps)
         {
-            if (comp == components::RootComponent::GetComponentId())
-            {
-                continue;
-            }
+            type.set(comp - 1);
+        }
+        MoveEntityToType(newEntity, type);
 
-            PendingComponent pending = {
-                .entity = newEntity,
-                .comp = comp,
-                .tempData = GetComponent(entity, comp),
-                .move = false
-            };
-            AddComponentInternal(pending);
+        const auto& record = m_EntityRecords.at(newEntity);
+        for (const auto& comp : comps)
+        {
+            const auto& compInfo = m_ComponentRecords.at(comp);
+            auto& componentList = record.archetype->components.at(compInfo.archetypeRecords.at(record.archetype->id));
+            // Read the source after the move, which may have reallocated the storage it lives in.
+            compInfo.type->inplace_copy_constructor(componentList.GetComponent(record.entity_idx), GetComponent(entity, comp));
+            componentList.CommitComponent();
         }
 
         DuplicateChildren(entity, newEntity);
@@ -1423,9 +1507,8 @@ namespace se::ecs
             return nullptr;
         }
 
-        void* tempComp = m_TempStore.Alloc(type);
-        m_PendingComponentCreations.emplace_back(PendingComponent { .entity = entity, .comp = comp, .tempData = tempComp });
-        SPARK_ASSERT(m_PendingComponentCreations.back().comp.name != nullptr);
+        void* tempComp = TempStore().Alloc(type);
+        GetPendingChanges(entity).added.emplace_back(comp, tempComp);
         return tempComp;
     }
 
@@ -1485,37 +1568,48 @@ namespace se::ecs
 
     void World::ProcessPendingComponents()
     {
-        EASY_BLOCK("World::ProcessPendingComponents");
-        const auto creationsCopy = m_PendingComponentCreations;
-        m_PendingComponentCreations.clear();
-        for (const auto& pendingComp: creationsCopy)
-        {
-            AddComponentInternal(pendingComp);
-        }
+        SPARK_PROFILE_BEGIN_BLOCK("World::ProcessPendingComponents");
+        // Taken first, so that changes made by observers are queued for the next call.
+        const auto entities = std::move(m_PendingComponentEntities);
+        m_PendingComponentEntities.clear();
+        auto changes = std::move(m_PendingComponentChanges);
+        m_PendingComponentChanges.clear();
+        memory::Arena& applyingStore = TempStore();
+        m_CurrentTempStore = 1 - m_CurrentTempStore;
 
-        for (const auto& pendingComp: creationsCopy)
+        for (const auto& entity: entities)
         {
-            if (m_Observers.contains(pendingComp.comp))
+            if (const auto it = changes.find(entity); it != changes.end())
             {
-                for (const auto& val: m_Observers.at(pendingComp.comp) | std::views::values)
-                {
-                    val->Added(pendingComp.entity, GetComponent(pendingComp.entity, pendingComp.comp));
-                }
+                ApplyPendingChanges(entity, it->second);
             }
         }
+        applyingStore.Reset();
 
-        auto deletionsCopy = m_PendingComponentDeletions;
-        m_PendingComponentDeletions.clear();
-
-        for (const auto& [entity, component]: deletionsCopy)
+        for (const auto& entity: entities)
         {
-            RemoveComponentInternal(entity, component);
+            const auto it = changes.find(entity);
+            if (it == changes.end())
+            {
+                continue;
+            }
+
+            for (const auto& comp: it->second.added | std::views::keys)
+            {
+                if (m_Observers.contains(comp))
+                {
+                    for (const auto& val: m_Observers.at(comp) | std::views::values)
+                    {
+                        val->Added(entity, GetComponent(entity, comp));
+                    }
+                }
+            }
         }
     }
 
     void World::ProcessPendingSystems()
     {
-        EASY_BLOCK("World::ProcessPendingSystems");
+        SPARK_PROFILE_BEGIN_BLOCK("World::ProcessPendingSystems");
         ProcessPendingEngineSystems();
         ProcessPendingAppSystems();
     }
@@ -1599,72 +1693,77 @@ namespace se::ecs
         return id;
     }
 
-    void World::AddComponentInternal(const PendingComponent& pendingComp)
+    void World::ApplyPendingChanges(const Id& entity, const PendingComponentChanges& changes)
     {
-        if (!SPARK_VERIFY(!HasComponent(pendingComp.entity, pendingComp.comp)))
+        const auto it = m_EntityRecords.find(entity);
+        if (it == m_EntityRecords.end())
         {
             return;
         }
 
-        EntityRecord& record = m_EntityRecords.at(pendingComp.entity);
-        Archetype* archetype = record.archetype;
-        Archetype* next_archetype = GetNextArchetype(archetype, pendingComp.comp, true, true);
-        record.entity_idx = MoveEntity(pendingComp.entity, archetype, record.entity_idx, next_archetype);
-        record.archetype = next_archetype;
-        SPARK_ASSERT(record.archetype);
-        void* compData = GetComponent(pendingComp.entity, pendingComp.comp);
-
-        if (pendingComp.tempData)
+        EntityRecord& record = it->second;
+        Type type = record.archetype->type;
+        for (const auto& comp: changes.removed)
         {
-            if (pendingComp.move)
+            NotifyComponentRemoved(entity, comp);
+            type.set(comp - 1, false);
+        }
+        for (const auto& comp: changes.added | std::views::keys)
+        {
+            type.set(comp - 1);
+        }
+
+        MoveEntityToType(entity, type);
+
+        for (const auto& [comp, tempData]: changes.added)
+        {
+            const auto& compInfo = m_ComponentRecords.at(comp);
+            auto& componentList = record.archetype->components.at(compInfo.archetypeRecords.at(record.archetype->id));
+            void* compData = componentList.GetComponent(record.entity_idx);
+            if (tempData)
             {
-                m_ComponentRecords[pendingComp.comp].type->inplace_move_constructor(compData, pendingComp.tempData);
+                compInfo.type->inplace_move_constructor(compData, tempData);
             }
             else
             {
-                m_ComponentRecords[pendingComp.comp].type->inplace_copy_constructor(compData, pendingComp.tempData);
+                compInfo.type->inplace_constructor(compData);
             }
-        }
-        else
-        {
-            m_ComponentRecords[pendingComp.comp].type->inplace_constructor(compData);
+            componentList.CommitComponent();
         }
     }
 
-    void World::RemoveComponentInternal(const Id& entity, const Id& comp)
+    // The caller must construct and commit any components that the new type adds.
+    void World::MoveEntityToType(const Id& entity, const Type& type)
     {
-        if (!SPARK_VERIFY(HasComponent(entity, comp)))
+        EntityRecord& record = m_EntityRecords.at(entity);
+        if (record.archetype->type == type)
         {
             return;
         }
 
-        void* data = GetComponent(entity, comp);
+        Archetype* nextArchetype = GetArchetype(type, true);
+        record.entity_idx = MoveEntity(entity, record.archetype, record.entity_idx, nextArchetype);
+        record.archetype = nextArchetype;
+    }
+
+    void World::NotifyComponentRemoved(const Id& entity, const Id& comp)
+    {
         if (m_Observers.contains(comp))
         {
+            void* data = GetComponent(entity, comp);
             for (const auto& val: m_Observers.at(comp) | std::views::values)
             {
                 val->Removed(entity, data);
             }
         }
-
-        m_ComponentRecords[comp].type->destructor(data);
-        EntityRecord& record = m_EntityRecords.at(entity);
-        Archetype* archetype = record.archetype;
-        Archetype* next_archetype = GetNextArchetype(archetype, comp, false, true);
-        record.entity_idx = MoveEntity(entity, archetype, record.entity_idx, next_archetype);
-        record.archetype = next_archetype;
-        SPARK_ASSERT(record.archetype);
     }
 
     void World::ProcessPendingEntityDeletions()
     {
-        EASY_FUNCTION();
+        SPARK_PROFILE_FUNCTION();
         const auto safeCopy = m_PendingEntityDeletions;
         m_PendingEntityDeletions.clear();
-        for (const Id& entity: safeCopy)
-        {
-            DestroyEntityInternal(entity);
-        }
+        DestroyEntitiesInternal(safeCopy);
     }
 
     void World::AddPendingSignal(BaseSignal* signal)
@@ -1751,6 +1850,18 @@ namespace se::ecs
         {
             return;
         }
-        m_PendingComponentDeletions.push_back(std::make_pair(entity, comp));
+        if (FindPendingComponent(entity, comp))
+        {
+            // Not created yet, so just drop it.
+            std::erase_if(m_PendingComponentChanges.at(entity).added,
+                          [&comp](const auto& pending) { return pending.first == comp; });
+            return;
+        }
+
+        auto& removed = GetPendingChanges(entity).removed;
+        if (!std::ranges::contains(removed, comp))
+        {
+            removed.push_back(comp);
+        }
     }
 }
