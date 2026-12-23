@@ -31,13 +31,22 @@ namespace se::ui::systems
 
                 const auto& entities = updateData.GetEntities();
                 const auto* mouseInputComps = updateData.GetComponentArray<const components::MouseInputComponent>();
+                const auto* contextMenus = updateData.GetComponentArray<const components::ContextMenuComponent>();
+                const math::IntVec2 mousePos = { inputComp->mouseX, inputComp->mouseY };
 
                 for (size_t i = 0; i < entities.size(); ++i)
                 {
                     const auto& mouseInputComp = mouseInputComps[i];
 
-                    if (!mouseInputComp.hovered)
+                    const auto& contextMenu = contextMenus[i];
+                    const bool overOwner = contextMenu.ownerRect && contextMenu.ownerRect->Contains(mousePos);
+
+                    if (!mouseInputComp.hovered && !overOwner)
                     {
+                        if (contextMenu.isOpen)
+                        {
+                            *contextMenu.isOpen = false;
+                        }
                         world->DestroyEntity(entities[i]);
                     }
                 }

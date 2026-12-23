@@ -23,11 +23,13 @@
 #include "engine/render/singleton_components/MeshRenderComponent.h"
 #include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/KeyInputComponent.h"
+#include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/SplitViewComponent.h"
 #include "engine/ui/util/SplitViewUtil.h"
 #include "systems/EditorShortcutsSystem.h"
 #include "ui/ProjectSettingsWindow.h"
 #include "ui/profiler/ProfilerWindow.h"
+#include "ui/util/MenuBarUtil.h"
 #include "util/ViewportUtil.h"
 
 namespace se::editor
@@ -90,7 +92,7 @@ namespace se::editor
                 SavePrefs();
             });
 
-        se::ui::util::AddSplitView(m_EditorScene,
+        ecs::Id rootSplitView = se::ui::util::AddSplitView(m_EditorScene,
             splitView2,
             m_PropertiesWindow->GetWindow(),
             se::ui::components::SplitViewDirection::Horizontal,
@@ -100,6 +102,9 @@ namespace se::editor
                 m_SplitViewSlider2 = val;
                 SavePrefs();
             });
+
+        const float menuBarHeight = CreateMainMenuBar();
+        world->GetComponent<se::ui::components::RectTransformComponent>(rootSplitView)->minY = menuBarHeight;
 
         //Create camera
         m_Camera = world->CreateEntity(GetEditorScene(), "Editor Camera");
@@ -483,7 +488,28 @@ namespace se::editor
         }
     }
 
-    void Editor::ToggleProjectSettings()
+    float Editor::CreateMainMenuBar()
+    {
+        auto menuBar = ui::util::CreateMenuBar(m_EditorScene);
+        ui::util::AddMenu(menuBar, "File", {
+            { "Project Settings", [this] { OpenProjectSettings(); } }
+        });
+        ui::util::AddMenu(menuBar, "Tools", {
+            { "Profiler", [this] { OpenProfiler(); } }
+        });
+        return menuBar.height;
+    }
+
+    void Editor::OpenProjectSettings()
+    {
+        if (!m_ProjectSettingsWindow)
+        {
+            m_ProjectSettingsWindow = new ui::ProjectSettingsWindow(this);
+            m_ProjectSettingsWindow->ConstructUI();
+        }
+    }
+
+    void Editor::CloseProjectSettings()
     {
         if (m_ProjectSettingsWindow)
         {
@@ -491,25 +517,24 @@ namespace se::editor
             delete m_ProjectSettingsWindow;
             m_ProjectSettingsWindow = nullptr;
         }
-        else
+    }
+
+    void Editor::OpenProfiler()
+    {
+        if (!m_ProfilerWindow)
         {
-            m_ProjectSettingsWindow = new ui::ProjectSettingsWindow(this);
-            m_ProjectSettingsWindow->ConstructUI();
+            m_ProfilerWindow = new ui::profiler::ProfilerWindow(this);
+            m_ProfilerWindow->ConstructUI();
         }
     }
 
-    void Editor::ToggleProfiler()
+    void Editor::CloseProfiler()
     {
         if (m_ProfilerWindow)
         {
             m_ProfilerWindow->DestroyUI();
             delete m_ProfilerWindow;
             m_ProfilerWindow = nullptr;
-        }
-        else
-        {
-            m_ProfilerWindow = new ui::profiler::ProfilerWindow(this);
-            m_ProfilerWindow->ConstructUI();
         }
     }
 

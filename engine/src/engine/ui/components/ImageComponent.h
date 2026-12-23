@@ -21,5 +21,6 @@ namespace se::ui::components
         render::VertexBufferHandle vertBuffer = {};
         render::IndexBufferHandle indexBuffer = {};
         Rect lastRect = {};
+        const render::MaterialInstance* lastMaterialInstance = nullptr;
     };
 }

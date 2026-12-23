@@ -141,26 +141,6 @@ namespace se
            {
                editor->Delete();
            });
-
-        util::RegisterShortcut(shortcuts, input::Key::F1, singleton_components::ShortcutModifier::None,
-           []()
-           {
-               return true;
-           },
-           [editor]()
-           {
-               editor->ToggleProjectSettings();
-           });
-
-        util::RegisterShortcut(shortcuts, input::Key::F2, singleton_components::ShortcutModifier::None,
-           []()
-           {
-               return true;
-           },
-           [editor]()
-           {
-               editor->ToggleProfiler();
-           });
     }
 
 #if SPARK_PLATFORM_MAC

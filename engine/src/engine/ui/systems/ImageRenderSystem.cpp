@@ -64,7 +64,8 @@ namespace se::ui::systems
 
                 if (image.materialInstance)
                 {
-                    if (transform.rect.topLeft != image.lastRect.topLeft)
+                    if (transform.rect.topLeft != image.lastRect.topLeft ||
+                        image.materialInstance.get() != image.lastMaterialInstance)
                     {
                         auto floatVec = math::Vec2(transform.rect.topLeft);
                         image.materialInstance->SetUniform("pos", 1, &floatVec);
@@ -78,6 +79,7 @@ namespace se::ui::systems
                     }
 
                     image.lastRect = transform.rect;
+                    image.lastMaterialInstance = image.materialInstance.get();
 
                     math::Vec2 windowSize = ecs::IsEditorEntity(entity) ?
                          math::IntVec2(window->GetWidth(), window->GetHeight()) :

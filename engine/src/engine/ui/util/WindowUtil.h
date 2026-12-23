@@ -17,5 +17,6 @@ namespace se::ui::util
                          ecs::Id& childArea,
                          ecs::Id& titleArea,
                          const std::string& title,
-                         const ecs::Id& scene);
+                         const ecs::Id& scene,
+                         const std::function<void()>& onClose = {});
 }

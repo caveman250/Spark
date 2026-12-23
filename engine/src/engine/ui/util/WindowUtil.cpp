@@ -2,12 +2,14 @@
 
 #include "engine/Application.h"
 #include "engine/asset/AssetManager.h"
+#include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/KeyInputComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/TextComponent.h"
 #include "engine/ui/components/TitleBarComponent.h"
+#include "engine/ui/components/WidgetComponent.h"
 #include "engine/ui/components/WindowComponent.h"
 
 namespace se::ui::util
@@ -18,7 +20,8 @@ namespace se::ui::util
                          ecs::Id& childArea,
                          ecs::Id& titleArea,
                          const std::string& title,
-                         const ecs::Id& scene)
+                         const ecs::Id& scene,
+                         const std::function<void()>& onClose)
     {
         const auto world = Application::Get()->GetWorld();
 
@@ -72,6 +75,31 @@ namespace se::ui::util
         titleBarTextTransform->anchors = { 0.f, 1.f, 0.f, 1.f };
         world->AddComponent<WidgetComponent>(titleBarTextEntity);
         world->AddChild(titleArea, titleBarTextEntity);
+
+        if (onClose)
+        {
+            const ecs::Id closeEntity = world->CreateEntity(scene, "CloseButton");
+            auto* closeTransform = world->AddComponent<RectTransformComponent>(closeEntity);
+            closeTransform->anchors = { 1.f, 1.f, 0.f, 0.f };
+            closeTransform->minX = 25;
+            closeTransform->maxX = 5;
+            closeTransform->minY = 5;
+            closeTransform->maxY = 25;
+            world->AddComponent<WidgetComponent>(closeEntity);
+            world->AddComponent<ImageComponent>(closeEntity);
+            auto* closeButton = world->AddComponent<ButtonComponent>(closeEntity);
+            closeButton->image = "/engine_assets/textures/close_button_idle.sass";
+            closeButton->hoveredImage = "/engine_assets/textures/close_button_hovered.sass";
+            closeButton->pressedImage = "/engine_assets/textures/close_button_pressed.sass";
+            closeButton->onReleased.Subscribe([onClose](input::MouseButton button, bool)
+            {
+                if (button == input::MouseButton::Left)
+                {
+                    onClose();
+                }
+            });
+            world->AddChild(titleArea, closeEntity);
+        }
 
         childArea = world->CreateEntity(scene, "Content");
         auto* childAreaTransform = world->AddComponent<RectTransformComponent>(childArea);

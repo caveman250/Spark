@@ -10,6 +10,7 @@
 #include "engine/render/Material.h"
 #include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/ContextMenuComponent.h"
+#include "engine/ui/components/HoverHighlightComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
 #include "engine/ui/util/ScrollBoxUtil.h"
 
@@ -21,7 +22,7 @@ namespace se::ui::util
         options.push_back(std::make_pair(name, cb));
     }
 
-    void CreateContextMenu(ContextMenuParams& params)
+    ecs::Id CreateContextMenu(ContextMenuParams& params)
     {
         ecs::Id contextMenu = {};
 
@@ -41,13 +42,20 @@ namespace se::ui::util
         contextMenuTransform->maxX = contextMenuTransform->minX + params.minWidth;
         world->AddComponent<WidgetComponent>(contextMenu);
         world->AddComponent<MouseInputComponent>(contextMenu);
-        world->AddComponent<ContextMenuComponent>(contextMenu);
+        auto contextMenuComp = world->AddComponent<ContextMenuComponent>(contextMenu);
+        contextMenuComp->ownerRect = params.ownerRect;
+        contextMenuComp->isOpen = params.isOpen;
+        if (params.isOpen)
+        {
+            *params.isOpen = true;
+        }
         auto image = world->AddComponent<ImageComponent>(contextMenu);
-        image->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_context_menu.sass");
+        image->materialInstance = std::make_shared<render::MaterialInstance>(params.background);
 
         auto verticalBox = world->CreateEntity(params.scene, "Vertical Box");
         auto verticalBoxComp = world->AddComponent<VerticalBoxComponent>(verticalBox);
-        verticalBoxComp->paddingTop = 2;
+        verticalBoxComp->paddingTop = 2 + params.verticalPadding;
+        verticalBoxComp->paddingBottom = params.verticalPadding;
         verticalBoxComp->paddingLeft = 2;
         verticalBoxComp->paddingRight = 2;
         auto verticalBoxTransform = world->AddComponent<RectTransformComponent>(verticalBox);
@@ -65,22 +73,47 @@ namespace se::ui::util
             text->font = "/engine_assets/fonts/CascadiaCode.sass";
             text->fontSize = params.fontSize;
             text->text = option.first;
-            world->AddComponent<RectTransformComponent>(textEntity);
+            auto textRect = world->AddComponent<RectTransformComponent>(textEntity);
             world->AddComponent<WidgetComponent>(textEntity);
-            world->AddChild(verticalBox, textEntity);
+
+            ecs::Id rowEntity = textEntity;
+            if (params.highlight)
+            {
+                rowEntity = world->CreateEntity(params.scene, "Option");
+                auto rowRect = world->AddComponent<RectTransformComponent>(rowEntity);
+                rowRect->minHeight = static_cast<float>(params.fontSize) + 8.f;
+                world->AddComponent<WidgetComponent>(rowEntity);
+                world->AddComponent<MouseInputComponent>(rowEntity);
+                auto rowImage = world->AddComponent<ImageComponent>(rowEntity);
+                auto hover = world->AddComponent<HoverHighlightComponent>(rowEntity);
+                hover->normal = std::make_shared<render::MaterialInstance>(params.background);
+                hover->highlighted = std::make_shared<render::MaterialInstance>(*params.highlight);
+                rowImage->materialInstance = hover->normal;
+
+                textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+                textRect->minX = 6;
+                textRect->minY = 4;
+                text->wrap = text::WrapMode::Crop;
+                world->AddChild(rowEntity, textEntity);
+            }
+            world->AddChild(verticalBox, rowEntity);
 
             auto textButtonEntity = world->CreateEntity(params.scene, "Button");
             auto buttonRect = world->AddComponent<RectTransformComponent>(textButtonEntity);
             buttonRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
             auto textButton = world->AddComponent<ButtonComponent>(textButtonEntity);
-            textButton->onReleased.Subscribe([world, option, contextMenu](input::MouseButton, bool)
+            textButton->onReleased.Subscribe([world, option, contextMenu, isOpen = params.isOpen](input::MouseButton, bool)
             {
+                if (isOpen)
+                {
+                    *isOpen = false;
+                }
                 option.second();
                 world->DestroyEntity(contextMenu);
             });
             auto optionWidget = world->AddComponent<WidgetComponent>(textButtonEntity);
             optionWidget->visibility = Visibility::Hidden;
-            world->AddChild(textEntity, textButtonEntity);
+            world->AddChild(rowEntity, textButtonEntity);
         }
 
         Rect windowRect = Rect {
@@ -94,6 +127,8 @@ namespace se::ui::util
             *contextMenuTransform,
             *verticalBoxTransform,
             verticalBoxComp).y;
+        // The desired size counts padding unscaled, while the layout scales it.
+        desiredHeight += static_cast<int>(params.verticalPadding * 2.f * (window->GetContentScale() - 1.f));
 
         if (desiredHeight < 400 * window->GetContentScale())
         {
@@ -122,5 +157,7 @@ namespace se::ui::util
             contextMenuTransform->maxY -= delta;
             contextMenuTransform->minY -= delta;
         }
+
+        return contextMenu;
     }
 }

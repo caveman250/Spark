@@ -1,4 +1,5 @@
 #include "ProjectSettingsWindow.h"
+#include "editor/Editor.h"
 #include "engine/Application.h"
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/ui/components/ButtonComponent.h"
@@ -58,7 +59,8 @@ namespace se::editor::ui
                                                 contentArea,
                                                 titleArea,
                                                 "Project Settings",
-                                                editor->GetEditorScene());
+                                                editor->GetEditorScene(),
+                                                [editor] { editor->CloseProjectSettings(); });
         windowTransform->anchors = {0.2f, 0.8f, 0.1f, 0.9f};
         world->AddChild(m_InputBlocker, m_Window);
 

@@ -91,12 +91,15 @@ namespace se::editor
         void RenameAsset(const std::shared_ptr<asset::Asset>& asset, const std::string& newPath);
         void SaveAll();
 
-        void ToggleProjectSettings();
-        void ToggleProfiler();
+        void OpenProjectSettings();
+        void CloseProjectSettings();
+        void OpenProfiler();
+        void CloseProfiler();
 
     private:
         void SaveScene();
         void CreateEditorPlane();
+        float CreateMainMenuBar();
         void ExitPrefabMode();
 
         void LoadPrefs();

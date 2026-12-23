@@ -6,6 +6,7 @@
 #include <format>
 #include <functional>
 
+#include "editor/Editor.h"
 #include "engine/Application.h"
 #include "engine/input/InputComponent.h"
 #include "engine/profiling/CaptureFile.h"
@@ -120,13 +121,19 @@ namespace se::editor::ui::profiler
         se::ui::components::TitleBarComponent* titleBarComponent;
         ecs::Id contentArea;
         ecs::Id titleArea;
+        std::function<void()> closeCallback = {};
+        if (!m_Standalone)
+        {
+            closeCallback = [editor = m_Editor] { editor->CloseProfiler(); };
+        }
         const auto window = se::ui::util::CreateWindow(&windowTransform,
                                                     &windowComponent,
                                                     &titleBarComponent,
                                                     contentArea,
                                                     titleArea,
                                                     "Profiler",
-                                                    scene);
+                                                    scene,
+                                                    closeCallback);
         world->RenameEntity(window, "Profiler Window");
         if (m_Standalone)
         {
