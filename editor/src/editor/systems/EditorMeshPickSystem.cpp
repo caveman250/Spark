@@ -84,7 +84,7 @@ namespace se::editor::systems
                             {
                                 if (mouseEvent.state == input::KeyState::Down)
                                 {
-                                    pickComp->results.push_back({entity, hit.value().intersectionPoint });
+                                    pickComp->results.push_back({entity, hit.value().intersectionPoint, false, true });
                                     return false;
                                 }
                             }

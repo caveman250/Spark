@@ -1,4 +1,5 @@
 #include "EditorPickResolutionSystem.h"
+#include "EditorColliderPickSystem.h"
 #include "EditorDirLightPickSystem.h"
 #include "EditorMeshPickSystem.h"
 #include "EditorPointLightPickSystem.h"
@@ -17,6 +18,7 @@ namespace se::editor::systems
             .WithSingletonComponent<singleton_components::EditorPickComponent>()
             .WithSingletonComponent<const camera::ActiveCameraComponent>()
             .WithDependency<EditorMeshPickSystem>()
+            .WithDependency<EditorColliderPickSystem>()
             .WithDependency<EditorPointLightPickSystem>()
             .WithDependency<EditorDirLightPickSystem>()
             .WithDependency<EditorSpotLightPickSystem>()
@@ -37,11 +39,18 @@ namespace se::editor::systems
         {
             auto* cameraComp = results.updateData.GetSingletonComponent<const camera::ActiveCameraComponent>();
 
+            const auto* world = Application::Get()->GetWorld();
+
             std::ranges::sort(pickComp->results, [cameraComp](const singleton_components::EditorPickResult& a, const singleton_components::EditorPickResult& b)
             {
                 if (a.isUI != b.isUI)
                 {
                     return a.isUI;
+                }
+
+                if (a.isCollider != b.isCollider)
+                {
+                    return a.isCollider;
                 }
 
                 return math::MagnitudeSquared(cameraComp->pos - a.pos) < math::MagnitudeSquared(cameraComp->pos - b.pos);

@@ -9,6 +9,8 @@ namespace se::editor::singleton_components
         ecs::Id entity = {};
         math::Vec3 pos = {};
         bool isUI = false;
+        bool isMesh = false;
+        bool isCollider = false;
     };
     class EditorPickComponent : public ecs::Component
     {
