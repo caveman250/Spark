@@ -14,7 +14,7 @@ namespace se::ui::util
         int minWidth = 200;
         float verticalPadding = 0.f;
         std::string background = "/engine_assets/materials/editor_context_menu.sass";
-        std::shared_ptr<render::MaterialInstance> highlight = {};
+        std::string highlight = "/engine_assets/materials/editor_tree_hovered.sass";
         math::IntVec2 mousePos = {};
         ecs::Id scene = ecs::InvalidEntity;
         std::vector<std::pair<std::string, std::function<void()>>> options = {};

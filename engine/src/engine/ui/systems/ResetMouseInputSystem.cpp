@@ -35,7 +35,22 @@ namespace se::ui::systems
     {
         SPARK_PROFILE_BEGIN_BLOCK("ResetMouseInputSystem::OnUpdate");
 
-        ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [](const ecs::SystemUpdateData& updateData)
+        bool cursorOverOverlay = false;
+        ecs::ForEachArcheType(results, ecs::UpdateMode::SingleThreaded, false, [&cursorOverOverlay](const ecs::SystemUpdateData& updateData)
+        {
+            const auto* rectTransforms = updateData.GetComponentArray<const components::RectTransformComponent>();
+            const auto* widgets = updateData.GetComponentArray<const components::WidgetComponent>();
+            const auto* inputComp = updateData.GetSingletonComponent<input::InputComponent>();
+
+            for (size_t i = 0; i < updateData.GetEntities().size(); ++i)
+            {
+                cursorOverOverlay |= rectTransforms[i].layer < 0 &&
+                    util::IsWidgetUpdateEnabled(widgets[i]) &&
+                    rectTransforms[i].rect.Contains(math::IntVec2(inputComp->mouseX, inputComp->mouseY));
+            }
+        });
+
+        ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [cursorOverOverlay](const ecs::SystemUpdateData& updateData)
         {
             const auto& entities = updateData.GetEntities();
             const auto* rectTransforms = updateData.GetComponentArray<const components::RectTransformComponent>();
@@ -50,7 +65,7 @@ namespace se::ui::systems
                 auto& inputReceiver = receivesInputComps[i];
                 inputReceiver.mouseEvents.clear();
 
-                if (!util::IsWidgetUpdateEnabled(widget))
+                if (!util::IsWidgetUpdateEnabled(widget) || (cursorOverOverlay && transform.layer >= 0))
                 {
                     inputReceiver.lastHovered = inputReceiver.hovered;
                     inputReceiver.hovered = false;

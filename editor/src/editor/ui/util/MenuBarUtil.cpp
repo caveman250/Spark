@@ -57,7 +57,6 @@ namespace se::editor::ui::util
                 .fontSize = FontSize,
                 .verticalPadding = DropDownPadding,
                 .background = BackgroundMaterial,
-                .highlight = CreateHighlightMaterial(),
                 .mousePos = { rect.topLeft.x, rect.topLeft.y + rect.size.y },
                 .scene = *entity.scene,
                 .options = menu->options,

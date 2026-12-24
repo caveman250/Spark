@@ -76,26 +76,22 @@ namespace se::ui::util
             auto textRect = world->AddComponent<RectTransformComponent>(textEntity);
             world->AddComponent<WidgetComponent>(textEntity);
 
-            ecs::Id rowEntity = textEntity;
-            if (params.highlight)
-            {
-                rowEntity = world->CreateEntity(params.scene, "Option");
-                auto rowRect = world->AddComponent<RectTransformComponent>(rowEntity);
-                rowRect->minHeight = static_cast<float>(params.fontSize) + 8.f;
-                world->AddComponent<WidgetComponent>(rowEntity);
-                world->AddComponent<MouseInputComponent>(rowEntity);
-                auto rowImage = world->AddComponent<ImageComponent>(rowEntity);
-                auto hover = world->AddComponent<HoverHighlightComponent>(rowEntity);
-                hover->normal = std::make_shared<render::MaterialInstance>(params.background);
-                hover->highlighted = std::make_shared<render::MaterialInstance>(*params.highlight);
-                rowImage->materialInstance = hover->normal;
+            const auto rowEntity = world->CreateEntity(params.scene, "Option");
+            auto rowRect = world->AddComponent<RectTransformComponent>(rowEntity);
+            rowRect->minHeight = static_cast<float>(params.fontSize) + 8.f;
+            world->AddComponent<WidgetComponent>(rowEntity);
+            world->AddComponent<MouseInputComponent>(rowEntity);
+            auto rowImage = world->AddComponent<ImageComponent>(rowEntity);
+            auto hover = world->AddComponent<HoverHighlightComponent>(rowEntity);
+            hover->normal = std::make_shared<render::MaterialInstance>(params.background);
+            hover->highlighted = std::make_shared<render::MaterialInstance>(params.highlight);
+            rowImage->materialInstance = hover->normal;
 
-                textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-                textRect->minX = 6;
-                textRect->minY = 4;
-                text->wrap = text::WrapMode::Crop;
-                world->AddChild(rowEntity, textEntity);
-            }
+            textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+            textRect->minX = 6;
+            textRect->minY = 4;
+            text->wrap = text::WrapMode::Crop;
+            world->AddChild(rowEntity, textEntity);
             world->AddChild(verticalBox, rowEntity);
 
             auto textButtonEntity = world->CreateEntity(params.scene, "Button");
