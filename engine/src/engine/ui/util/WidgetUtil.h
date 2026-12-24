@@ -19,7 +19,7 @@ namespace se::ui::components
 
 namespace se::ui::util
 {
-    bool IsWidgetUpdateEnabled(const components::WidgetComponent& widget)
+    inline bool IsWidgetUpdateEnabled(const components::WidgetComponent& widget)
     {
         return widget.updateEnabled && widget.parentUpdateEnabled &&
             widget.visibility != Visibility::Collapsed && widget.parentVisibility != Visibility::Collapsed;
