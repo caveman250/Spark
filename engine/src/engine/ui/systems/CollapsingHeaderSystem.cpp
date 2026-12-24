@@ -51,7 +51,7 @@ namespace se::ui::systems
 
                     auto declaration = ecs::HeirachyQueryDeclaration()
                             .WithComponent<components::WidgetComponent>();
-                    RunQueryOnChild(collapsingHeader.contentsEntity, declaration,
+                    RunHeirachyQuery(collapsingHeader.contentsEntity, declaration,
                                     [&collapsingHeader](const ecs::SystemUpdateData& updateData)
                                     {
                                         auto* widget = updateData.GetComponentArray<components::WidgetComponent>();

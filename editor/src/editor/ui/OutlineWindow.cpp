@@ -639,6 +639,9 @@ namespace se::editor::ui
         }
 
         auto world = Application::Get()->GetWorld();
+        const auto selected = m_Nodes.find(m_Editor->GetSelectedEntity());
+        world->GetComponent<se::ui::components::TreeViewComponent>(m_TreeViewEntity)->selectedNode =
+            selected != m_Nodes.end() ? selected->second.node : ecs::Id(ecs::InvalidEntity);
         auto inputComp = world->GetSingletonComponent<input::InputComponent>();
         auto mouseInput = world->GetComponent<se::ui::components::MouseInputComponent>(m_Window);
         for (const auto& event: mouseInput->mouseEvents)

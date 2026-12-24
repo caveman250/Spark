@@ -68,7 +68,7 @@ namespace se::ui::systems
 
                     auto declaration = ecs::HeirachyQueryDeclaration()
                                 .WithComponent<components::WidgetComponent>();
-                    RunQueryOnChild(comboBox.expandedEntity, declaration,
+                    RunHeirachyQuery(comboBox.expandedEntity, declaration,
                         [&comboBox](const ecs::SystemUpdateData& updateData)
                         {
                             auto* widget = updateData.GetComponentArray<components::WidgetComponent>();

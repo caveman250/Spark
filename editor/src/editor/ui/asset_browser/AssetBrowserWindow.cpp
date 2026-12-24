@@ -10,6 +10,7 @@
 #include "engine/io/VFS.h"
 #include "engine/render/MaterialInstance.h"
 #include "engine/string/util/StringUtil.h"
+#include "engine/ui/components/TreeViewComponent.h"
 #include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/EditableTextComponent.h"
 #include "engine/ui/components/GridBoxComponent.h"
@@ -77,6 +78,7 @@ namespace se::editor::ui::asset_browser
         se::ui::components::TreeViewComponent* treeViewComp = nullptr;
         auto treeView = se::ui::util::CreateTreeView(&treeViewComp, &transformComp, editor->GetEditorScene());
         transformComp->anchors = { 0.f, 1.f, 0.f, 1.f };
+        transformComp->maxX = 7;
         world->AddChild(treeViewBG, treeView);
 
         for (const auto& mount: io::VFS::Get().GetMounts())
@@ -92,6 +94,10 @@ namespace se::editor::ui::asset_browser
                 };
                 se::ui::util::NewTreeNode treeNode = se::ui::util::InsertTreeNode(params);
                 treeNode.text->text = mount.vfsPath;
+                if (mount.vfsPath == "/assets")
+                {
+                    world->GetComponent<se::ui::components::TreeViewComponent>(treeView)->selectedNode = treeNode.entity;
+                }
                 treeNode.treeNode->onSelected.Subscribe([this, &mount]()
                 {
                     SetActiveFolder(mount.vfsPath, false);

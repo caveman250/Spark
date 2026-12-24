@@ -34,7 +34,7 @@ namespace se::ecs
         }
 
         template<typename Func>
-        void RunQueryOnChild(const Id& child, const HeirachyQueryDeclaration& declaration, Func&& func)
+        void RunHeirachyQuery(const Id& child, const HeirachyQueryDeclaration& declaration, Func&& func)
         {
             Application::Get()->GetWorld()->HierarchyQuery(child, this, declaration, func);
         }

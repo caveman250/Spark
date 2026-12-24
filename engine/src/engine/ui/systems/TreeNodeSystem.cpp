@@ -1,5 +1,9 @@
 #include "TreeNodeSystem.h"
 #include "UIMouseInputSystem.h"
+#include "engine/ui/components/ImageComponent.h"
+#include "engine/ui/components/MouseInputComponent.h"
+#include "engine/ui/components/TreeNodeComponent.h"
+#include "engine/ui/components/TreeViewComponent.h"
 #include "engine/ui/components/WidgetComponent.h"
 #include "engine/ui/util/ContextMenuUtil.h"
 
@@ -10,7 +14,9 @@ namespace se::ui::systems
         return ecs::SystemDeclaration("Tree Node System")
                     .WithComponent<components::TreeNodeComponent>()
                     .WithComponent<components::MouseInputComponent>()
+                    .WithComponent<components::ImageComponent>()
                     .WithSingletonComponent<const input::InputComponent>()
+                    .WithHeirachyQuery<components::TreeViewComponent>()
                     .WithHeirachyQuery<components::RectTransformComponent>()
                     .WithHeirachyQuery<const components::WidgetComponent>()
                     .WithDependency<UIMouseInputSystem>();
@@ -26,6 +32,7 @@ namespace se::ui::systems
             const auto* inputComp = updateData.GetSingletonComponent<const input::InputComponent>();
             auto* treeNodes = updateData.GetComponentArray<components::TreeNodeComponent>();
             auto* mouseEventComps = updateData.GetComponentArray<components::MouseInputComponent>();
+            auto* images = updateData.GetComponentArray<components::ImageComponent>();
 
             for (size_t i = 0; i < entities.size(); ++i)
             {
@@ -33,12 +40,25 @@ namespace se::ui::systems
                 auto& treeNode = treeNodes[i];
                 auto& eventComp = mouseEventComps[i];
 
+                components::TreeViewComponent* treeView = nullptr;
+                const auto declaration = ecs::HeirachyQueryDeclaration()
+                    .WithComponent<components::TreeViewComponent>();
+                RunHeirachyQuery(treeNode.treeView, declaration, [&treeView](const ecs::SystemUpdateData& treeViewData)
+                {
+                    treeView = treeViewData.GetComponentArray<components::TreeViewComponent>();
+                    return false;
+                });
+
                 for (const auto& mouseEvent : eventComp.mouseEvents)
                 {
                     if (mouseEvent.button == input::MouseButton::Left)
                     {
                         if (mouseEvent.state == input::KeyState::Up)
                         {
+                            if (treeView)
+                            {
+                                treeView->selectedNode = entity;
+                            }
                             treeNode.onSelected.Broadcast();
                         }
                     }
@@ -57,6 +77,27 @@ namespace se::ui::systems
                             util::CreateContextMenu(params);
                         }
                     }
+                }
+
+                if (treeView && treeView->selectedNode == entity)
+                {
+                    if (!treeNode.selectedMaterial)
+                    {
+                        treeNode.selectedMaterial = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_tree_selected.sass");
+                    }
+                    images[i].materialInstance = treeNode.selectedMaterial;
+                }
+                else if (eventComp.hovered)
+                {
+                    if (!treeNode.hoveredMaterial)
+                    {
+                        treeNode.hoveredMaterial = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_tree_hovered.sass");
+                    }
+                    images[i].materialInstance = treeNode.hoveredMaterial;
+                }
+                else
+                {
+                    images[i].materialInstance = nullptr;
                 }
             }
         });

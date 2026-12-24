@@ -39,6 +39,7 @@ namespace se::ui::util
         ret.treeNode = world->AddComponent<TreeNodeComponent>(ret.entity);
         ret.treeNode->contextOptions = params.contextOptions;
         ret.treeNode->collapsed = params.collapsed;
+        ret.treeNode->treeView = params.treeViewEntity;
         std::function collapsedTreeViewCb = [params](bool)
         {
             auto world = Application::Get()->GetWorld();
@@ -50,6 +51,7 @@ namespace se::ui::util
         world->AddComponent<RectTransformComponent>(ret.entity);
         world->AddComponent<WidgetComponent>(ret.entity);
         world->AddComponent<MouseInputComponent>(ret.entity);
+        world->AddComponent<ImageComponent>(ret.entity);
 
         const auto editText = CreateEditableText(world, "/engine_assets/fonts/CascadiaCode.sass", 14, params.scene);
         ret.textEntity = editText.entity;

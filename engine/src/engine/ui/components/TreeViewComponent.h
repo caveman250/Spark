@@ -13,6 +13,7 @@ namespace se::ui::components
 
         bool dirty = false;
         Rect lastRect = {};
+        ecs::Id selectedNode = ecs::InvalidEntity;
     };
 }
 
