@@ -397,19 +397,22 @@ namespace se::editor
         {
             ecs::Id entity = {};
             bool isPrefab = false;
+            ui::OutlinePlacement placement = {};
         };
 
-        Transactions::Get()->PushAction<DeleteEntityTransactionState>([]()
+        Transactions::Get()->PushAction<DeleteEntityTransactionState>([this]()
         {
             auto* state = Transactions::Get()->GetRedoState<DeleteEntityTransactionState>();
+            state->placement = m_OutlineWindow->CapturePlacement(state->entity);
             Application::Get()->GetWorld()->DestroyEntity(state->entity);
         },
-        [prefab, world, scene]()
+        [this, prefab, world, scene]()
         {
             auto* state = Transactions::Get()->GetUndoState<DeleteEntityTransactionState>();
 
             ecs::Id entity = world->InstantiatePrefab(scene, prefab, nullptr, nullptr, nullptr, !state->isPrefab).GetEntity();
             state->entity = entity;
+            m_OutlineWindow->RestorePlacement(entity, state->placement);
         }, entity, bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity));
     }
 
@@ -450,6 +453,7 @@ namespace se::editor
                 m_Plane = ecs::InvalidEntity;
             }
 
+            m_OutlineWindow->StoreSceneLayout();
             world->SaveSceneToTemp(m_LoadedScene);
         }
     }
@@ -467,12 +471,14 @@ namespace se::editor
             ecs::Prefab& existingPrefab = *std::static_pointer_cast<ecs::Prefab>(m_EditingPrefabAsset).get();
             ecs::Prefab newPrefab = world->CreatePrefabFromEntity(m_EditingPrefabRoot);
             existingPrefab.m_Entities = newPrefab.m_Entities;
+            existingPrefab.m_Outline = m_OutlineWindow->GetPrefabOutline();
             SaveAsset(m_EditingPrefabAsset);
         }
         else
         {
             if (m_LoadedScene != ecs::InvalidEntity)
             {
+                m_OutlineWindow->StoreSceneLayout();
                 SaveScene();
             }
 
@@ -542,6 +548,7 @@ namespace se::editor
         auto* world = Application::Get()->GetWorld();
         m_EditingPrefabRoot = world->InstantiatePrefab(GetPrefabEditorScene(), std::static_pointer_cast<ecs::Prefab>(asset)).GetEntity();
         m_EditingPrefabAsset = asset;
+        m_OutlineWindow->ResetPrefabLayout();
         m_OutlineWindow->RebuildOutline();
         SelectEntity(m_EditingPrefabRoot);
 

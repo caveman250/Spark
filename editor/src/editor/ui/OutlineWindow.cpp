@@ -2,9 +2,11 @@
 
 #include "editor/Editor.h"
 #include "engine/Application.h"
+#include "engine/ecs/components/RootComponent.h"
 #include "engine/input/InputComponent.h"
 #include "engine/profiling/Profiler.h"
 #include "engine/ui/components/EditableTextComponent.h"
+#include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/KeyInputComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
@@ -12,6 +14,7 @@
 #include "engine/ui/components/TitleBarComponent.h"
 #include "engine/ui/components/TreeNodeComponent.h"
 #include "engine/ui/components/TreeViewComponent.h"
+#include "engine/ui/components/WidgetComponent.h"
 #include "engine/ui/components/WindowComponent.h"
 #include "engine/ui/util/ContextMenuUtil.h"
 #include "engine/ui/util/EditableTextUtil.h"
@@ -19,6 +22,8 @@
 #include "engine/ui/util/TreeViewUtil.h"
 #include "engine/ui/util/WindowUtil.h"
 #include "editor/Transactions.h"
+#include "editor/ui/util/OutlineLayoutUtil.h"
+#include "engine/render/MaterialInstance.h"
 
 namespace se::editor::ui
 {
@@ -53,6 +58,7 @@ namespace se::editor::ui
         se::ui::components::TreeViewComponent* treeViewComp = nullptr;
         m_TreeViewEntity = ::se::ui::util::CreateTreeView(&treeViewComp, &transformComp, editor->GetEditorScene());
         world->AddChild(scrollBox.scrollViewEntity, m_TreeViewEntity);
+        m_ScrollViewEntity = scrollBox.scrollViewEntity;
         transformComp->anchors = { 0.f, 1.f, 0.f, 0.f };
         transformComp->maxX = 15;
         transformComp->minX = 5;
@@ -69,6 +75,21 @@ namespace se::editor::ui
         m_Valid = false;
     }
 
+    bool OutlineWindow::IsPrefabMode() const
+    {
+        return m_Editor->GetMode() == EditorMode::Prefab;
+    }
+
+    bool OutlineWindow::CanEditLayout() const
+    {
+        return !m_Editor->InGameMode();
+    }
+
+    OutlineWindow::OutlineDocument& OutlineWindow::GetDocument()
+    {
+        return IsPrefabMode() ? m_PrefabDocument : m_SceneDocument;
+    }
+
     void OutlineWindow::RebuildOutline()
     {
         if (!m_Valid)
@@ -77,70 +98,92 @@ namespace se::editor::ui
         }
 
         SPARK_PROFILE_FUNCTION();
-        auto app = Application::Get();
-        auto world = app->GetWorld();
-        auto editor = app->GetEditor();
+        auto world = Application::Get()->GetWorld();
+        m_NeedsRebuild = false;
 
         SPARK_PROFILE_BEGIN_BLOCK("Outline::CollectEntries");
-        std::vector<std::pair<ecs::Id, OutlineNode>> entries;
-        for (const auto& entity : world->GetRootEntities())
+        const std::vector<OutlineEntity> entities = CollectEntities();
+
+        const ecs::Id documentId = IsPrefabMode() ? m_Editor->GetEditingPrefabRoot() : m_Editor->GetLoadedScene();
+        OutlineDocument& document = GetDocument();
+        const bool newDocument = document.id != documentId;
+        if (newDocument || m_ShowingPrefab != IsPrefabMode())
         {
-            if (*entity.scene == editor->GetEditorScene() ||
-                *entity.scene == world->GetDefaultScene())
-            {
-                continue;
-            }
-
-            bool isPrefabMode = editor->GetMode() == EditorMode::Prefab;
-            if (isPrefabMode != (*entity.scene == editor->GetPrefabEditorScene()))
-            {
-                continue;
-            }
-
-            CollectEntries(world, entity, ecs::InvalidEntity, entries);
+            EndDrag();
+            DestroyNodes(world, {});
+            m_ShowingPrefab = IsPrefabMode();
         }
+
+        ReadCollapsedState();
+        if (newDocument)
+        {
+            document.id = documentId;
+            LoadDocument();
+        }
+        util::SyncOutline(document.layout, entities);
+
+        for (const auto& [entity, placement] : m_PendingPlacements)
+        {
+            std::vector<ecs::Id> subtree = { entity };
+            world->GetChildrenRecursive(subtree, entity);
+            util::RestoreOutlinePlacement(document.layout, { subtree.begin(), subtree.end() }, placement);
+            util::SyncOutline(document.layout, entities);
+        }
+        m_PendingPlacements.clear();
         SPARK_PROFILE_END_BLOCK
+
+        std::unordered_map<uint64_t, const OutlineEntity*> entitiesById;
+        for (const auto& entity : entities)
+        {
+            entitiesById.emplace(entity.id, &entity);
+        }
+
+        std::vector<std::pair<const OutlineItem*, OutlineNode>> entries;
+        const std::function<void(const OutlineItem&)> flatten = [&](const OutlineItem& container)
+        {
+            for (const auto& item : container.children)
+            {
+                OutlineNode node = { .container = container.id };
+                if (util::IsOutlineFolder(item.id))
+                {
+                    node.name = item.folderName;
+                }
+                else
+                {
+                    const OutlineEntity* entity = entitiesById.at(item.id);
+                    node.name = entity->name;
+                    node.isPrefabReference = entity->isPrefabReference;
+                }
+                entries.emplace_back(&item, std::move(node));
+                flatten(item);
+            }
+        };
+        flatten(document.layout.root);
 
         SPARK_PROFILE_BEGIN_BLOCK("Outline::DestroyNodes");
-        std::unordered_map<ecs::Id, OutlineNode> keptNodes;
-        for (const auto& [entity, entry] : entries)
+        std::unordered_map<uint64_t, OutlineNode> keptNodes;
+        for (const auto& [item, entry] : entries)
         {
-            const auto it = m_Nodes.find(entity);
+            const auto it = m_Nodes.find(item->id);
             if (it != m_Nodes.end() &&
-                it->second.parent == entry.parent &&
+                it->second.container == entry.container &&
                 it->second.isPrefabReference == entry.isPrefabReference &&
-                (entry.parent == ecs::InvalidEntity || keptNodes.contains(entry.parent)))
+                (entry.container == OutlineRoot || keptNodes.contains(entry.container)))
             {
-                keptNodes.emplace(entity, it->second);
+                keptNodes.emplace(item->id, it->second);
             }
         }
-
-        bool removedNodes = false;
-        for (const auto& [entity, node] : m_Nodes)
-        {
-            if (!keptNodes.contains(entity))
-            {
-                world->DestroyEntity(node.node);
-                removedNodes = true;
-            }
-        }
-        m_Nodes = std::move(keptNodes);
+        DestroyNodes(world, keptNodes);
         SPARK_PROFILE_END_BLOCK
 
-        auto treeViewRect = world->GetComponent<se::ui::components::RectTransformComponent>(m_TreeViewEntity);
-        if (removedNodes)
-        {
-            world->GetComponent<se::ui::components::TreeViewComponent>(m_TreeViewEntity)->dirty = true;
-            treeViewRect->needsLayout = true;
-        }
-
         SPARK_PROFILE_BEGIN_BLOCK("Outline::CreateNodes");
-        for (auto& [entity, entry] : entries)
+        auto treeViewRect = world->GetComponent<se::ui::components::RectTransformComponent>(m_TreeViewEntity);
+        for (auto& [item, entry] : entries)
         {
-            const auto it = m_Nodes.find(entity);
+            const auto it = m_Nodes.find(item->id);
             if (it == m_Nodes.end())
             {
-                AddEntityUI(world, entity, std::move(entry), treeViewRect);
+                AddNodeUI(item->id, std::move(entry), item->collapsed, treeViewRect);
             }
             else if (it->second.name != entry.name)
             {
@@ -148,12 +191,100 @@ namespace se::editor::ui
                 it->second.name = entry.name;
             }
         }
+
+        if (OrderNodes(world, document.layout.root))
+        {
+            world->GetComponent<se::ui::components::TreeViewComponent>(m_TreeViewEntity)->dirty = true;
+            treeViewRect->needsLayout = true;
+        }
     }
 
-    void OutlineWindow::CollectEntries(ecs::World* world, const ecs::Id& entity, const ecs::Id& parent, std::vector<std::pair<ecs::Id, OutlineNode>>& entries) const
+    void OutlineWindow::DestroyNodes(ecs::World* world, const std::unordered_map<uint64_t, OutlineNode>& kept)
     {
-        const bool isPrefabReference = bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity) && m_Editor->GetMode() != EditorMode::Prefab;
-        entries.emplace_back(entity, OutlineNode{ .parent = parent, .name = *entity.name, .isPrefabReference = isPrefabReference });
+        bool removedNodes = false;
+        for (const auto& [id, node] : m_Nodes)
+        {
+            if (!kept.contains(id))
+            {
+                world->DestroyEntity(node.node);
+                removedNodes = true;
+            }
+        }
+        m_Nodes = kept;
+
+        if (removedNodes)
+        {
+            world->GetComponent<se::ui::components::TreeViewComponent>(m_TreeViewEntity)->dirty = true;
+            world->GetComponent<se::ui::components::RectTransformComponent>(m_TreeViewEntity)->needsLayout = true;
+        }
+    }
+
+    bool OutlineWindow::OrderNodes(ecs::World* world, const OutlineItem& container)
+    {
+        bool reordered = false;
+        if (container.children.size() > 1)
+        {
+            const ecs::Id parentNode = container.id == OutlineRoot ? m_TreeViewEntity : m_Nodes.at(container.id).node;
+            std::vector<ecs::Id> desired;
+            std::unordered_set<ecs::Id> desiredSet;
+            for (const auto& item : container.children)
+            {
+                desired.push_back(m_Nodes.at(item.id).node);
+                desiredSet.insert(desired.back());
+            }
+
+            std::vector<ecs::Id> current;
+            for (const auto& child : world->GetChildren(parentNode))
+            {
+                if (desiredSet.contains(child))
+                {
+                    current.push_back(child);
+                }
+            }
+
+            if (current != desired)
+            {
+                for (const auto& node : desired)
+                {
+                    world->RemoveChild(parentNode, node);
+                    world->AddChild(parentNode, node);
+                }
+                reordered = true;
+            }
+        }
+
+        for (const auto& item : container.children)
+        {
+            reordered |= OrderNodes(world, item);
+        }
+        return reordered;
+    }
+
+    std::vector<OutlineEntity> OutlineWindow::CollectEntities() const
+    {
+        auto world = Application::Get()->GetWorld();
+        const ecs::Id scene = IsPrefabMode() ? m_Editor->GetPrefabEditorScene() : m_Editor->GetLoadedScene();
+
+        std::vector<OutlineEntity> entities;
+        if (scene == ecs::InvalidEntity)
+        {
+            return entities;
+        }
+
+        for (const auto& entity : world->GetSceneEntities(scene))
+        {
+            if (world->GetParent(entity) == ecs::InvalidEntity)
+            {
+                CollectEntity(world, entity, ecs::InvalidEntity, entities);
+            }
+        }
+        return entities;
+    }
+
+    void OutlineWindow::CollectEntity(ecs::World* world, const ecs::Id& entity, const ecs::Id& parent, std::vector<OutlineEntity>& entities) const
+    {
+        const bool isPrefabReference = bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity) && !IsPrefabMode();
+        entities.push_back({ .id = entity.id, .parent = parent.id, .name = *entity.name, .isPrefabReference = isPrefabReference });
 
         if (isPrefabReference)
         {
@@ -162,13 +293,350 @@ namespace se::editor::ui
 
         for (const auto& child : world->GetChildren(entity))
         {
-            CollectEntries(world, child, entity, entries);
+            CollectEntity(world, child, entity, entities);
         }
+    }
+
+    std::vector<ecs::Id> OutlineWindow::GetPrefabSubtree() const
+    {
+        std::vector<ecs::Id> subtree = { m_Editor->GetEditingPrefabRoot() };
+        Application::Get()->GetWorld()->GetChildrenRecursive(subtree, m_Editor->GetEditingPrefabRoot());
+        return subtree;
+    }
+
+    void OutlineWindow::LoadDocument()
+    {
+        OutlineDocument& document = GetDocument();
+        if (document.id == ecs::InvalidEntity)
+        {
+            document.layout = {};
+            return;
+        }
+
+        if (!IsPrefabMode())
+        {
+            document.layout = util::BuildOutline(Application::Get()->GetWorld()->GetSceneOutline(document.id));
+            return;
+        }
+
+        const auto prefab = std::static_pointer_cast<ecs::Prefab>(m_Editor->GetEditingPrefabAsset());
+        const std::vector<ecs::Id> subtree = GetPrefabSubtree();
+        std::vector<ecs::SceneOutlineItem> items = prefab->m_Outline;
+        for (auto& item : items)
+        {
+            if (!item.isFolder)
+            {
+                item.entity = item.entity < subtree.size() ? subtree[item.entity].id : ecs::InvalidEntity;
+            }
+        }
+        document.layout = util::BuildOutline(items);
+    }
+
+    void OutlineWindow::ReadCollapsedState()
+    {
+        auto world = Application::Get()->GetWorld();
+        OutlineItem& root = GetDocument().layout.root;
+        const std::function<void(OutlineItem&)> read = [&](OutlineItem& item)
+        {
+            if (const auto it = m_Nodes.find(item.id); it != m_Nodes.end())
+            {
+                item.collapsed = world->GetComponent<se::ui::components::TreeNodeComponent>(it->second.node)->collapsed;
+            }
+
+            for (auto& child : item.children)
+            {
+                read(child);
+            }
+        };
+        read(root);
+    }
+
+    void OutlineWindow::StoreSceneLayout()
+    {
+        if (!m_Valid || m_Editor->GetLoadedScene() == ecs::InvalidEntity)
+        {
+            return;
+        }
+
+        if (!IsPrefabMode())
+        {
+            RebuildOutline();
+        }
+
+        if (m_SceneDocument.id == m_Editor->GetLoadedScene())
+        {
+            Application::Get()->GetWorld()->SetSceneOutline(m_SceneDocument.id, util::FlattenOutline(m_SceneDocument.layout));
+        }
+    }
+
+    std::vector<ecs::SceneOutlineItem> OutlineWindow::GetPrefabOutline()
+    {
+        RebuildOutline();
+
+        std::unordered_map<uint64_t, uint64_t> ordinals;
+        const std::vector<ecs::Id> subtree = GetPrefabSubtree();
+        for (size_t i = 0; i < subtree.size(); ++i)
+        {
+            ordinals.emplace(subtree[i].id, i);
+        }
+
+        std::vector<ecs::SceneOutlineItem> items = util::FlattenOutline(m_PrefabDocument.layout);
+        for (auto& item : items)
+        {
+            if (!item.isFolder)
+            {
+                const auto ordinal = ordinals.find(item.entity);
+                item.entity = ordinal != ordinals.end() ? ordinal->second : subtree.size();
+            }
+        }
+        return items;
+    }
+
+    void OutlineWindow::ResetPrefabLayout()
+    {
+        m_PrefabDocument = {};
+    }
+
+    OutlinePlacement OutlineWindow::CapturePlacement(const ecs::Id& entity)
+    {
+        ReadCollapsedState();
+        std::vector<ecs::Id> subtree = { entity };
+        Application::Get()->GetWorld()->GetChildrenRecursive(subtree, entity);
+        return util::CaptureOutlinePlacement(GetDocument().layout, { subtree.begin(), subtree.end() });
+    }
+
+    void OutlineWindow::RestorePlacement(const ecs::Id& entity, const OutlinePlacement& placement)
+    {
+        m_PendingPlacements.emplace_back(entity, placement);
+    }
+
+    void OutlineWindow::EditLayout(const std::function<void(OutlineLayout&)>& edit)
+    {
+        if (!CanEditLayout())
+        {
+            return;
+        }
+
+        ReadCollapsedState();
+        const OutlineDocument& document = GetDocument();
+        const OutlineLayout before = document.layout;
+        OutlineLayout after = before;
+        edit(after);
+        if (after.root == before.root)
+        {
+            return;
+        }
+
+        const ecs::Id documentId = document.id;
+        Transactions::Get()->PushAction([this, documentId, after]()
+        {
+            SetLayout(documentId, after);
+        },
+        [this, documentId, before]()
+        {
+            SetLayout(documentId, before);
+        });
+    }
+
+    void OutlineWindow::SetLayout(const ecs::Id& document, const OutlineLayout& layout)
+    {
+        if (GetDocument().id != document)
+        {
+            return;
+        }
+
+        ReadCollapsedState();
+        GetDocument().layout = layout;
+        m_NeedsRebuild = true;
+    }
+
+    void OutlineWindow::UpdateDrag()
+    {
+        auto world = Application::Get()->GetWorld();
+        const auto inputComp = world->GetSingletonComponent<input::InputComponent>();
+        const bool mouseDown = inputComp->mouseButtonStates[static_cast<int>(input::MouseButton::Left)] == input::KeyState::Down;
+        const math::IntVec2 mousePos = { inputComp->mouseX, inputComp->mouseY };
+
+        if (m_DragId == OutlineRoot)
+        {
+            if (!mouseDown || !CanEditLayout())
+            {
+                return;
+            }
+
+            for (const auto& [id, node] : m_Nodes)
+            {
+                for (const auto& event : world->GetComponent<se::ui::components::MouseInputComponent>(node.node)->mouseEvents)
+                {
+                    if (event.button == input::MouseButton::Left && event.state == input::KeyState::Down)
+                    {
+                        m_DragId = id;
+                        m_DragStart = mousePos;
+                        return;
+                    }
+                }
+            }
+            return;
+        }
+
+        if (!m_Nodes.contains(m_DragId))
+        {
+            EndDrag();
+            return;
+        }
+
+        if (!m_Dragging)
+        {
+            const float threshold = 4.f * Application::Get()->GetWindow()->GetContentScale();
+            m_Dragging = mouseDown &&
+                (std::abs(mousePos.x - m_DragStart.x) > threshold || std::abs(mousePos.y - m_DragStart.y) > threshold);
+        }
+
+        if (mouseDown)
+        {
+            if (m_Dragging)
+            {
+                ShowDropIndicator(FindDropTarget(mousePos));
+            }
+            return;
+        }
+
+        if (m_Dragging)
+        {
+            if (const auto target = FindDropTarget(mousePos))
+            {
+                EditLayout([id = m_DragId, target](OutlineLayout& layout)
+                {
+                    util::MoveOutlineItem(layout, id, target->container, target->before);
+                });
+            }
+        }
+        EndDrag();
+    }
+
+    std::optional<OutlineWindow::DropTarget> OutlineWindow::FindDropTarget(const math::IntVec2& mousePos)
+    {
+        auto world = Application::Get()->GetWorld();
+        const auto viewRect = world->GetComponent<se::ui::components::RectTransformComponent>(m_ScrollViewEntity)->rect;
+        if (!viewRect.Contains(mousePos))
+        {
+            return std::nullopt;
+        }
+
+        OutlineLayout& layout = GetDocument().layout;
+        const int lineHeight = static_cast<int>(2.f * Application::Get()->GetWindow()->GetContentScale());
+        int rowsBottom = viewRect.topLeft.y;
+        for (const auto& [id, node] : m_Nodes)
+        {
+            if (world->GetComponent<se::ui::components::WidgetComponent>(node.node)->visibility != se::ui::Visibility::Visible)
+            {
+                continue;
+            }
+
+            const auto rect = world->GetComponent<se::ui::components::RectTransformComponent>(node.node)->rect;
+            rowsBottom = std::max(rowsBottom, rect.topLeft.y + rect.size.y);
+            if (!rect.Contains(mousePos))
+            {
+                continue;
+            }
+
+            const float fraction = static_cast<float>(mousePos.y - rect.topLeft.y) / static_cast<float>(rect.size.y);
+            const bool canDropInto = util::CanMoveOutlineItem(layout, m_DragId, id);
+            const auto* item = util::FindOutlineItem(layout.root, id);
+            const bool expanded = !item->children.empty() &&
+                !world->GetComponent<se::ui::components::TreeNodeComponent>(node.node)->collapsed;
+            const bool overMiddle = fraction > 0.25f && fraction < 0.75f;
+            if (canDropInto && (overMiddle || (fraction >= 0.75f && expanded)))
+            {
+                return DropTarget{
+                    .container = id,
+                    .before = overMiddle || item->children.empty() ? OutlineRoot : item->children.front().id,
+                    .indicator = { rect.topLeft, { lineHeight * 2, rect.size.y } }
+                };
+            }
+
+            const auto* container = util::FindOutlineContainer(layout.root, id);
+            if (!container || id == m_DragId || !util::CanMoveOutlineItem(layout, m_DragId, container->id))
+            {
+                return std::nullopt;
+            }
+
+            const bool above = fraction < 0.5f;
+            uint64_t before = id;
+            if (!above)
+            {
+                auto it = std::ranges::find(container->children, id, &OutlineItem::id);
+                before = ++it == container->children.end() ? OutlineRoot : it->id;
+            }
+
+            const int y = above ? rect.topLeft.y : rect.topLeft.y + rect.size.y - lineHeight;
+            return DropTarget{
+                .container = container->id,
+                .before = before,
+                .indicator = { { rect.topLeft.x, y }, { viewRect.size.x, lineHeight } }
+            };
+        }
+
+        if (mousePos.y >= rowsBottom && util::CanMoveOutlineItem(layout, m_DragId, OutlineRoot))
+        {
+            return DropTarget{ .indicator = { { viewRect.topLeft.x, rowsBottom }, { viewRect.size.x, lineHeight } } };
+        }
+        return std::nullopt;
+    }
+
+    void OutlineWindow::ShowDropIndicator(const std::optional<DropTarget>& target)
+    {
+        auto world = Application::Get()->GetWorld();
+        if (!target)
+        {
+            if (m_DropIndicator != ecs::InvalidEntity)
+            {
+                world->DestroyEntity(m_DropIndicator);
+                m_DropIndicator = ecs::InvalidEntity;
+            }
+            return;
+        }
+
+        se::ui::components::RectTransformComponent* transform = nullptr;
+        if (m_DropIndicator == ecs::InvalidEntity)
+        {
+            m_DropIndicator = world->CreateEntity(m_Editor->GetEditorScene(), "Outline Drop Indicator");
+            world->AddComponent<se::ui::components::WidgetComponent>(m_DropIndicator);
+            auto* image = world->AddComponent<se::ui::components::ImageComponent>(m_DropIndicator);
+            image->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_scroll_bar.sass");
+            transform = world->AddComponent<se::ui::components::RectTransformComponent>(m_DropIndicator);
+            transform->anchors = { 0.f, 0.f, 0.f, 0.f };
+            transform->layer = -1;
+        }
+        else
+        {
+            transform = world->GetComponent<se::ui::components::RectTransformComponent>(m_DropIndicator);
+        }
+
+        const float reciprocal = 1.f / Application::Get()->GetWindow()->GetContentScale();
+        const auto& rect = target->indicator;
+        transform->minX = static_cast<float>(rect.topLeft.x) * reciprocal;
+        transform->maxX = static_cast<float>(rect.topLeft.x + rect.size.x) * reciprocal;
+        transform->minY = static_cast<float>(rect.topLeft.y) * reciprocal;
+        transform->maxY = static_cast<float>(rect.topLeft.y + rect.size.y) * reciprocal;
+    }
+
+    void OutlineWindow::EndDrag()
+    {
+        ShowDropIndicator(std::nullopt);
+        m_DragId = OutlineRoot;
+        m_Dragging = false;
     }
 
     void OutlineWindow::Update()
     {
         ToolWindow::Update();
+
+        UpdateDrag();
+        if (m_NeedsRebuild)
+        {
+            RebuildOutline();
+        }
 
         auto world = Application::Get()->GetWorld();
         auto inputComp = world->GetSingletonComponent<input::InputComponent>();
@@ -202,46 +670,65 @@ namespace se::editor::ui
                     });
                 });
 
+                if (CanEditLayout())
+                {
+                    params.AddOption("Create Folder", [this]()
+                    {
+                        EditLayout([](OutlineLayout& layout)
+                        {
+                            util::AddOutlineFolder(layout, OutlineRoot, "New Folder");
+                        });
+                    });
+                }
+
                 se::ui::util::CreateContextMenu(params);
             }
         }
     }
 
-    void OutlineWindow::AddEntityUI(ecs::World* world, const ecs::Id& entity, OutlineNode entry, se::ui::components::RectTransformComponent* treeViewRect)
+    void OutlineWindow::AddNodeUI(const uint64_t id, OutlineNode node, const bool collapsed, se::ui::components::RectTransformComponent* treeViewRect)
     {
         SPARK_PROFILE_BEGIN_BLOCK("Outline::AddEntityUI");
         auto editor = Application::Get()->GetEditor();
-        const ecs::Id parentNode = entry.parent == ecs::InvalidEntity ? m_TreeViewEntity : m_Nodes.at(entry.parent).node;
+        const ecs::Id parentNode = node.container == OutlineRoot ? m_TreeViewEntity : m_Nodes.at(node.container).node;
+        const bool isFolder = util::IsOutlineFolder(id);
 
-        se::ui::util::TreeNodeParams params = {
-            .treeViewEntity = m_TreeViewEntity,
-            .parentNode = parentNode,
-            .name = *entity.name,
-            .scene = editor->GetEditorScene(),
-            .treeViewRect = treeViewRect,
-            .contextOptions = {
-                std::make_pair("Rename",
-                    [this, entity]()
+        const auto addFolder = [this, id]()
+        {
+            EditLayout([id](OutlineLayout& layout)
+            {
+                util::AddOutlineFolder(layout, id, "New Folder");
+            });
+        };
+
+        std::vector<std::pair<std::string, std::function<void()>>> contextOptions = {
+            std::make_pair("Rename", [this, id]() { BeginRename(id); })
+        };
+        if (isFolder)
+        {
+            contextOptions.emplace_back("New Folder", addFolder);
+            contextOptions.emplace_back("Delete Folder", [this, id]()
+            {
+                EditLayout([id](OutlineLayout& layout)
+                {
+                    util::RemoveOutlineFolder(layout, id);
+                });
+            });
+        }
+        else
+        {
+            const ecs::Id entity = id;
+            contextOptions.emplace_back("New Folder", [this, id]()
+            {
+                EditLayout([id](OutlineLayout& layout)
+                {
+                    if (const auto* container = util::FindOutlineContainer(layout.root, id))
                     {
-                        auto* world = Application::Get()->GetWorld();
-                        const auto& textEntity = m_Nodes.at(entity).textEntity;
-                        auto* text = world->GetComponent<se::ui::components::EditableTextComponent>(textEntity);
-                        auto* keyInput = world->GetComponent<se::ui::components::KeyInputComponent>(textEntity);
-                        auto* mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(textEntity);
-                        se::ui::util::SetEditTextMouseInputEnabled(mouseComp, true);
-
-                        const auto& treeNodeEntity = m_Nodes.at(entity).node;
-                        mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(treeNodeEntity);
-                        mouseComp->enabled = false;
-
-                        if (!text->inEditMode)
-                        {
-                            se::ui::util::BeginEditingText(nullptr, textEntity, *text, *keyInput);
-                            se::ui::util::SetCaretPos(*text, static_cast<int>(text->text.size()));
-                            text->selectionStart = 0;
-                            text->selectionEnd = static_cast<int>(text->editText.size());
-                        }
-                    }),
+                        util::AddOutlineFolder(layout, container->id, "New Folder", id);
+                    }
+                });
+            });
+            contextOptions.insert(contextOptions.end(), {
                 std::make_pair("Delete Entity",
                     [entity, editor]()
                     {
@@ -268,81 +755,139 @@ namespace se::editor::ui
                             world->DestroyEntity(state->entity);
                         });
                     }),
-            },
+            });
+            if (!node.isPrefabReference)
+            {
+                contextOptions.emplace_back("New Child Folder", addFolder);
+            }
+        }
+
+        const std::string name = node.name;
+        se::ui::util::TreeNodeParams params = {
+            .treeViewEntity = m_TreeViewEntity,
+            .parentNode = parentNode,
+            .name = name,
+            .scene = editor->GetEditorScene(),
+            .treeViewRect = treeViewRect,
+            .contextOptions = std::move(contextOptions),
+            .collapsed = collapsed,
         };
         SPARK_PROFILE_BEGIN_BLOCK("Outline::InsertTreeNode");
         auto treeNode = se::ui::util::InsertTreeNode(params);
         SPARK_PROFILE_END_BLOCK
-        treeNode.text->onComitted.Subscribe([this, entity, world, editor](const std::string& newName)
+        SubscribeRename(id, treeNode.text);
+        treeNode.text->text = name;
+        if (isFolder)
         {
-            std::string oldName = *world->GetName(entity);
-            Transactions::Get()->PushAction([this, world, entity, newName, editor]()
-            {
-                world->RenameEntity(entity, newName);
-                if (editor->GetSelectedEntity() == entity)
-                {
-                    editor->SelectEntity(entity, true);
-                }
-
-                const auto it = m_Nodes.find(entity);
-                if (it == m_Nodes.end())
-                {
-                    return;
-                }
-                auto* mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(it->second.textEntity);
-                auto* textComp = world->GetComponent<se::ui::components::EditableTextComponent>(it->second.textEntity);
-                se::ui::util::SetEditTextMouseInputEnabled(mouseComp, false);
-                textComp->text = newName;
-                it->second.name = newName;
-
-                mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(it->second.node);
-                mouseComp->enabled = true;
-            },
-            [this, world, entity, oldName, editor]()
-            {
-                world->RenameEntity(entity, oldName);
-                if (editor->GetSelectedEntity() == entity)
-                {
-                    editor->SelectEntity(entity, true);
-                }
-
-                const auto it = m_Nodes.find(entity);
-                if (it == m_Nodes.end())
-                {
-                    return;
-                }
-                auto* mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(it->second.textEntity);
-                auto* textComp = world->GetComponent<se::ui::components::EditableTextComponent>(it->second.textEntity);
-                se::ui::util::SetEditTextMouseInputEnabled(mouseComp, false);
-                textComp->text = oldName;
-                it->second.name = oldName;
-
-                mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(it->second.node);
-                mouseComp->enabled = true;
-            });
-        });
-        treeNode.text->onCancelled.Subscribe([this, entity, world]()
-        {
-            const auto& node = m_Nodes.at(entity);
-            auto* mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(node.textEntity);
-            se::ui::util::SetEditTextMouseInputEnabled(mouseComp, false);
-
-            mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(node.node);
-            mouseComp->enabled = true;
-        });
-        treeNode.text->text = entry.name;
-        if (entry.isPrefabReference)
+            treeNode.text->textColour = math::Vec3(0.95f, 0.8f, 0.35f);
+        }
+        else if (node.isPrefabReference)
         {
             treeNode.text->textColour = math::Vec3(0.2f, 0.8f, 1.0f);
         }
-        entry.node = treeNode.entity;
-        entry.textEntity = treeNode.textEntity;
-        m_Nodes.insert_or_assign(entity, std::move(entry));
+        node.node = treeNode.entity;
+        node.textEntity = treeNode.textEntity;
+        m_Nodes.insert_or_assign(id, std::move(node));
 
-        std::function<void()> selectedCb = [entity, this]()
+        if (!isFolder)
         {
-            m_Editor->SelectEntity(entity);
-        };
-        treeNode.treeNode->onSelected.Subscribe(std::move(selectedCb));
+            std::function<void()> selectedCb = [id, this]()
+            {
+                if (!m_Dragging)
+                {
+                    m_Editor->SelectEntity(id);
+                }
+            };
+            treeNode.treeNode->onSelected.Subscribe(std::move(selectedCb));
+        }
+    }
+
+    void OutlineWindow::BeginRename(const uint64_t id)
+    {
+        const auto it = m_Nodes.find(id);
+        if (it == m_Nodes.end())
+        {
+            return;
+        }
+
+        auto* world = Application::Get()->GetWorld();
+        const auto& textEntity = it->second.textEntity;
+        auto* text = world->GetComponent<se::ui::components::EditableTextComponent>(textEntity);
+        auto* keyInput = world->GetComponent<se::ui::components::KeyInputComponent>(textEntity);
+        auto* mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(textEntity);
+        se::ui::util::SetEditTextMouseInputEnabled(mouseComp, true);
+
+        mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(it->second.node);
+        mouseComp->enabled = false;
+
+        if (!text->inEditMode)
+        {
+            se::ui::util::BeginEditingText(nullptr, textEntity, *text, *keyInput);
+            se::ui::util::SetCaretPos(*text, static_cast<int>(text->text.size()));
+            text->selectionStart = 0;
+            text->selectionEnd = static_cast<int>(text->editText.size());
+        }
+    }
+
+    void OutlineWindow::EndRename(const uint64_t id, const std::string& name)
+    {
+        const auto it = m_Nodes.find(id);
+        if (it == m_Nodes.end())
+        {
+            return;
+        }
+
+        auto* world = Application::Get()->GetWorld();
+        auto* mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(it->second.textEntity);
+        se::ui::util::SetEditTextMouseInputEnabled(mouseComp, false);
+        world->GetComponent<se::ui::components::EditableTextComponent>(it->second.textEntity)->text = name;
+        it->second.name = name;
+
+        mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(it->second.node);
+        mouseComp->enabled = true;
+    }
+
+    void OutlineWindow::SubscribeRename(const uint64_t id, se::ui::components::EditableTextComponent* text)
+    {
+        text->onCancelled.Subscribe([this, id]()
+        {
+            EndRename(id, m_Nodes.at(id).name);
+        });
+
+        if (util::IsOutlineFolder(id))
+        {
+            text->onComitted.Subscribe([this, id](const std::string& newName)
+            {
+                EndRename(id, newName);
+                EditLayout([id, newName](OutlineLayout& layout)
+                {
+                    if (auto* item = util::FindOutlineItem(layout.root, id))
+                    {
+                        item->folderName = newName;
+                    }
+                });
+                m_NeedsRebuild = true;
+            });
+            return;
+        }
+
+        text->onComitted.Subscribe([this, id](const std::string& newName)
+        {
+            const ecs::Id entity = id;
+            auto* world = Application::Get()->GetWorld();
+            const std::string oldName = *world->GetName(entity);
+            const auto rename = [this, entity](const std::string& name)
+            {
+                auto* world = Application::Get()->GetWorld();
+                world->RenameEntity(entity, name);
+                if (m_Editor->GetSelectedEntity() == entity)
+                {
+                    m_Editor->SelectEntity(entity, true);
+                }
+                EndRename(entity.id, name);
+            };
+            Transactions::Get()->PushAction([rename, newName]() { rename(newName); },
+                [rename, oldName]() { rename(oldName); });
+        });
     }
 }

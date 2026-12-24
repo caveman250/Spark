@@ -168,6 +168,9 @@ namespace se::ecs
                       size_t index);
         void RemoveChild(const Id& entity,
                          const Id& childEntity);
+        const std::vector<Id>& GetSceneEntities(const Id& scene) const;
+        const std::vector<SceneOutlineItem>& GetSceneOutline(const Id& scene) const;
+        void SetSceneOutline(const Id& scene, std::vector<SceneOutlineItem> outline);
         const std::vector<Id>& GetChildren(const Id& entity) const;
         void GetChildrenRecursive(std::vector<Id>& vec, const Id& entity) const;
         Id GetParent(const Id& entity) const;

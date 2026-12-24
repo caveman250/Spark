@@ -3,6 +3,7 @@
 #include "spark.h"
 #include "engine/asset/Asset.h"
 #include "engine/ecs/Component.h"
+#include "engine/ecs/SceneOutlineItem.h"
 
 namespace se::ecs 
 {
@@ -34,5 +35,8 @@ namespace se::ecs
 
         SPARK_MEMBER(Serialized)
         std::vector<PrefabEntity> m_Entities = {};
+
+        SPARK_MEMBER(Serialized)
+        std::vector<SceneOutlineItem> m_Outline = {};
     };
 }

@@ -38,6 +38,7 @@ namespace se::ui::util
 
         ret.treeNode = world->AddComponent<TreeNodeComponent>(ret.entity);
         ret.treeNode->contextOptions = params.contextOptions;
+        ret.treeNode->collapsed = params.collapsed;
         std::function collapsedTreeViewCb = [params](bool)
         {
             auto world = Application::Get()->GetWorld();
@@ -74,9 +75,10 @@ namespace se::ui::util
         rect->maxY = 6;
         world->AddComponent<ImageComponent>(statusIcon);
         const auto button = world->AddComponent<ButtonComponent>(statusIcon);
-        button->image = expanded_indicator_texture;
-        button->hoveredImage = expanded_indicator_texture;
-        button->pressedImage = expanded_indicator_texture;
+        const auto& indicator = params.collapsed ? collapsed_indicator_texture : expanded_indicator_texture;
+        button->image = indicator;
+        button->hoveredImage = indicator;
+        button->pressedImage = indicator;
         std::function statusIconCallback = [world, entity = ret.entity, params, statusIcon](input::MouseButton)
         {
             const auto buttonComp = Application::Get()->GetWorld()->GetComponent<ButtonComponent>(statusIcon);

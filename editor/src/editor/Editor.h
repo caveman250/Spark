@@ -52,6 +52,8 @@ namespace se::editor
         const ecs::Id& GetEditorScene() const;
         const ecs::Id& GetPrefabEditorScene() const;
         const ecs::Id& GetLoadedScene() const;
+        const ecs::Id& GetEditingPrefabRoot() const { return m_EditingPrefabRoot; }
+        const std::shared_ptr<asset::Asset>& GetEditingPrefabAsset() const { return m_EditingPrefabAsset; }
         void LoadScene(const std::string& path);
         void EditPrefab(const std::shared_ptr<asset::Asset>& asset);
         const ecs::Id& GetSelectedEntity() const;

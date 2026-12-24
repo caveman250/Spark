@@ -21,6 +21,7 @@ namespace se::ui::util
         const ecs::Id& scene;
         components::RectTransformComponent* treeViewRect = nullptr;
         std::vector<std::pair<std::string, std::function<void()>>> contextOptions = {};
+        bool collapsed = false;
     };
     struct NewTreeNode
     {

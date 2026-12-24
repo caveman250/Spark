@@ -5,6 +5,7 @@
 #include "engine/asset/AssetReference.h"
 #include "engine/math/Vec3.h"
 #include "engine/ecs/Prefab.h"
+#include "engine/ecs/SceneOutlineItem.h"
 
 namespace se::ecs 
 {
@@ -62,5 +63,8 @@ namespace se::ecs
 
         SPARK_MEMBER(Serialized)
         math::Vec3 m_EditorCameraRot = {};
+
+        SPARK_MEMBER(Serialized)
+        std::vector<SceneOutlineItem> m_Outline = {};
     };
 }

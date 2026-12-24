@@ -720,9 +720,11 @@ namespace se::ecs
                 delete component;
             }
         }
+        std::vector<Id> prefabIds = {};
         for (const auto& prefab : obj.m_Prefabs)
         {
             Id entity = InstantiatePrefab(scene, prefab.prefab.GetAsset()).GetEntity();
+            prefabIds.push_back(entity);
             if (auto* transform = GetComponent<components::TransformComponent>(entity))
             {
                 transform->pos = prefab.pos;
@@ -747,6 +749,26 @@ namespace se::ecs
             path.replace(it, string::util::ConstLength(editor_scene), "");
         }
         m_SceneRecords[scene].path = path;
+
+        for (auto& item : obj.m_Outline)
+        {
+            if (item.isFolder)
+            {
+                continue;
+            }
+
+            if (item.isPrefab)
+            {
+                item.entity = item.entity < prefabIds.size() ? prefabIds[item.entity].id : InvalidEntity;
+                item.isPrefab = false;
+            }
+            else
+            {
+                const auto remapped = idRemap.find(item.entity);
+                item.entity = remapped != idRemap.end() ? remapped->second.id : InvalidEntity;
+            }
+        }
+        m_SceneRecords[scene].outline = std::move(obj.m_Outline);
 
 #if SPARK_EDITOR
         m_EntitiesChangedThisFrame = true;
@@ -1052,6 +1074,7 @@ namespace se::ecs
         {
             entityMap.insert(std::make_pair(entity.id, entityCounter++));
         }
+        std::unordered_map<uint64_t, uint64_t> prefabIndices = {};
         for (const Id& entity : it->second.entities)
         {
             if (bits::GetFlag(*entity.flags, IdFlags::PrefabEntity))
@@ -1071,6 +1094,7 @@ namespace se::ecs
                     prefabData.pos = transform->pos;
                     prefabData.rot = transform->rot;
                     prefabData.scale = transform->scale;
+                    prefabIndices.emplace(entity.id, saveData.m_Prefabs.size());
                     saveData.m_Prefabs.emplace_back(prefabData);
                 }
             }
@@ -1095,6 +1119,41 @@ namespace se::ecs
 
                 saveData.m_Entities.push_back(entityData);
             }
+        }
+
+        std::vector<int32_t> savedIndices = {};
+        for (SceneOutlineItem item : it->second.outline)
+        {
+            bool keep = item.parent < 0 ||
+                (item.parent < static_cast<int32_t>(savedIndices.size()) && savedIndices[item.parent] >= 0);
+            if (keep && !item.isFolder)
+            {
+                const auto prefabIt = prefabIndices.find(item.entity);
+                const auto entityIt = entityMap.find(item.entity);
+                if (prefabIt != prefabIndices.end())
+                {
+                    item.entity = prefabIt->second;
+                    item.isPrefab = true;
+                }
+                else if (entityIt != entityMap.end() && !bits::GetFlag(*entityIt->first.flags, IdFlags::PrefabEntity))
+                {
+                    item.entity = entityIt->second;
+                }
+                else
+                {
+                    keep = false;
+                }
+            }
+
+            if (!keep)
+            {
+                savedIndices.push_back(-1);
+                continue;
+            }
+
+            item.parent = item.parent < 0 ? -1 : savedIndices[item.parent];
+            savedIndices.push_back(static_cast<int32_t>(saveData.m_Outline.size()));
+            saveData.m_Outline.push_back(item);
         }
 
         auto root = db->GetRoot();
@@ -1833,6 +1892,21 @@ namespace se::ecs
         m_SceneRecords[sceneId] = { };
 
         return sceneId;
+    }
+
+    const std::vector<Id>& World::GetSceneEntities(const Id& scene) const
+    {
+        return m_SceneRecords.at(scene).entities;
+    }
+
+    const std::vector<SceneOutlineItem>& World::GetSceneOutline(const Id& scene) const
+    {
+        return m_SceneRecords.at(scene).outline;
+    }
+
+    void World::SetSceneOutline(const Id& scene, std::vector<SceneOutlineItem> outline)
+    {
+        m_SceneRecords.at(scene).outline = std::move(outline);
     }
 
     const std::vector<Id>& World::GetChildren(const Id& entity) const

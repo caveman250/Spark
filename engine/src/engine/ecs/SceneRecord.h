@@ -3,6 +3,7 @@
 #include "spark.h"
 #include "engine/asset/AssetReference.h"
 #include "engine/ecs/Prefab.h"
+#include "engine/ecs/SceneOutlineItem.h"
 
 namespace se::ecs
 {
@@ -16,5 +17,6 @@ namespace se::ecs
         std::string path = {};
         std::vector<Id> entities = {};
         std::vector<PrefabRecord> prefabs = {};
+        std::vector<SceneOutlineItem> outline = {};
     };
 }
