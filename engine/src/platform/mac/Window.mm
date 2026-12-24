@@ -54,7 +54,7 @@ namespace se::mac
 
         [m_View setClearColor:MTLClearColorMake(0, 0, 0, 1)];
         [m_View setColorPixelFormat:MTLPixelFormatBGRA8Unorm];
-        [m_View setDepthStencilPixelFormat:MTLPixelFormatDepth16Unorm];
+        [m_View setDepthStencilPixelFormat:MTLPixelFormatDepth32Float];
         [m_View setClearDepth:1.f];
         [m_View setDrawableSize:CGSize { static_cast<double>(resX), static_cast<double>(resY) } ];
         [m_View setPreferredFramesPerSecond: 120];

@@ -13,7 +13,8 @@ namespace se::asset::texture
         RGBA8,
         Depth16,
         DXT5,
-        BC7
+        BC7,
+        Depth32
     };
 
     SPARK_ENUM()
@@ -25,6 +26,7 @@ namespace se::asset::texture
     };
 
     bool IsCompressedFormat(Format format);
+    bool IsDepthFormat(Format format);
     size_t GetCompressedFormatBlockSize(Format format);
     size_t GetCompressedFormatBlockSizeBytes(Format format);
     size_t GetNumTextureChannels(Format format);

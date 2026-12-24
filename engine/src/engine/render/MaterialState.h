@@ -19,7 +19,7 @@ namespace se::render
         std::vector<std::shared_ptr<asset::Shader>> vertShaders = {};
         std::vector<std::shared_ptr<asset::Shader>> fragShaders = {};
         asset::texture::Format colorFormat = asset::texture::Format::BGRA8;
-        asset::texture::Format depthFormat = asset::texture::Format::Depth16;
+        asset::texture::Format depthFormat = asset::texture::Format::Depth32;
     };
 
     class MaterialState

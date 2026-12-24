@@ -59,7 +59,7 @@ namespace se::render
         asset::texture::Format m_ColorFormat = asset::texture::Format::BGRA8;
 
         SPARK_MEMBER(Serialized)
-        asset::texture::Format m_DepthFormat = asset::texture::Format::Depth16;
+        asset::texture::Format m_DepthFormat = asset::texture::Format::Depth32;
 
         MaterialDesc CreateDesc();
 

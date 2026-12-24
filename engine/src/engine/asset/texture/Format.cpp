@@ -10,6 +10,7 @@ namespace se::asset::texture
             case Format::BGRA8:
             case Format::RGBA8:
             case Format::Depth16:
+            case Format::Depth32:
                 return false;
             case Format::DXT5:
             case Format::BC7:
@@ -19,6 +20,11 @@ namespace se::asset::texture
         }
 
         return false;
+    }
+
+    bool IsDepthFormat(Format format)
+    {
+        return format == Format::Depth16 || format == Format::Depth32;
     }
 
     size_t GetCompressedFormatBlockSize(Format format)
@@ -58,6 +64,7 @@ namespace se::asset::texture
         {
             case Format::R8:
             case Format::Depth16:
+            case Format::Depth32:
                 return 1;
             case Format::BGRA8:
             case Format::RGBA8:

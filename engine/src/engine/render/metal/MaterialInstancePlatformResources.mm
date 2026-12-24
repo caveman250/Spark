@@ -219,7 +219,7 @@ namespace se::render::metal
                 std::shared_ptr<render::TextureResource> resource = nullptr;
                 if (texture)
                 {
-                    const bool textureIsDepth = texture->GetFormat() == asset::texture::Format::Depth16;
+                    const bool textureIsDepth = asset::texture::IsDepthFormat(texture->GetFormat());
                     if (textureIsDepth != slot.depth || texture->IsCube() != slot.cube)
                     {
                         debug::Log::Error("MaterialInstance::SetUniform - Texture type mismatch for '{}': shader expects a {}{} texture.",

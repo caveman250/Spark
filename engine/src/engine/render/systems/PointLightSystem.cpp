@@ -68,7 +68,7 @@ namespace se::render::systems
                         pointLight.shadowMapOwner = ownerId;
                         pointLight.shadowMap = asset::Texture::CreateCube(
                             PointLightShadowFaceSize,
-                            asset::texture::Format::Depth16,
+                            asset::texture::Format::Depth32,
                             asset::texture::Usage::Read_RenderTarget);
                         pointLight.shadowFaceFrameBuffers = {};
                         for (size_t faceIndex = 0; faceIndex < PointLightShadowFaceCount; ++faceIndex)

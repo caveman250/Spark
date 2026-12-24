@@ -83,7 +83,7 @@ namespace se::render::systems
                     if (!component.shadowMap || component.shadowMapOwner != ownerId)
                     {
                         component.shadowMapOwner = ownerId;
-                        component.shadowMap = renderer->CreateFrameBuffer(asset::texture::Format::None, asset::texture::Format::Depth16, math::IntVec2(RectLightShadowSize));
+                        component.shadowMap = renderer->CreateFrameBuffer(asset::texture::Format::None, asset::texture::Format::Depth32, math::IntVec2(RectLightShadowSize));
                     }
                     light.shadowMap = component.shadowMap;
                     light.renderGroup = renderer->AllocRenderGroup(RenderStage::Shadows, 0);

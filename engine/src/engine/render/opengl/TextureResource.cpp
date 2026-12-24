@@ -101,7 +101,7 @@ namespace se::render::opengl
         glTexParameterf(textureTarget, GL_TEXTURE_MAX_ANISOTROPY_EXT, 16.f);
         GL_CHECK_ERROR()
 
-        if (m_Format == asset::texture::Format::Depth16)
+        if (asset::texture::IsDepthFormat(m_Format))
         {
             glTexParameteri(textureTarget, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(textureTarget, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
@@ -134,6 +134,8 @@ namespace se::render::opengl
                 return GL_RGBA;
             case asset::texture::Format::Depth16:
                 return GL_DEPTH_COMPONENT16;
+            case asset::texture::Format::Depth32:
+                return GL_DEPTH_COMPONENT32F;
             default:
                 SPARK_ASSERT(false, "Unsupported GL format");
                 return GL_INVALID_VALUE;
@@ -160,6 +162,7 @@ namespace se::render::opengl
             case asset::texture::Format::RGBA8:
                 return GL_RGBA;
             case asset::texture::Format::Depth16:
+            case asset::texture::Format::Depth32:
                 return GL_DEPTH_COMPONENT;
             default:
                 SPARK_ASSERT(false, "Unsupported GL format");

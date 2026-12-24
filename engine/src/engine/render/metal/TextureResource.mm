@@ -18,6 +18,8 @@ MTLPixelFormat TextureFormatToMetalFormat(se::asset::texture::Format format)
             return MTLPixelFormatRGBA8Unorm;
         case se::asset::texture::Format::Depth16:
             return MTLPixelFormatDepth16Unorm;
+        case se::asset::texture::Format::Depth32:
+            return MTLPixelFormatDepth32Float;
         case se::asset::texture::Format::BC7:
             return MTLPixelFormatBC7_RGBAUnorm;
         case se::asset::texture::Format::DXT5:

@@ -54,7 +54,7 @@ namespace se::render
     {
         if (!m_EmptyPointShadowMap)
         {
-            m_EmptyPointShadowMap = asset::Texture::CreateCube(1, asset::texture::Format::Depth16, asset::texture::Usage::Read);
+            m_EmptyPointShadowMap = asset::Texture::CreateCube(1, asset::texture::Format::Depth32, asset::texture::Usage::Read);
         }
         return m_EmptyPointShadowMap;
     }

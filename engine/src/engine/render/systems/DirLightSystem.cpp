@@ -50,7 +50,7 @@ namespace se::render::systems
                     if (!dirLights[i].shadowMap || dirLights[i].shadowMapOwner != ownerId)
                     {
                         dirLights[i].shadowMapOwner = ownerId;
-                        dirLights[i].shadowMap = renderer->CreateFrameBuffer(asset::texture::Format::None, asset::texture::Format::Depth16, math::IntVec2(1024, 1024));
+                        dirLights[i].shadowMap = renderer->CreateFrameBuffer(asset::texture::Format::None, asset::texture::Format::Depth32, math::IntVec2(1024, 1024));
                     }
                     dirLights[i].renderGroup = renderer->AllocRenderGroup(RenderStage::Shadows, 0);
                 }

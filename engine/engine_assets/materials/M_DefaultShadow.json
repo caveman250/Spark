@@ -224,7 +224,7 @@
                 }
             },
             "m_ColorFormat": "None",
-            "m_DepthFormat": "Depth16",
+            "m_DepthFormat": "Depth32",
             "m_SourcePath": "/engine_source_assets/materials/m_DefaultShadow.json"
         }
     }
