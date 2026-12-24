@@ -13,7 +13,8 @@ namespace se::ui::components
 
         bool dirty = false;
         Rect lastRect = {};
-        ecs::Id selectedNode = ecs::InvalidEntity;
+        std::vector<ecs::Id> selectedNodes = {};
+        std::vector<std::pair<std::string, std::function<void()>>> selectionContextOptions = {};
     };
 }
 

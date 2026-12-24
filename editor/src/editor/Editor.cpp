@@ -157,17 +157,17 @@ namespace se::editor
         auto* meshRenderComp = Application::Get()->GetWorld()->GetSingletonComponent<render::singleton_components::MeshRenderComponent>();
         meshRenderComp->invalidatedMeshAssets.clear();
 
-        if (m_SelectedEntity != ecs::InvalidEntity && !Application::Get()->GetWorld()->IsAlive(m_SelectedEntity))
+        std::erase_if(m_SelectedEntities, [](const ecs::Id& entity)
         {
-            m_SelectedEntity = ecs::InvalidEntity;
-        }
+            return !Application::Get()->GetWorld()->IsAlive(entity);
+        });
 
         if (m_ForceSelection ||
-            m_SelectedEntity != m_LastSelectedEntity ||
+            m_SelectedEntities != m_LastSelectedEntities ||
             m_SelectedAsset != m_LastSelectedAsset ||
             m_SelectedSingletonComp != m_LastSelectedSingletonComp)
         {
-            m_LastSelectedEntity = m_SelectedEntity;
+            m_LastSelectedEntities = m_SelectedEntities;
             m_LastSelectedAsset = m_SelectedAsset;
             m_LastSelectedSingletonComp = m_SelectedSingletonComp;
             m_ForceSelection = false;
@@ -281,12 +281,24 @@ namespace se::editor
 
     const ecs::Id& Editor::GetSelectedEntity() const
     {
-        return m_SelectedEntity;
+        static const ecs::Id s_NoEntity = ecs::InvalidEntity;
+        return m_SelectedEntities.size() == 1 ? m_SelectedEntities.front() : s_NoEntity;
+    }
+
+    void Editor::SelectEntities(std::vector<ecs::Id> ids)
+    {
+        m_SelectedEntities = std::move(ids);
+        m_SelectedSingletonComp = nullptr;
+        m_SelectedAsset = nullptr;
     }
 
     void Editor::SelectEntity(const ecs::Id& id, bool force)
     {
-        m_SelectedEntity = id;
+        m_SelectedEntities.clear();
+        if (id != ecs::InvalidEntity)
+        {
+            m_SelectedEntities.push_back(id);
+        }
         m_SelectedSingletonComp = nullptr;
         m_SelectedAsset = nullptr;
         m_ForceSelection = force;
@@ -299,7 +311,7 @@ namespace se::editor
 
     void Editor::SelectSingletonComponent(reflect::ObjectBase* comp, bool force)
     {
-        m_SelectedEntity = ecs::InvalidEntity;
+        m_SelectedEntities.clear();
         m_SelectedSingletonComp = comp;
         m_SelectedAsset = nullptr;
         m_ForceSelection = force;
@@ -315,18 +327,24 @@ namespace se::editor
 
     void Editor::Copy()
     {
-        if (m_SelectedEntity != ecs::InvalidEntity)
+        if (GetSelectedEntity() != ecs::InvalidEntity)
         {
-            m_EntityToCopy = m_SelectedEntity;
+            m_EntityToCopy = GetSelectedEntity();
         }
     }
 
     void Editor::Cut()
     {
+        const ecs::Id selected = GetSelectedEntity();
+        if (selected == ecs::InvalidEntity)
+        {
+            return;
+        }
+
         auto world = Application::Get()->GetWorld();
-        m_CutEntity = world->CreatePrefabFromEntity(m_SelectedEntity);
-        world->DestroyEntity(m_SelectedEntity);
-        m_SelectedEntity = ecs::InvalidEntity;
+        m_CutEntity = world->CreatePrefabFromEntity(selected);
+        world->DestroyEntity(selected);
+        m_SelectedEntities.clear();
         m_EntityToCopy = ecs::InvalidEntity;
     }
 
@@ -373,52 +391,86 @@ namespace se::editor
             m_SelectedAsset = nullptr;
         }
 
-        if (m_SelectedEntity != ecs::InvalidEntity)
+        if (!m_SelectedEntities.empty())
         {
-            DeleteEntity(m_SelectedEntity);
-            m_SelectedEntity = ecs::InvalidEntity;
+            DeleteEntities(m_SelectedEntities);
+            m_SelectedEntities.clear();
         }
     }
 
-    void Editor::DeleteEntity(const ecs::Id& entity)
+    void Editor::DeleteEntities(const std::vector<ecs::Id>& entities)
     {
-        auto* world = Application::Get()->GetWorld();
-        ecs::Id scene = *entity.scene;
-        std::shared_ptr<asset::binary::Database> prefabDb = world->CreatePrefabDatabaseFromEntity(entity);
-        ecs::Prefab prefab = world->CreatePrefabFromDatabase(prefabDb);
-        if (bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity))
-        {
-            const auto& asset = world->GetPrefabForEntity(entity).GetAsset();
-            prefab.m_Path = asset->m_Path;
-            prefab.m_SourcePath = asset->m_SourcePath;
-        }
-
-        struct DeleteEntityTransactionState
+        struct DeletedEntity
         {
             ecs::Id entity = {};
+            ecs::Id scene = {};
+            ecs::Prefab prefab = {};
             bool isPrefab = false;
             ui::OutlinePlacement placement = {};
         };
 
-        Transactions::Get()->PushAction<DeleteEntityTransactionState>([this]()
+        auto* world = Application::Get()->GetWorld();
+        std::vector<ecs::Id> roots;
+        for (const auto& entity : entities)
         {
-            auto* state = Transactions::Get()->GetRedoState<DeleteEntityTransactionState>();
-            state->placement = m_OutlineWindow->CapturePlacement(state->entity);
-            Application::Get()->GetWorld()->DestroyEntity(state->entity);
-        },
-        [this, prefab, world, scene]()
-        {
-            auto* state = Transactions::Get()->GetUndoState<DeleteEntityTransactionState>();
+            ecs::Id parent = world->GetParent(entity);
+            while (parent != ecs::InvalidEntity && !std::ranges::contains(entities, parent))
+            {
+                parent = world->GetParent(parent);
+            }
 
-            ecs::Id entity = world->InstantiatePrefab(scene, prefab, nullptr, nullptr, nullptr, !state->isPrefab).GetEntity();
-            state->entity = entity;
-            m_OutlineWindow->RestorePlacement(entity, state->placement);
-        }, entity, bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity));
+            if (parent == ecs::InvalidEntity)
+            {
+                roots.push_back(entity);
+            }
+        }
+        m_OutlineWindow->SortByOutline(roots);
+
+        std::vector<DeletedEntity> deleted;
+        for (const auto& entity : roots)
+        {
+            std::shared_ptr<asset::binary::Database> prefabDb = world->CreatePrefabDatabaseFromEntity(entity);
+            ecs::Prefab prefab = world->CreatePrefabFromDatabase(prefabDb);
+            const bool isPrefab = bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity);
+            if (isPrefab)
+            {
+                const auto& asset = world->GetPrefabForEntity(entity).GetAsset();
+                prefab.m_Path = asset->m_Path;
+                prefab.m_SourcePath = asset->m_SourcePath;
+            }
+            deleted.push_back({ .entity = entity, .scene = *entity.scene, .prefab = std::move(prefab), .isPrefab = isPrefab });
+        }
+
+        Transactions::Get()->PushAction<std::vector<DeletedEntity>>([this]()
+        {
+            auto* state = Transactions::Get()->GetRedoState<std::vector<DeletedEntity>>();
+            std::vector<ecs::Id> ids;
+            for (const auto& entry : *state)
+            {
+                ids.push_back(entry.entity);
+            }
+
+            const auto placements = m_OutlineWindow->CapturePlacements(ids);
+            for (size_t i = 0; i < state->size(); ++i)
+            {
+                (*state)[i].placement = placements[i];
+                Application::Get()->GetWorld()->DestroyEntity((*state)[i].entity);
+            }
+        },
+        [this]()
+        {
+            auto* world = Application::Get()->GetWorld();
+            for (auto& entry : *Transactions::Get()->GetUndoState<std::vector<DeletedEntity>>())
+            {
+                entry.entity = world->InstantiatePrefab(entry.scene, entry.prefab, nullptr, nullptr, nullptr, !entry.isPrefab).GetEntity();
+                m_OutlineWindow->RestorePlacement(entry.entity, entry.placement);
+            }
+        }, std::move(deleted));
     }
 
     bool Editor::HasValidCopySelection() const
     {
-        return m_SelectedEntity != ecs::InvalidEntity ||
+        return GetSelectedEntity() != ecs::InvalidEntity ||
                 m_SelectedAsset;
     }
 
@@ -714,13 +766,13 @@ namespace se::editor
 
     void Editor::DeSelectAll()
     {
-        if (m_Mode == EditorMode::Prefab && m_SelectedEntity == ecs::InvalidEntity && !m_SelectedAsset)
+        if (m_Mode == EditorMode::Prefab && m_SelectedEntities.empty() && !m_SelectedAsset)
         {
             ExitPrefabMode();
             return;
         }
 
-        m_SelectedEntity = ecs::InvalidEntity;
+        m_SelectedEntities.clear();
         m_SelectedSingletonComp = nullptr;
         m_SelectedAsset = nullptr;
     }
@@ -790,7 +842,7 @@ namespace se::editor
 
     void Editor::SelectAsset(const std::shared_ptr<asset::Asset>& asset, bool force)
     {
-        m_SelectedEntity = ecs::InvalidEntity;
+        m_SelectedEntities.clear();
         m_SelectedSingletonComp = nullptr;
         m_SelectedAsset = asset;
         m_ForceSelection = force;

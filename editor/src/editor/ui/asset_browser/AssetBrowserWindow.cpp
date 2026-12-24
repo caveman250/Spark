@@ -96,7 +96,7 @@ namespace se::editor::ui::asset_browser
                 treeNode.text->text = mount.vfsPath;
                 if (mount.vfsPath == "/assets")
                 {
-                    world->GetComponent<se::ui::components::TreeViewComponent>(treeView)->selectedNode = treeNode.entity;
+                    world->GetComponent<se::ui::components::TreeViewComponent>(treeView)->selectedNodes = { treeNode.entity };
                 }
                 treeNode.treeNode->onSelected.Subscribe([this, &mount]()
                 {

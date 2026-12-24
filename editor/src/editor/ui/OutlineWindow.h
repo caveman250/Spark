@@ -37,7 +37,8 @@ namespace se::editor::ui
         void StoreSceneLayout();
         std::vector<ecs::SceneOutlineItem> GetPrefabOutline();
         void ResetPrefabLayout();
-        OutlinePlacement CapturePlacement(const ecs::Id& entity);
+        void SortByOutline(std::vector<ecs::Id>& entities);
+        std::vector<OutlinePlacement> CapturePlacements(const std::vector<ecs::Id>& entities);
         void RestorePlacement(const ecs::Id& entity, const OutlinePlacement& placement);
 
         ecs::Id GetWindow() const { return m_Window; }
@@ -79,6 +80,9 @@ namespace se::editor::ui
         bool OrderNodes(ecs::World* world, const OutlineItem& container);
         void SubscribeRename(uint64_t id, se::ui::components::EditableTextComponent* text);
         void BeginRename(uint64_t id);
+        void SelectNode(uint64_t id);
+        std::vector<uint64_t> GetEntityOrder();
+        std::vector<uint64_t> GetDraggedIds();
         void EndRename(uint64_t id, const std::string& name);
 
         void EditLayout(const std::function<void(OutlineLayout&)>& edit);
@@ -101,6 +105,7 @@ namespace se::editor::ui
         bool m_Valid = false;
 
         uint64_t m_DragId = OutlineRoot;
+        uint64_t m_SelectionAnchor = OutlineRoot;
         math::IntVec2 m_DragStart = {};
         bool m_Dragging = false;
         ecs::Id m_DropIndicator = ecs::InvalidEntity;

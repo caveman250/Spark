@@ -95,7 +95,18 @@ namespace se::editor::ui
             reflect::ObjectBase* selectedSingletonComp = m_Editor->GetSelectedSingletonComponent();
             const auto& selectedAsset = m_Editor->GetSelectedAsset();
 
-            if (selectedEntity)
+            if (m_Editor->GetSelectedEntities().size() > 1)
+            {
+                const auto textEntity = world->CreateEntity(m_Editor->GetEditorScene(), "Text");
+                auto text = world->AddComponent<se::ui::components::TextComponent>(textEntity);
+                text->font = "/engine_assets/fonts/CascadiaCode.sass";
+                text->fontSize = 14;
+                text->text = "Multiple entities selected";
+                world->AddComponent<se::ui::components::RectTransformComponent>(textEntity);
+                world->AddComponent<se::ui::components::WidgetComponent>(textEntity);
+                world->AddChild(m_ScrollBoxContent, textEntity);
+            }
+            else if (selectedEntity)
             {
                 AddEntityProperties(selectedEntity, world, "/engine_assets/fonts/CascadiaCode.sass");
             }

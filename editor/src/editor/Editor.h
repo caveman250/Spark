@@ -58,6 +58,8 @@ namespace se::editor
         void EditPrefab(const std::shared_ptr<asset::Asset>& asset);
         const ecs::Id& GetSelectedEntity() const;
         void SelectEntity(const ecs::Id& id, bool force = false);
+        const std::vector<ecs::Id>& GetSelectedEntities() const { return m_SelectedEntities; }
+        void SelectEntities(std::vector<ecs::Id> ids);
         reflect::ObjectBase* GetSelectedSingletonComponent() const;
         void SelectSingletonComponent(reflect::ObjectBase* comp, bool force = false);
         const std::shared_ptr<asset::Asset>& GetSelectedAsset() const;
@@ -69,7 +71,7 @@ namespace se::editor
         void Cut();
         void Paste();
         void Delete();
-        void DeleteEntity(const ecs::Id& entity);
+        void DeleteEntities(const std::vector<ecs::Id>& entities);
         bool HasValidCopySelection() const;
         bool HasValidPasteTarget() const;
 
@@ -126,8 +128,8 @@ namespace se::editor
         ecs::Id m_PrefabEditorScene = ecs::InvalidEntity;
         ecs::Id m_Plane = ecs::InvalidEntity;
 
-        ecs::Id m_LastSelectedEntity = ecs::InvalidEntity;
-        ecs::Id m_SelectedEntity = ecs::InvalidEntity;
+        std::vector<ecs::Id> m_LastSelectedEntities = {};
+        std::vector<ecs::Id> m_SelectedEntities = {};
         reflect::ObjectBase* m_SelectedSingletonComp = nullptr;
         reflect::ObjectBase* m_LastSelectedSingletonComp = nullptr;
         std::shared_ptr<asset::Asset> m_SelectedAsset = nullptr;

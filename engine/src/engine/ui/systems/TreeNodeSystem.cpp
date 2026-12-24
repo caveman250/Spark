@@ -57,20 +57,23 @@ namespace se::ui::systems
                         {
                             if (treeView)
                             {
-                                treeView->selectedNode = entity;
+                                treeView->selectedNodes = { entity };
                             }
                             treeNode.onSelected.Broadcast();
                         }
                     }
                     else if (mouseEvent.button == input::MouseButton::Right)
                     {
-                        if (mouseEvent.state == input::KeyState::Up && !treeNode.contextOptions.empty())
+                        const bool forSelection = treeView && treeView->selectedNodes.size() > 1 &&
+                            std::ranges::contains(treeView->selectedNodes, entity);
+                        const auto& options = forSelection ? treeView->selectionContextOptions : treeNode.contextOptions;
+                        if (mouseEvent.state == input::KeyState::Up && !options.empty())
                         {
                             util::ContextMenuParams params = {
                                 .fontSize = 14,
                                 .mousePos = { inputComp->mouseX, inputComp->mouseY },
                                 .scene = *entity.scene,
-                                .options = treeNode.contextOptions,
+                                .options = options,
                                 .system = this
                             };
 
@@ -79,7 +82,7 @@ namespace se::ui::systems
                     }
                 }
 
-                if (treeView && treeView->selectedNode == entity)
+                if (treeView && std::ranges::contains(treeView->selectedNodes, entity))
                 {
                     if (!treeNode.selectedMaterial)
                     {

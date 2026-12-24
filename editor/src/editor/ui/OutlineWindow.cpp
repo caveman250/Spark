@@ -4,6 +4,7 @@
 #include "engine/Application.h"
 #include "engine/ecs/components/RootComponent.h"
 #include "engine/input/InputComponent.h"
+#include "engine/input/InputUtil.h"
 #include "engine/profiling/Profiler.h"
 #include "engine/ui/components/EditableTextComponent.h"
 #include "engine/ui/components/ImageComponent.h"
@@ -27,6 +28,18 @@
 
 namespace se::editor::ui
 {
+    static void AppendEntityOrder(const OutlineItem& item, std::vector<uint64_t>& order)
+    {
+        for (const auto& child : item.children)
+        {
+            if (!util::IsOutlineFolder(child.id))
+            {
+                order.push_back(child.id);
+            }
+            AppendEntityOrder(child, order);
+        }
+    }
+
     void OutlineWindow::ConstructUI()
     {
         auto app = Application::Get();
@@ -58,6 +71,9 @@ namespace se::editor::ui
         se::ui::components::TreeViewComponent* treeViewComp = nullptr;
         m_TreeViewEntity = ::se::ui::util::CreateTreeView(&treeViewComp, &transformComp, editor->GetEditorScene());
         world->AddChild(scrollBox.scrollViewEntity, m_TreeViewEntity);
+        treeViewComp->selectionContextOptions = {
+            std::make_pair("Delete Selected", [editor]() { editor->Delete(); })
+        };
         m_ScrollViewEntity = scrollBox.scrollViewEntity;
         transformComp->anchors = { 0.f, 1.f, 0.f, 0.f };
         transformComp->maxX = 15;
@@ -397,12 +413,38 @@ namespace se::editor::ui
         m_PrefabDocument = {};
     }
 
-    OutlinePlacement OutlineWindow::CapturePlacement(const ecs::Id& entity)
+    std::vector<uint64_t> OutlineWindow::GetEntityOrder()
+    {
+        std::vector<uint64_t> order;
+        AppendEntityOrder(GetDocument().layout.root, order);
+        return order;
+    }
+
+    void OutlineWindow::SortByOutline(std::vector<ecs::Id>& entities)
+    {
+        const std::vector<uint64_t> order = GetEntityOrder();
+        std::ranges::stable_sort(entities, {}, [&order](const ecs::Id& entity)
+        {
+            return std::ranges::find(order, entity.id) - order.begin();
+        });
+    }
+
+    std::vector<OutlinePlacement> OutlineWindow::CapturePlacements(const std::vector<ecs::Id>& entities)
     {
         ReadCollapsedState();
-        std::vector<ecs::Id> subtree = { entity };
-        Application::Get()->GetWorld()->GetChildrenRecursive(subtree, entity);
-        return util::CaptureOutlinePlacement(GetDocument().layout, { subtree.begin(), subtree.end() });
+        OutlineLayout layout = GetDocument().layout;
+        std::vector<OutlinePlacement> placements(entities.size());
+        for (size_t i = entities.size(); i-- > 0;)
+        {
+            std::vector<ecs::Id> subtree = { entities[i] };
+            Application::Get()->GetWorld()->GetChildrenRecursive(subtree, entities[i]);
+            placements[i] = util::CaptureOutlinePlacement(layout, { subtree.begin(), subtree.end() });
+            if (auto* container = util::FindOutlineContainer(layout.root, entities[i].id))
+            {
+                std::erase_if(container->children, [&](const OutlineItem& child) { return child.id == entities[i].id; });
+            }
+        }
+        return placements;
     }
 
     void OutlineWindow::RestorePlacement(const ecs::Id& entity, const OutlinePlacement& placement)
@@ -505,13 +547,40 @@ namespace se::editor::ui
         {
             if (const auto target = FindDropTarget(mousePos))
             {
-                EditLayout([id = m_DragId, target](OutlineLayout& layout)
+                EditLayout([ids = GetDraggedIds(), target](OutlineLayout& layout)
                 {
-                    util::MoveOutlineItem(layout, id, target->container, target->before);
+                    for (const uint64_t id : ids)
+                    {
+                        util::MoveOutlineItem(layout, id, target->container, target->before);
+                    }
                 });
             }
         }
         EndDrag();
+    }
+
+    std::vector<uint64_t> OutlineWindow::GetDraggedIds()
+    {
+        const std::vector<ecs::Id>& selected = m_Editor->GetSelectedEntities();
+        if (selected.size() < 2 || !std::ranges::contains(selected, ecs::Id(m_DragId)))
+        {
+            return { m_DragId };
+        }
+
+        OutlineItem& root = GetDocument().layout.root;
+        std::vector<uint64_t> ids;
+        for (const uint64_t id : GetEntityOrder())
+        {
+            const bool insideDragged = std::ranges::any_of(ids, [&](const uint64_t dragged)
+            {
+                return util::FindOutlineItem(*util::FindOutlineItem(root, dragged), id) != nullptr;
+            });
+            if (!insideDragged && std::ranges::contains(selected, ecs::Id(id)))
+            {
+                ids.push_back(id);
+            }
+        }
+        return ids;
     }
 
     std::optional<OutlineWindow::DropTarget> OutlineWindow::FindDropTarget(const math::IntVec2& mousePos)
@@ -524,6 +593,22 @@ namespace se::editor::ui
         }
 
         OutlineLayout& layout = GetDocument().layout;
+        const std::vector<uint64_t> dragged = GetDraggedIds();
+        const auto canMoveInto = [&layout, &dragged](const uint64_t container)
+        {
+            return std::ranges::all_of(dragged, [&](const uint64_t id)
+            {
+                return util::CanMoveOutlineItem(layout, id, container);
+            });
+        };
+        const auto firstStationary = [&dragged](const OutlineItem& container, std::vector<OutlineItem>::const_iterator it)
+        {
+            while (it != container.children.end() && std::ranges::contains(dragged, it->id))
+            {
+                ++it;
+            }
+            return it == container.children.end() ? OutlineRoot : it->id;
+        };
         const int lineHeight = static_cast<int>(2.f * Application::Get()->GetWindow()->GetContentScale());
         int rowsBottom = viewRect.topLeft.y;
         for (const auto& [id, node] : m_Nodes)
@@ -541,7 +626,7 @@ namespace se::editor::ui
             }
 
             const float fraction = static_cast<float>(mousePos.y - rect.topLeft.y) / static_cast<float>(rect.size.y);
-            const bool canDropInto = util::CanMoveOutlineItem(layout, m_DragId, id);
+            const bool canDropInto = canMoveInto(id);
             const auto* item = util::FindOutlineItem(layout.root, id);
             const bool expanded = !item->children.empty() &&
                 !world->GetComponent<se::ui::components::TreeNodeComponent>(node.node)->collapsed;
@@ -550,13 +635,13 @@ namespace se::editor::ui
             {
                 return DropTarget{
                     .container = id,
-                    .before = overMiddle || item->children.empty() ? OutlineRoot : item->children.front().id,
+                    .before = overMiddle ? OutlineRoot : firstStationary(*item, item->children.begin()),
                     .indicator = { rect.topLeft, { lineHeight * 2, rect.size.y } }
                 };
             }
 
             const auto* container = util::FindOutlineContainer(layout.root, id);
-            if (!container || id == m_DragId || !util::CanMoveOutlineItem(layout, m_DragId, container->id))
+            if (!container || std::ranges::contains(dragged, id) || !canMoveInto(container->id))
             {
                 return std::nullopt;
             }
@@ -566,7 +651,7 @@ namespace se::editor::ui
             if (!above)
             {
                 auto it = std::ranges::find(container->children, id, &OutlineItem::id);
-                before = ++it == container->children.end() ? OutlineRoot : it->id;
+                before = firstStationary(*container, ++it);
             }
 
             const int y = above ? rect.topLeft.y : rect.topLeft.y + rect.size.y - lineHeight;
@@ -577,7 +662,7 @@ namespace se::editor::ui
             };
         }
 
-        if (mousePos.y >= rowsBottom && util::CanMoveOutlineItem(layout, m_DragId, OutlineRoot))
+        if (mousePos.y >= rowsBottom && canMoveInto(OutlineRoot))
         {
             return DropTarget{ .indicator = { { viewRect.topLeft.x, rowsBottom }, { viewRect.size.x, lineHeight } } };
         }
@@ -639,9 +724,15 @@ namespace se::editor::ui
         }
 
         auto world = Application::Get()->GetWorld();
-        const auto selected = m_Nodes.find(m_Editor->GetSelectedEntity());
-        world->GetComponent<se::ui::components::TreeViewComponent>(m_TreeViewEntity)->selectedNode =
-            selected != m_Nodes.end() ? selected->second.node : ecs::Id(ecs::InvalidEntity);
+        std::vector<ecs::Id> selectedNodes;
+        for (const auto& entity : m_Editor->GetSelectedEntities())
+        {
+            if (const auto it = m_Nodes.find(entity.id); it != m_Nodes.end())
+            {
+                selectedNodes.push_back(it->second.node);
+            }
+        }
+        world->GetComponent<se::ui::components::TreeViewComponent>(m_TreeViewEntity)->selectedNodes = std::move(selectedNodes);
         auto inputComp = world->GetSingletonComponent<input::InputComponent>();
         auto mouseInput = world->GetComponent<se::ui::components::MouseInputComponent>(m_Window);
         for (const auto& event: mouseInput->mouseEvents)
@@ -735,7 +826,7 @@ namespace se::editor::ui
                 std::make_pair("Delete Entity",
                     [entity, editor]()
                     {
-                        editor->DeleteEntity(entity);
+                        editor->DeleteEntities({ entity });
                     }),
                 std::make_pair("Add Child",
                     [entity]()
@@ -798,11 +889,58 @@ namespace se::editor::ui
             {
                 if (!m_Dragging)
                 {
-                    m_Editor->SelectEntity(id);
+                    SelectNode(id);
                 }
             };
             treeNode.treeNode->onSelected.Subscribe(std::move(selectedCb));
         }
+    }
+
+    void OutlineWindow::SelectNode(const uint64_t id)
+    {
+        const auto* input = Application::Get()->GetWorld()->GetSingletonComponent<input::InputComponent>();
+        std::vector<ecs::Id> selected = m_Editor->GetSelectedEntities();
+
+        if (input::InputUtil::IsSuperDown(input) || input::InputUtil::IsCtrlDown(input))
+        {
+            if (std::erase(selected, ecs::Id(id)) == 0)
+            {
+                selected.emplace_back(id);
+            }
+            m_SelectionAnchor = id;
+            m_Editor->SelectEntities(std::move(selected));
+            return;
+        }
+
+        if (input::InputUtil::IsShiftDown(input) && !selected.empty())
+        {
+            if (!std::ranges::contains(selected, ecs::Id(m_SelectionAnchor)))
+            {
+                m_SelectionAnchor = selected.back();
+            }
+
+            std::vector<uint64_t> visible = GetEntityOrder();
+            std::erase_if(visible, [this](const uint64_t entity)
+            {
+                const auto it = m_Nodes.find(entity);
+                return it == m_Nodes.end() || Application::Get()->GetWorld()->GetComponent<se::ui::components::WidgetComponent>(it->second.node)->visibility != se::ui::Visibility::Visible;
+            });
+
+            auto first = std::ranges::find(visible, m_SelectionAnchor);
+            auto last = std::ranges::find(visible, id);
+            if (first != visible.end() && last != visible.end())
+            {
+                if (last < first)
+                {
+                    std::swap(first, last);
+                }
+                m_Editor->SelectEntities({ first, last + 1 });
+                return;
+            }
+        }
+
+        m_SelectionAnchor = id;
+        m_Editor->SelectEntity(id);
     }
 
     void OutlineWindow::BeginRename(const uint64_t id)
