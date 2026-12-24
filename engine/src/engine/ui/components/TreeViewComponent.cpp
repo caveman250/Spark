@@ -73,6 +73,7 @@ namespace se::ui
                                                              components::TreeViewComponent* treeView)
     {
         int maxY = MeasureAndArrange(world, entity, system, rectTransform, false, false, 0);
+        rectTransform.rect.size.y = static_cast<int>(maxY * Application::Get()->GetWindow()->GetContentScale());
         rectTransform.maxY = static_cast<float>(maxY);
         rectTransform.needsLayout = false;
         treeView->dirty = false;
