@@ -3,6 +3,7 @@
 #include "editor/Editor.h"
 #include "engine/Application.h"
 #include "engine/input/InputComponent.h"
+#include "engine/profiling/Profiler.h"
 #include "engine/ui/components/EditableTextComponent.h"
 #include "engine/ui/components/KeyInputComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
@@ -74,18 +75,27 @@ namespace se::editor::ui
             return;
         }
 
+        SPARK_PROFILE_FUNCTION();
         auto app = Application::Get();
         auto world = app->GetWorld();
         auto editor = app->GetEditor();
 
+        SPARK_PROFILE_BEGIN_BLOCK("Outline::DestroyNodes");
         for (const auto& child : world->GetChildren(m_TreeViewEntity))
         {
             world->DestroyEntity(child);
         }
 
+        SPARK_PROFILE_END_BLOCK
+
         auto treeViewRect = world->GetComponent<se::ui::components::RectTransformComponent>(m_TreeViewEntity);
 
-        for (const auto& entity : world->GetRootEntities())
+        SPARK_PROFILE_BEGIN_BLOCK("Outline::GetRootEntities");
+        const auto rootEntities = world->GetRootEntities();
+        SPARK_PROFILE_END_BLOCK
+
+        SPARK_PROFILE_BEGIN_BLOCK("Outline::CreateNodes");
+        for (const auto& entity : rootEntities)
         {
             if (*entity.scene == editor->GetEditorScene() ||
                 *entity.scene == world->GetDefaultScene())
@@ -146,6 +156,7 @@ namespace se::editor::ui
 
     void OutlineWindow::AddEntityUI(ecs::World* world, const ecs::Id& entity, const ecs::Id& parent, se::ui::components::RectTransformComponent* treeViewRect)
     {
+        SPARK_PROFILE_BEGIN_BLOCK("Outline::AddEntityUI");
         auto editor = Application::Get()->GetEditor();
         bool isPrefabReference = bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity) && m_Editor->GetMode() != EditorMode::Prefab;
 
@@ -206,7 +217,9 @@ namespace se::editor::ui
                     }),
             },
         };
+        SPARK_PROFILE_BEGIN_BLOCK("Outline::InsertTreeNode");
         auto treeNode = se::ui::util::InsertTreeNode(params);
+        SPARK_PROFILE_END_BLOCK
         treeNode.text->onComitted.Subscribe([this, entity, world, editor](const std::string& newName)
         {
             std::string oldName = *world->GetName(entity);

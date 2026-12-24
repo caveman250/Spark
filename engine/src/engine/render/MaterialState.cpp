@@ -23,7 +23,6 @@ namespace se::render
 
     void MaterialState::Bind(const VertexBuffer& vb)
     {
-        SPARK_PROFILE_FUNCTION();
         const auto renderer = Renderer::Get<Renderer>();
         const auto boundMat = renderer->GetBoundMaterial();
         if (boundMat == this)

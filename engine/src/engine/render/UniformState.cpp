@@ -22,8 +22,6 @@ namespace se::render
 
     void UniformState::Bind(MaterialState& material, const VertexBuffer& vb)
     {
-        SPARK_PROFILE_FUNCTION();
-
         material.Bind(vb);
 
         const bool lit = material.GetRenderState().lit;

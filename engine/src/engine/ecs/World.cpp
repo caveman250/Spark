@@ -172,6 +172,7 @@ namespace se::ecs
         const auto editorRuntime = Application::Get()->GetEditor();
 #endif
 
+        SPARK_PROFILE_BEGIN_BLOCK("DestroyEntities::Collect");
         // Children come before their parents.
         std::vector<Id> ordered;
         std::unordered_set<Id> doomed;
@@ -200,6 +201,8 @@ namespace se::ecs
             collect(entity);
         }
 
+        SPARK_PROFILE_END_BLOCK
+        SPARK_PROFILE_BEGIN_BLOCK("DestroyEntities::NotifyRemoved");
         // Observers see every entity while it is still intact.
         for (const auto& entity: ordered)
         {
@@ -221,6 +224,8 @@ namespace se::ecs
             }
         }
 
+        SPARK_PROFILE_END_BLOCK
+        SPARK_PROFILE_BEGIN_BLOCK("DestroyEntities::Unlink");
         std::unordered_set<Archetype*> archetypes;
         std::unordered_set<Id> parents;
         std::unordered_set<Id> scenes;
@@ -249,6 +254,8 @@ namespace se::ecs
                           [&isDoomed](const PrefabRecord& record) { return isDoomed(record.entity); });
         }
 
+        SPARK_PROFILE_END_BLOCK
+        SPARK_PROFILE_BEGIN_BLOCK("DestroyEntities::CompactArchetypes");
         for (Archetype* archetype: archetypes)
         {
             // Only archetypes with components keep their entities in row order.
@@ -361,6 +368,7 @@ namespace se::ecs
 
     void World::CreateArchetype(const Type& type)
     {
+        SPARK_PROFILE_BEGIN_BLOCK("World::CreateArchetype");
         TypeVector typeVector = {};
         for (size_t i = 0; i < NumComponents; ++i)
         {
@@ -401,6 +409,11 @@ namespace se::ecs
     {
         //need to update all entity records when an archetype is updated ew.
         const size_t nextEntityIdx = nextArchetype->entities.size();
+        SPARK_PROFILE_BEGIN_BLOCK(profiling::Profiler::Get().IsRecording()
+            ? std::format("World::MoveEntity source={} destination={} components={}",
+                          archetype->entities.size(), nextEntityIdx, nextArchetype->components.size())
+            : std::string{});
+        SPARK_PROFILE_BEGIN_BLOCK("MoveEntity::EnsureCapacity");
         for (auto& componentList : nextArchetype->components)
         {
             if (!componentList.EnsureCapacity(componentList.Count() + 1))
@@ -409,6 +422,8 @@ namespace se::ecs
             }
         }
 
+        SPARK_PROFILE_END_BLOCK
+        SPARK_PROFILE_BEGIN_BLOCK("MoveEntity::CopyComponents");
         std::vector<std::pair<Id, uint8_t*>> compData;
         for (size_t i = 0; i < archetype->components.size(); ++i)
         {
@@ -443,12 +458,16 @@ namespace se::ecs
             }
         }
 
+        SPARK_PROFILE_END_BLOCK
+        SPARK_PROFILE_BEGIN_BLOCK("MoveEntity::RemoveFromSource");
         // remove from og archetype
         for (size_t i = 0; i < archetype->components.size(); ++i)
         {
             archetype->components[i].RemoveComponent(entityIdx);
         }
 
+        SPARK_PROFILE_END_BLOCK
+        SPARK_PROFILE_BEGIN_BLOCK("MoveEntity::UpdateRecords");
         for (const auto& otherEntity: archetype->entities)
         {
             auto& otherRecord = m_EntityRecords.at(otherEntity);
@@ -460,6 +479,7 @@ namespace se::ecs
 
         std::erase(archetype->entities, entity);
         nextArchetype->entities.push_back(entity);
+        SPARK_PROFILE_END_BLOCK
 
         if (archetype->entities.empty() && !archetype->typeVector.empty())
         {
@@ -581,6 +601,7 @@ namespace se::ecs
 #if SPARK_EDITOR
         if (m_EntitiesChangedThisFrame)
         {
+            SPARK_PROFILE_BEGIN_BLOCK("World::OnEntitiesChanged");
             Application::Get()->GetEditor()->OnEntitiesChanged();
             ProcessAllPending();
             m_EntitiesChangedThisFrame = false;
@@ -1574,6 +1595,9 @@ namespace se::ecs
         memory::Arena& applyingStore = TempStore();
         m_CurrentTempStore = 1 - m_CurrentTempStore;
 
+        SPARK_PROFILE_BEGIN_BLOCK(profiling::Profiler::Get().IsRecording()
+            ? std::format("ProcessPendingComponents::Apply entities={}", entities.size())
+            : std::string{});
         for (const auto& entity: entities)
         {
             if (const auto it = changes.find(entity); it != changes.end())
@@ -1582,6 +1606,8 @@ namespace se::ecs
             }
         }
         applyingStore.Reset();
+        SPARK_PROFILE_END_BLOCK
+        SPARK_PROFILE_BEGIN_BLOCK("ProcessPendingComponents::NotifyAdded");
 
         for (const auto& entity: entities)
         {
@@ -1712,6 +1738,7 @@ namespace se::ecs
 
         MoveEntityToType(entity, type);
 
+        SPARK_PROFILE_BEGIN_BLOCK("ApplyPendingChanges::Construct");
         for (const auto& [comp, tempData]: changes.added)
         {
             const auto& compInfo = m_ComponentRecords.at(comp);

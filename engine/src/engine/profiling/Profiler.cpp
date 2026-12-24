@@ -96,7 +96,8 @@ namespace se::profiling
 
         ++m_CaptureId;
         m_CaptureStartNanoseconds = now;
-        m_Events.clear();
+        m_EventChunks.clear();
+        m_EventCount = 0;
         m_Frames.clear();
         m_CaptureThreads.clear();
         for (const auto& thread : m_Threads)
@@ -117,12 +118,28 @@ namespace se::profiling
 
     void Profiler::AppendEventLocked(const ActiveScope& scope, const uint64_t endNanoseconds)
     {
-        m_Events.push_back({scope.name,
+        if (m_EventCount % EventsPerChunk == 0)
+        {
+            m_EventChunks.emplace_back().reserve(EventsPerChunk);
+        }
+        m_EventChunks.back().push_back({scope.name,
             scope.threadId,
             scope.depth,
             scope.capturedStartNanoseconds,
             std::max(scope.capturedStartNanoseconds, endNanoseconds)
         });
+        ++m_EventCount;
+    }
+
+    std::vector<ProfileEvent> Profiler::CopyEventsLocked(const size_t firstEvent) const
+    {
+        std::vector<ProfileEvent> events;
+        events.reserve(m_EventCount - firstEvent);
+        for (size_t i = firstEvent; i < m_EventCount; ++i)
+        {
+            events.push_back(m_EventChunks[i / EventsPerChunk][i % EventsPerChunk]);
+        }
+        return events;
     }
 
     void Profiler::StopCapture()
@@ -163,7 +180,7 @@ namespace se::profiling
         const auto recording = m_Recording.load(std::memory_order_acquire);
         const auto now = recording ? NowNanoseconds() : m_CaptureStartNanoseconds;
         return {
-            m_Events,
+            CopyEventsLocked(0),
             m_Frames,
             m_CaptureThreads,
             recording ? now - m_CaptureStartNanoseconds :
@@ -187,10 +204,10 @@ namespace se::profiling
             : (m_Frames.empty() ? 0 : m_Frames.back().endNanoseconds);
         update.firstFrame = cursor.frameCount > 0 ? cursor.frameCount - 1 : 0;
         update.frames.assign(m_Frames.begin() + update.firstFrame, m_Frames.end());
-        update.events.assign(m_Events.begin() + cursor.eventCount, m_Events.end());
+        update.events = CopyEventsLocked(cursor.eventCount);
         update.threads = m_CaptureThreads;
 
-        cursor.eventCount = m_Events.size();
+        cursor.eventCount = m_EventCount;
         cursor.frameCount = m_Frames.size();
         return update;
     }

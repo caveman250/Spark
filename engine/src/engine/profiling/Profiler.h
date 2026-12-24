@@ -105,13 +105,17 @@ namespace se::profiling
         uint64_t EnsureLocked();
         void AddCaptureThread(const ProfileThread& thread);
         void AppendEventLocked(const ActiveScope& scope, uint64_t endNanoseconds);
+        std::vector<ProfileEvent> CopyEventsLocked(size_t firstEvent) const;
+
+        static constexpr size_t EventsPerChunk = 16384;
 
         mutable std::mutex m_Mutex;
         std::unordered_map<std::thread::id, uint64_t> m_ThreadIds = {};
         std::unordered_map<uint64_t, ActiveScope> m_ActiveScopes = {};
         std::vector<ThreadState> m_Threads = {};
         std::vector<ProfileThread> m_CaptureThreads = {};
-        std::vector<ProfileEvent> m_Events = {};
+        std::vector<std::vector<ProfileEvent>> m_EventChunks = {};
+        size_t m_EventCount = 0;
         std::vector<ProfileFrame> m_Frames = {};
         uint64_t m_CaptureStartNanoseconds = 0;
         uint64_t m_CaptureId = 0;
