@@ -55,6 +55,11 @@ namespace se::ui
              const auto& child = updateData.GetEntity();
              auto* rect = updateData.GetComponentArray<components::RectTransformComponent>();
              auto* widget = updateData.GetComponentArray<components::WidgetComponent>();
+             if (widget->visibility == Visibility::Collapsed)
+             {
+                 CollapseSubtree(system, child, *rect);
+                 return false;
+             }
 
              rect->anchors = { 0.f, 1.f, 0.f, 0.f };
              rect->minY = 0;
@@ -70,7 +75,12 @@ namespace se::ui
 
         for (const auto& child: world->GetChildren(entity))
         {
-            auto desiredSizeInfo = childRects.at(child);
+            const auto childRect = childRects.find(child);
+            if (childRect == childRects.end())
+            {
+                continue;
+            }
+            auto desiredSizeInfo = childRect->second;
 
             if (child == collapsingHeader->contentsEntity && collapsingHeader->collapsed)
             {
@@ -102,6 +112,10 @@ namespace se::ui
         {
             const auto& entity = updateData.GetEntity();
             auto* rectTransform = updateData.GetComponentArray<components::RectTransformComponent>();
+            if (updateData.GetComponentArray<components::WidgetComponent>()->visibility == Visibility::Collapsed)
+            {
+                return;
+            }
 
             LayoutWidgetChildren(world, system, entity, *rectTransform, layer, widgetComp);
             rectTransform->needsLayout = false;

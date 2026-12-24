@@ -3,6 +3,7 @@
 #include "spark.h"
 #include "Widgets.generated.h"
 #include "engine/ui/Visibility.h"
+#include "engine/ui/components/WidgetComponent.h"
 
 namespace se::ecs
 {
@@ -18,6 +19,12 @@ namespace se::ui::components
 
 namespace se::ui::util
 {
+    bool IsWidgetUpdateEnabled(const components::WidgetComponent& widget)
+    {
+        return widget.updateEnabled && widget.parentUpdateEnabled &&
+            widget.visibility != Visibility::Collapsed && widget.parentVisibility != Visibility::Collapsed;
+    }
+
     template <typename Func>
     void ForEachWidgetChild(const ecs::Id& entity,
                             ecs::System* system,

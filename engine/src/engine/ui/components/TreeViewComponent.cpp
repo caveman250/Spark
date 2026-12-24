@@ -9,6 +9,7 @@ namespace se::ui
         ecs::System* system,
         components::RectTransformComponent& parentRect,
         bool collapsed,
+        bool hidden,
         int startY)
     {
         auto dec = ecs::HeirachyQueryDeclaration()
@@ -16,7 +17,7 @@ namespace se::ui
             .WithComponent<components::WidgetComponent>();
         int currentY = startY;
         util::ForEachWidgetChild(entity, system, dec,
-        [world, collapsed, &currentY, system, parentRect](const ecs::SystemUpdateData& updateData, auto&& widgetComp)
+        [world, collapsed, hidden, &currentY, system, parentRect](const ecs::SystemUpdateData& updateData, auto&& widgetComp)
         {
             auto window = Application::Get()->GetWindow();
             const auto& child = updateData.GetEntity();
@@ -26,17 +27,25 @@ namespace se::ui
             using Type = std::decay_t<decltype(widgetComp)>;
             if constexpr (std::is_same_v<Type, components::TreeNodeComponent*>)
             {
-                widget->dirty = (widget->visibility == Visibility::Hidden) != collapsed;
-                widget->visibility = collapsed ? Visibility::Hidden : Visibility::Visible; // TODO should be collapsed instead of Hidden.
+                widget->dirty |= (widget->visibility == Visibility::Collapsed) != collapsed;
+                widget->visibility = collapsed ? Visibility::Collapsed : Visibility::Visible;
 
                 rectTransform->rect.topLeft.y = static_cast<int>(currentY * window->GetContentScale()) + parentRect.rect.topLeft.y;
                 rectTransform->rect.topLeft.x = static_cast<int>(6 * window->GetContentScale()) + parentRect.rect.topLeft.x;
-                rectTransform->rect.size.y = static_cast<int>(18 * window->GetContentScale());
-                rectTransform->rect.size.x = parentRect.rect.size.x;
+                rectTransform->rect.size.y = collapsed ? 0 : static_cast<int>(18 * window->GetContentScale());
+                rectTransform->rect.size.x = collapsed ? 0 : parentRect.rect.size.x;
                 rectTransform->layer = parentRect.layer;
                 rectTransform->needsLayout = false;
 
-                currentY += MeasureAndArrange(world, child, system, *rectTransform, collapsed || widgetComp->collapsed, 18);
+                currentY += MeasureAndArrange(world, child, system, *rectTransform, collapsed || widgetComp->collapsed, collapsed, 18);
+            }
+            else if (hidden)
+            {
+                rectTransform->rect.size = {};
+            }
+            else if (widget->visibility == Visibility::Collapsed)
+            {
+                Layout::CollapseSubtree(system, child, *rectTransform);
             }
             else
             {
@@ -48,6 +57,10 @@ namespace se::ui
             return false;
         });
 
+        if (hidden)
+        {
+            return 0;
+        }
         return collapsed ? 18 : currentY;
     }
 
@@ -59,7 +72,7 @@ namespace se::ui
                                                              [[maybe_unused]] int layer,
                                                              components::TreeViewComponent* treeView)
     {
-        int maxY = MeasureAndArrange(world, entity, system, rectTransform, false, 0);
+        int maxY = MeasureAndArrange(world, entity, system, rectTransform, false, false, 0);
         rectTransform.maxY = static_cast<float>(maxY);
         rectTransform.needsLayout = false;
         treeView->dirty = false;

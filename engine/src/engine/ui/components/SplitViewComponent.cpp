@@ -95,7 +95,8 @@ namespace se::ui
         components::SplitViewComponent* splitView)
     {
         auto dec = ecs::HeirachyQueryDeclaration()
-                .WithComponent<components::RectTransformComponent>();
+                .WithComponent<components::RectTransformComponent>()
+                .WithComponent<const components::WidgetComponent>();
 
         util::ForEachWidgetChild(entity, system, dec,
                                  [system, world, splitView, splitViewTransform, layer](const ecs::SystemUpdateData& updateData, auto&& widgetComps)
@@ -103,10 +104,17 @@ namespace se::ui
                                      const auto& children = updateData.GetEntities();
                                      auto* rectTransforms = updateData.GetComponentArray<components::RectTransformComponent>();
 
+                                     const auto* widgets = updateData.GetComponentArray<const components::WidgetComponent>();
+
                                      for (size_t i = 0; i < children.size(); ++i)
                                      {
                                          const auto& child = children[i];
                                          auto& rectTransform = rectTransforms[i];
+                                         if (widgets[i].visibility == Visibility::Collapsed)
+                                         {
+                                             CollapseSubtree(system, child, rectTransform);
+                                             continue;
+                                         }
 
                                          switch (splitView->dir)
                                          {

@@ -388,6 +388,10 @@ namespace se::editor::ui::profiler
             {
                 widget->visibility = visibility;
                 widget->dirty = true;
+                if (auto* parentTransform = world->GetComponent<se::ui::components::RectTransformComponent>(world->GetParent(button)))
+                {
+                    parentTransform->needsLayout = true;
+                }
             }
         };
 

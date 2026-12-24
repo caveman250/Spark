@@ -20,6 +20,10 @@ namespace se::ui
                                          components::RectTransformComponent& thisRect);
 
     public:
+        static void CollapseSubtree(ecs::System* system,
+                                    const ecs::Id& entity,
+                                    components::RectTransformComponent& rect);
+
         template<typename T>
         static void LayoutWidgetChildren(ecs::World* world,
                                          ecs::System* system,

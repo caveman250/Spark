@@ -108,6 +108,7 @@ namespace se::ui::util
         childAreaTransform->maxX = 0;
         childAreaTransform->minY = 30;
         childAreaTransform->maxY = 0;
+        world->AddComponent<WidgetComponent>(childArea);
         world->AddChild(entity, childArea);
 
         return entity;

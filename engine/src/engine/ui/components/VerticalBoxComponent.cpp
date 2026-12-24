@@ -26,6 +26,11 @@ namespace se::ui
 
                   for (size_t i = 0; i < entities.size(); ++i)
                   {
+                      if (widgets[i].visibility == Visibility::Collapsed)
+                      {
+                          continue;
+                      }
+
                       auto& transform = transforms[i];
                       transform.minX = transform.maxX = transform.minY = transform.maxY = 0;
                       transform.anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
@@ -66,6 +71,11 @@ namespace se::ui
              const auto& child = updateData.GetEntity();
              auto* rect = updateData.GetComponentArray<components::RectTransformComponent>();
              auto* widget = updateData.GetComponentArray<components::WidgetComponent>();
+             if (widget->visibility == Visibility::Collapsed)
+             {
+                 CollapseSubtree(system, child, *rect);
+                 return false;
+             }
 
              rect->anchors = { 0.f, 1.f, 0.f, 0.f };
              rect->minY = 0;
@@ -83,7 +93,12 @@ namespace se::ui
         float currY = verticalBox->paddingTop * window->GetContentScale();
         for (const auto& child: world->GetChildren(entity))
         {
-            auto desiredSizeInfo = childRects.at(child);
+            const auto childRect = childRects.find(child);
+            if (childRect == childRects.end())
+            {
+                continue;
+            }
+            auto desiredSizeInfo = childRect->second;
             desiredSizeInfo.rectTransform->rect.topLeft = verticalBoxTransform.rect.topLeft + math::Vec2 { verticalBox->paddingLeft, currY };
             desiredSizeInfo.rectTransform->rect.size = desiredSizeInfo.desiredSize;
             desiredSizeInfo.rectTransform->rect.size.x = verticalBoxTransform.rect.size.x - static_cast<int>(verticalBox->paddingRight - verticalBox->paddingLeft);
@@ -96,13 +111,18 @@ namespace se::ui
         verticalBoxTransform.maxY = verticalBoxTransform.minY + currY / window->GetContentScale() + verticalBox->paddingBottom;
 
         dec = ecs::HeirachyQueryDeclaration()
-            .WithComponent<components::RectTransformComponent>();
+            .WithComponent<components::RectTransformComponent>()
+            .WithComponent<const components::WidgetComponent>();
         util::ForEachWidgetChild(entity, system, dec,
          [world, system, layer](const ecs::SystemUpdateData& updateData,
                                                         auto&& widgetComp)
          {
              const auto& child = updateData.GetEntity();
              auto* rect = updateData.GetComponentArray<components::RectTransformComponent>();
+             if (updateData.GetComponentArray<const components::WidgetComponent>()->visibility == Visibility::Collapsed)
+             {
+                 return false;
+             }
 
              LayoutWidgetChildren(world,
                                       system,

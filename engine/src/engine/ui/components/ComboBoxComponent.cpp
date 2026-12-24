@@ -12,12 +12,18 @@ namespace se::ui
                                      components::ComboBoxComponent* comboBox)
     {
         auto dec = ecs::HeirachyQueryDeclaration()
-                .WithComponent<components::RectTransformComponent>();
+                .WithComponent<components::RectTransformComponent>()
+                .WithComponent<const components::WidgetComponent>();
 
         util::ForEachWidgetChild(entity, system, dec, [world, comboBoxRect, comboBox, layer, system](const ecs::SystemUpdateData& updateData, auto&& widgetComp)
         {
             const auto& entity = updateData.GetEntity();
             auto* rectTransform = updateData.GetComponentArray<components::RectTransformComponent>();
+            if (updateData.GetComponentArray<const components::WidgetComponent>()->visibility == Visibility::Collapsed)
+            {
+                CollapseSubtree(system, entity, *rectTransform);
+                return;
+            }
 
             int childLayer = 0;
             if (entity == comboBox->collapsedEntity)

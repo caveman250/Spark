@@ -70,6 +70,11 @@ namespace se::ui
             const auto& child = updateData.GetEntity();
             auto* childTransform = updateData.GetComponentArray<components::RectTransformComponent>();
             auto widget = updateData.GetComponentArray<components::WidgetComponent>();
+            if (widget->visibility == Visibility::Collapsed)
+            {
+                CollapseSubtree(system, child, *childTransform);
+                return false;
+            }
             childTransform->anchors = horizontalScrolling
                 ? Anchors{ 0, 0, 0, 0 }
                 : Anchors{ 0, 1, 0, 0 };

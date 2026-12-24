@@ -27,6 +27,11 @@ namespace se::ui
 
                                       for (size_t i = 0; i < entities.size(); ++i)
                                       {
+                                          if (widgets[i].visibility == Visibility::Collapsed)
+                                          {
+                                              continue;
+                                          }
+
                                           auto& transform = transforms[i];
                                           transform.minX = transform.maxX = transform.minY = transform.maxY = 0;
                                           math::IntVec2 childDesiredSize = DesiredSizeCalculator::GetDesiredSize(system,
@@ -71,6 +76,12 @@ namespace se::ui
              {
                  const auto& child = children[i];
                  auto& rect = rects[i];
+                 if (widgets[i].visibility == Visibility::Collapsed)
+                 {
+                     CollapseSubtree(system, child, rect);
+                     continue;
+                 }
+
                  rect.anchors = { 0.f, 1.f, 0.f, 0.f };
                  rect.minY = 0;
                  rect.maxY = 0;
@@ -88,7 +99,12 @@ namespace se::ui
         float currX = horizontalBox->paddingLeft * window->GetContentScale();
         for (const auto& child: world->GetChildren(entity))
         {
-            auto desiredSizeInfo = childRects.at(child);
+            const auto childRect = childRects.find(child);
+            if (childRect == childRects.end())
+            {
+                continue;
+            }
+            auto desiredSizeInfo = childRect->second;
             desiredSizeInfo.rectTransform->rect.topLeft = horizontalBoxTransform.rect.topLeft + math::Vec2 { currX, horizontalBox->paddingTop };
             desiredSizeInfo.rectTransform->rect.size = desiredSizeInfo.desiredSize;
             desiredSizeInfo.rectTransform->rect.size.y = horizontalBoxTransform.rect.size.y - static_cast<int>(horizontalBox->paddingBottom - horizontalBox->paddingTop);
@@ -101,18 +117,25 @@ namespace se::ui
         horizontalBoxTransform.maxX = horizontalBoxTransform.minX + currX / window->GetContentScale() + horizontalBox->paddingRight;
 
         dec = ecs::HeirachyQueryDeclaration()
-            .WithComponent<components::RectTransformComponent>();
+            .WithComponent<components::RectTransformComponent>()
+            .WithComponent<const components::WidgetComponent>();
         util::ForEachWidgetChild(entity, system, dec,
          [world, system, layer](const ecs::SystemUpdateData& updateData,
                                                         auto&& widgetComps)
          {
              const auto& children = updateData.GetEntities();
              auto* rects = updateData.GetComponentArray<components::RectTransformComponent>();
+             const auto* widgets = updateData.GetComponentArray<const components::WidgetComponent>();
 
              for (size_t i = 0; i < children.size(); ++i)
              {
                  const auto& child = children[i];
                  auto& rect = rects[i];
+                 if (widgets[i].visibility == Visibility::Collapsed)
+                 {
+                     continue;
+                 }
+
                  LayoutWidgetChildren(world,
                                          system,
                                          child,

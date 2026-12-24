@@ -1,3 +1,4 @@
+#include "engine/ui/components/WidgetComponent.h"
 #include "RectTransformSystem.h"
 
 #include "engine/profiling/Profiler.h"
@@ -18,6 +19,7 @@ namespace se::ui::systems
     {
         return ecs::SystemDeclaration("RectTransformSystem")
                     .WithComponent<ui::components::RectTransformComponent>()
+                    .WithComponent<const ui::components::WidgetComponent>()
                     .WithVariantComponent<SPARK_WIDGET_TYPES_WITH_NULLTYPE>(ecs::ComponentMutability::Mutable)
                     .WithHeirachyQuery<const components::ScrollBoxComponent>()
                     .WithHeirachyQuery<components::WidgetComponent>()
@@ -33,6 +35,7 @@ namespace se::ui::systems
         {
             const auto& entities = updateData.GetEntities();
             auto* transform = updateData.GetComponentArray<components::RectTransformComponent>();
+            const auto* widgets = updateData.GetComponentArray<const components::WidgetComponent>();
 
             std::vector<size_t> dirty;
             for (size_t i = 0; i < entities.size(); ++i)
@@ -48,16 +51,25 @@ namespace se::ui::systems
                 return;
             }
 
-            std::visit([this, &dirty, &entities, world, transform](auto&& value)
+            std::visit([this, &dirty, &entities, world, transform, widgets](auto&& value)
             {
                 ecs::util::ParallelForEachIndex(dirty.size(),
-                [this, world, &dirty, &entities, transform, value](size_t dirtyIndex)
+                [this, world, &dirty, &entities, transform, widgets, value](size_t dirtyIndex)
                 {
                     const auto i = dirty[dirtyIndex];
                     auto& trans = transform[i];
 
                     // Laying out another entity may have already handled this one.
-                    if (trans.needsLayout)
+                    if (!trans.needsLayout)
+                    {
+                        return;
+                    }
+
+                    if (widgets[i].visibility == Visibility::Collapsed)
+                    {
+                        Layout::CollapseSubtree(this, entities[i], trans);
+                    }
+                    else
                     {
                         Layout::LayoutWidgetChildren(world, this, entities[i], trans, trans.layer, value + i);
                         trans.needsLayout = false;

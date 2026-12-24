@@ -10,6 +10,7 @@
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
 #include "engine/ui/components/WidgetComponent.h"
+#include "engine/ui/util/WidgetUtil.h"
 
 #if SPARK_EDITOR
 #include "editor/util/ViewportUtil.h"
@@ -49,6 +50,13 @@ namespace se::ui::systems
                 auto& inputReceiver = receivesInputComps[i];
                 inputReceiver.mouseEvents.clear();
 
+                if (!util::IsWidgetUpdateEnabled(widget))
+                {
+                    inputReceiver.lastHovered = inputReceiver.hovered;
+                    inputReceiver.hovered = false;
+                    continue;
+                }
+
                 if (inputComp->mouseDeltaX == 0 &&
                     inputComp->mouseDeltaY == 0)
                 {
@@ -56,12 +64,6 @@ namespace se::ui::systems
                 }
 
                 inputReceiver.lastHovered = inputReceiver.hovered;
-
-                if (!widget.updateEnabled || !widget.parentUpdateEnabled)
-                {
-                    inputReceiver.hovered = false;
-                    continue;
-                }
 
     #if SPARK_EDITOR
                 if (!ecs::IsEditorEntity(entities[i]))

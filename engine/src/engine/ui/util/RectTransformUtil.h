@@ -17,7 +17,6 @@ namespace se::ui::util
     std::unordered_map<ecs::Id, ChildDesiredSizeInfo> GetChildrenDesiredSizes(const ecs::Id& entity,
                                                                               ecs::System* system,
                                                                               const RectTransformComponent& transform);
-    std::unordered_map<ecs::Id, RectTransformComponent*> GetChildRectTransforms(const ecs::Id& entity, ecs::System* system);
 
     void TranslateChildren(const ecs::Id& entity, ecs::System* system, const math::IntVec2& delta);
 

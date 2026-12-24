@@ -1,3 +1,4 @@
+#include "engine/ui/util/WidgetUtil.h"
 #include "ButtonSystem.h"
 
 #include "spark.h"
@@ -47,7 +48,7 @@ namespace se::ui::systems
                 const auto& mouseEventComp = mouseEventComps[i];
                 const auto& widget = widgets[i];
 
-                if (!widget.updateEnabled || !widget.parentUpdateEnabled)
+                if (!util::IsWidgetUpdateEnabled(widget))
                 {
                     continue;
                 }

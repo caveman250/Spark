@@ -1,3 +1,4 @@
+#include "engine/ui/util/WidgetUtil.h"
 #include "EditableTextSystem.h"
 
 #include "UIKeyboardInputSystem.h"
@@ -422,7 +423,7 @@ namespace se::ui::systems
             {
                 const components::WidgetComponent& widget = widgets[i];
 
-                if (!widget.updateEnabled || !widget.parentUpdateEnabled)
+                if (!util::IsWidgetUpdateEnabled(widget))
                 {
                     continue;
                 }

@@ -44,7 +44,7 @@ namespace se::ui::systems
                 textCaret.currentStateTime += app->GetDeltaTime();
                 if (textCaret.currentStateTime >= 0.5f)
                 {
-                    widget.visibility = widget.visibility == Visibility::Visible ? Visibility::Collapsed : Visibility::Visible;
+                    widget.visibility = widget.visibility == Visibility::Visible ? Visibility::Hidden : Visibility::Visible;
                     textCaret.currentStateTime = 0.f;
                 }
             }

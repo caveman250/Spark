@@ -1,3 +1,4 @@
+#include "engine/ui/components/RectTransformComponent.h"
 #include "ComboBoxSystem.h"
 
 #include "RootRectTransformSystem.h"
@@ -39,6 +40,7 @@ namespace se::ui::systems
             const auto& entities = updateData.GetEntities();
             auto* comboBoxes = updateData.GetComponentArray<components::ComboBoxComponent>();
             const auto* mouseComps = updateData.GetComponentArray<const components::MouseInputComponent>();
+            auto* transforms = updateData.GetComponentArray<components::RectTransformComponent>();
 
             for (size_t i = 0; i < entities.size(); ++i)
             {
@@ -62,6 +64,7 @@ namespace se::ui::systems
                 if (comboBox.collapsed != comboBox.lastCollapsed)
                 {
                     comboBox.lastCollapsed = comboBox.collapsed;
+                    transforms[i].needsLayout = true;
 
                     auto declaration = ecs::HeirachyQueryDeclaration()
                                 .WithComponent<components::WidgetComponent>();

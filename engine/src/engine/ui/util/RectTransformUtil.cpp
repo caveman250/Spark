@@ -144,31 +144,6 @@ namespace se::ui::util
         return ret;
     }
 
-    std::unordered_map<ecs::Id, RectTransformComponent*> GetChildRectTransforms(const ecs::Id& entity, ecs::System* system)
-    {
-        std::unordered_map<ecs::Id, RectTransformComponent*> ret = {};
-
-        const auto dec = ecs::HeirachyQueryDeclaration()
-                .WithComponent<RectTransformComponent>();
-
-        system->RunChildQuery(entity, dec,
-        [&ret](const ecs::SystemUpdateData &updateData)
-        {
-            const auto &children = updateData.GetEntities();
-            auto *rectTransforms = updateData.GetComponentArray<RectTransformComponent>();
-
-            for (size_t i = 0; i < children.size(); ++i)
-            {
-                const auto &child = children[i];
-                auto &rectTransform = rectTransforms[i];
-                ret[child] = &rectTransform;
-            }
-            return false;
-        });
-
-        return ret;
-    }
-
     void TranslateChildren(const ecs::Id& entity, ecs::System* system, const math::IntVec2& delta)
     {
         const auto dec = ecs::HeirachyQueryDeclaration()
