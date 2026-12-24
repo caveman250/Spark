@@ -2,6 +2,7 @@
 
 #include "ResetMouseInputSystem.h"
 
+#include "engine/ecs/components/RootComponent.h"
 #include "engine/input/InputSystem.h"
 #include "engine/input/InputUtil.h"
 #include "engine/profiling/Profiler.h"
@@ -65,7 +66,10 @@ namespace se::ui::systems
                 auto& inputReceiver = receivesInputComps[i];
                 inputReceiver.mouseEvents.clear();
 
-                if (!util::IsWidgetUpdateEnabled(widget) || (cursorOverOverlay && transform.layer >= 0))
+                const bool blocked = cursorOverOverlay && transform.layer >= 0 &&
+                    !Application::Get()->GetWorld()->HasComponent<RootComponent>(entities[i]);
+
+                if (!util::IsWidgetUpdateEnabled(widget) || blocked)
                 {
                     inputReceiver.lastHovered = inputReceiver.hovered;
                     inputReceiver.hovered = false;

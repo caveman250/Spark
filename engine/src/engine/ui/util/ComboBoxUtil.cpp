@@ -1,6 +1,7 @@
 #include "ComboBoxUtil.h"
 #include "Widgets.generated.h"
 #include "engine/asset/AssetManager.h"
+#include "engine/ui/components/HoverHighlightComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
 #include "engine/ui/components/WidgetComponent.h"
 
@@ -9,6 +10,14 @@ namespace se::ui::util
     constexpr int padding = 4;
     constexpr int textYOffset = padding / 2;
     constexpr int borderSize = 2;
+
+    static void SetOptionHighlight(HoverHighlightComponent& hover, const bool selected)
+    {
+        hover.normal = std::make_shared<render::MaterialInstance>(selected ?
+            "/engine_assets/materials/editor_tree_selected.sass" : "/engine_assets/materials/editor_darkbg.sass");
+        hover.highlighted = std::make_shared<render::MaterialInstance>(selected ?
+            "/engine_assets/materials/editor_tree_selected.sass" : "/engine_assets/materials/editor_tree_hovered.sass");
+    }
 
     void CreateCollapsedEntity(ComboBoxParams& params, NewComboBox& ret, ecs::Id& collapsedText)
     {
@@ -83,6 +92,7 @@ namespace se::ui::util
         auto bgTransform = world->AddComponent<RectTransformComponent>(ret.comboBox->expandedEntity);
         bgTransform->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
         world->AddComponent<WidgetComponent>(ret.comboBox->expandedEntity);
+        world->AddComponent<MouseInputComponent>(ret.comboBox->expandedEntity);
         auto image = world->AddComponent<ImageComponent>(ret.comboBox->expandedEntity);
         auto bgMaterial = assetManager->GetAsset<render::Material>("/engine_assets/materials/editor_lightbg.sass");
         image->materialInstance = std::make_shared<render::MaterialInstance>(bgMaterial);
@@ -106,6 +116,12 @@ namespace se::ui::util
         verticalBox->paddingRight = 2;
         world->AddChild(innerImageEntity, verticalBoxEntity);
 
+        std::vector<ecs::Id> rows;
+        for (size_t i = 0; i < params.options.size(); ++i)
+        {
+            rows.push_back(world->CreateEntity(params.scene, "Option"));
+        }
+
         for (size_t i = 0; i < params.options.size(); ++i)
         {
             const auto& option = params.options[i];
@@ -115,15 +131,30 @@ namespace se::ui::util
             text->font = "/engine_assets/fonts/CascadiaCode.sass";
             text->fontSize = params.fontSize;
             text->text = option;
-            world->AddComponent<RectTransformComponent>(textEntity);
+            auto textRect = world->AddComponent<RectTransformComponent>(textEntity);
+            textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+            textRect->minX = 6;
+            textRect->minY = 4;
+            text->wrap = text::WrapMode::Crop;
             world->AddComponent<WidgetComponent>(textEntity);
-            world->AddChild(verticalBoxEntity, textEntity);
+
+            const auto rowEntity = rows[i];
+            auto rowRect = world->AddComponent<RectTransformComponent>(rowEntity);
+            rowRect->minHeight = static_cast<float>(params.fontSize) + 8.f;
+            world->AddComponent<WidgetComponent>(rowEntity);
+            world->AddComponent<MouseInputComponent>(rowEntity);
+            auto rowImage = world->AddComponent<ImageComponent>(rowEntity);
+            auto hover = world->AddComponent<HoverHighlightComponent>(rowEntity);
+            SetOptionHighlight(*hover, static_cast<int>(i) == params.selectedIndex);
+            rowImage->materialInstance = hover->normal;
+            world->AddChild(rowEntity, textEntity);
+            world->AddChild(verticalBoxEntity, rowEntity);
 
             auto textButtonEntity = world->CreateEntity(params.scene, "Button");
             auto buttonRect = world->AddComponent<RectTransformComponent>(textButtonEntity);
             buttonRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
             auto textButton = world->AddComponent<ButtonComponent>(textButtonEntity);
-            textButton->onReleased.Subscribe([params, ret, i, world, collapsedText, option](input::MouseButton, bool)
+            textButton->onReleased.Subscribe([params, ret, i, world, collapsedText, option, rows](input::MouseButton, bool)
             {
                 params.onItemSelected(static_cast<int>(i));
                 auto comboBox = world->GetComponent<ComboBoxComponent>(ret.id);
@@ -131,10 +162,15 @@ namespace se::ui::util
 
                 auto text = world->GetComponent<TextComponent>(collapsedText);
                 text->text = option;
+
+                for (size_t row = 0; row < rows.size(); ++row)
+                {
+                    SetOptionHighlight(*world->GetComponent<HoverHighlightComponent>(rows[row]), row == i);
+                }
             });
             auto optionWidget = world->AddComponent<WidgetComponent>(textButtonEntity);
             optionWidget->visibility = Visibility::Hidden;
-            world->AddChild(textEntity, textButtonEntity);
+            world->AddChild(rowEntity, textButtonEntity);
         }
 
         world->AddChild(ret.id, ret.comboBox->expandedEntity);
