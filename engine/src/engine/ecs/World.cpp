@@ -468,16 +468,17 @@ namespace se::ecs
 
         SPARK_PROFILE_END_BLOCK
         SPARK_PROFILE_BEGIN_BLOCK("MoveEntity::UpdateRecords");
-        for (const auto& otherEntity: archetype->entities)
+        if (archetype->components.empty())
         {
-            auto& otherRecord = m_EntityRecords.at(otherEntity);
-            if (otherRecord.entity_idx > entityIdx)
-            {
-                otherRecord.entity_idx--;
-            }
+            std::erase(archetype->entities, entity);
         }
-
-        std::erase(archetype->entities, entity);
+        else
+        {
+            const Id lastEntity = archetype->entities.back();
+            archetype->entities[entityIdx] = lastEntity;
+            m_EntityRecords.at(lastEntity).entity_idx = entityIdx;
+            archetype->entities.pop_back();
+        }
         nextArchetype->entities.push_back(entity);
         SPARK_PROFILE_END_BLOCK
 

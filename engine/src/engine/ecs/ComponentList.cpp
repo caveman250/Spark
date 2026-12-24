@@ -82,14 +82,11 @@ namespace se::ecs
         {
             m_ElementType->destructor(GetComponent(index));
             const size_t lastIndex = m_Count - 1;
-            for (; index < lastIndex; ++index)
+            if (index != lastIndex)
             {
-                const size_t oldIndex = index + 1;
-                uint8_t* oldData = GetComponent(oldIndex);
-
-                uint8_t* dest = GetComponent(index);
-                m_ElementType->inplace_move_constructor(dest, oldData);
-                m_ElementType->destructor(oldData);
+                uint8_t* lastData = GetComponent(lastIndex);
+                m_ElementType->inplace_move_constructor(GetComponent(index), lastData);
+                m_ElementType->destructor(lastData);
             }
             m_Count--;
         }
