@@ -32,12 +32,21 @@ namespace se::editor::ui
         ecs::Id GetWindow() const { return m_Window; }
 
     private:
-        void AddEntityUI(ecs::World* world, const ecs::Id& entity, const ecs::Id& parent, se::ui::components::RectTransformComponent* treeView);
+        struct OutlineNode
+        {
+            ecs::Id node;
+            ecs::Id textEntity;
+            ecs::Id parent;
+            std::string name;
+            bool isPrefabReference = false;
+        };
+
+        void CollectEntries(ecs::World* world, const ecs::Id& entity, const ecs::Id& parent, std::vector<std::pair<ecs::Id, OutlineNode>>& entries) const;
+        void AddEntityUI(ecs::World* world, const ecs::Id& entity, OutlineNode entry, se::ui::components::RectTransformComponent* treeView);
 
         ecs::Id m_Window;
         ecs::Id m_TreeViewEntity;
-        std::unordered_map<ecs::Id, ecs::Id> m_TreeNodes = {};
-        std::unordered_map<ecs::Id, ecs::Id> m_EntityTexts = {};
+        std::unordered_map<ecs::Id, OutlineNode> m_Nodes = {};
         bool m_Valid = false;
     };
 }

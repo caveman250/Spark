@@ -58,6 +58,7 @@ namespace se::editor::ui
         transformComp->minX = 5;
         transformComp->maxY = 5;
 
+        m_Nodes.clear();
         m_Valid = true;
 
         RebuildOutline();
@@ -80,22 +81,9 @@ namespace se::editor::ui
         auto world = app->GetWorld();
         auto editor = app->GetEditor();
 
-        SPARK_PROFILE_BEGIN_BLOCK("Outline::DestroyNodes");
-        for (const auto& child : world->GetChildren(m_TreeViewEntity))
-        {
-            world->DestroyEntity(child);
-        }
-
-        SPARK_PROFILE_END_BLOCK
-
-        auto treeViewRect = world->GetComponent<se::ui::components::RectTransformComponent>(m_TreeViewEntity);
-
-        SPARK_PROFILE_BEGIN_BLOCK("Outline::GetRootEntities");
-        const auto rootEntities = world->GetRootEntities();
-        SPARK_PROFILE_END_BLOCK
-
-        SPARK_PROFILE_BEGIN_BLOCK("Outline::CreateNodes");
-        for (const auto& entity : rootEntities)
+        SPARK_PROFILE_BEGIN_BLOCK("Outline::CollectEntries");
+        std::vector<std::pair<ecs::Id, OutlineNode>> entries;
+        for (const auto& entity : world->GetRootEntities())
         {
             if (*entity.scene == editor->GetEditorScene() ||
                 *entity.scene == world->GetDefaultScene())
@@ -109,7 +97,72 @@ namespace se::editor::ui
                 continue;
             }
 
-            AddEntityUI(world, entity, m_TreeViewEntity, treeViewRect);
+            CollectEntries(world, entity, ecs::InvalidEntity, entries);
+        }
+        SPARK_PROFILE_END_BLOCK
+
+        SPARK_PROFILE_BEGIN_BLOCK("Outline::DestroyNodes");
+        std::unordered_map<ecs::Id, OutlineNode> keptNodes;
+        for (const auto& [entity, entry] : entries)
+        {
+            const auto it = m_Nodes.find(entity);
+            if (it != m_Nodes.end() &&
+                it->second.parent == entry.parent &&
+                it->second.isPrefabReference == entry.isPrefabReference &&
+                (entry.parent == ecs::InvalidEntity || keptNodes.contains(entry.parent)))
+            {
+                keptNodes.emplace(entity, it->second);
+            }
+        }
+
+        bool removedNodes = false;
+        for (const auto& [entity, node] : m_Nodes)
+        {
+            if (!keptNodes.contains(entity))
+            {
+                world->DestroyEntity(node.node);
+                removedNodes = true;
+            }
+        }
+        m_Nodes = std::move(keptNodes);
+        SPARK_PROFILE_END_BLOCK
+
+        auto treeViewRect = world->GetComponent<se::ui::components::RectTransformComponent>(m_TreeViewEntity);
+        if (removedNodes)
+        {
+            world->GetComponent<se::ui::components::TreeViewComponent>(m_TreeViewEntity)->dirty = true;
+            treeViewRect->needsLayout = true;
+        }
+
+        SPARK_PROFILE_BEGIN_BLOCK("Outline::CreateNodes");
+        for (auto& [entity, entry] : entries)
+        {
+            const auto it = m_Nodes.find(entity);
+            if (it == m_Nodes.end())
+            {
+                AddEntityUI(world, entity, std::move(entry), treeViewRect);
+            }
+            else if (it->second.name != entry.name)
+            {
+                world->GetComponent<se::ui::components::EditableTextComponent>(it->second.textEntity)->text = entry.name;
+                it->second.name = entry.name;
+            }
+        }
+    }
+
+    void OutlineWindow::CollectEntries(ecs::World* world, const ecs::Id& entity, const ecs::Id& parent, std::vector<std::pair<ecs::Id, OutlineNode>>& entries) const
+    {
+        const bool isPrefabReference = bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity) && m_Editor->GetMode() != EditorMode::Prefab;
+        entries.emplace_back(entity, OutlineNode{ .parent = parent, .name = *entity.name, .isPrefabReference = isPrefabReference });
+
+        if (isPrefabReference)
+        {
+            return;
+        }
+
+        for (const auto& child : world->GetChildren(entity))
+        {
+            CollectEntries(world, child, entity, entries);
         }
     }
 
@@ -154,15 +207,15 @@ namespace se::editor::ui
         }
     }
 
-    void OutlineWindow::AddEntityUI(ecs::World* world, const ecs::Id& entity, const ecs::Id& parent, se::ui::components::RectTransformComponent* treeViewRect)
+    void OutlineWindow::AddEntityUI(ecs::World* world, const ecs::Id& entity, OutlineNode entry, se::ui::components::RectTransformComponent* treeViewRect)
     {
         SPARK_PROFILE_BEGIN_BLOCK("Outline::AddEntityUI");
         auto editor = Application::Get()->GetEditor();
-        bool isPrefabReference = bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity) && m_Editor->GetMode() != EditorMode::Prefab;
+        const ecs::Id parentNode = entry.parent == ecs::InvalidEntity ? m_TreeViewEntity : m_Nodes.at(entry.parent).node;
 
         se::ui::util::TreeNodeParams params = {
             .treeViewEntity = m_TreeViewEntity,
-            .parentNode = parent,
+            .parentNode = parentNode,
             .name = *entity.name,
             .scene = editor->GetEditorScene(),
             .treeViewRect = treeViewRect,
@@ -171,13 +224,13 @@ namespace se::editor::ui
                     [this, entity]()
                     {
                         auto* world = Application::Get()->GetWorld();
-                        const auto& textEntity = m_EntityTexts.at(entity);
+                        const auto& textEntity = m_Nodes.at(entity).textEntity;
                         auto* text = world->GetComponent<se::ui::components::EditableTextComponent>(textEntity);
                         auto* keyInput = world->GetComponent<se::ui::components::KeyInputComponent>(textEntity);
                         auto* mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(textEntity);
                         se::ui::util::SetEditTextMouseInputEnabled(mouseComp, true);
 
-                        const auto& treeNodeEntity = m_TreeNodes.at(entity);
+                        const auto& treeNodeEntity = m_Nodes.at(entity).node;
                         mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(treeNodeEntity);
                         mouseComp->enabled = false;
 
@@ -231,14 +284,18 @@ namespace se::editor::ui
                     editor->SelectEntity(entity, true);
                 }
 
-                const auto& textEntity = m_EntityTexts.at(entity);
-                auto* mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(textEntity);
-                auto* textComp = world->GetComponent<se::ui::components::EditableTextComponent>(textEntity);
+                const auto it = m_Nodes.find(entity);
+                if (it == m_Nodes.end())
+                {
+                    return;
+                }
+                auto* mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(it->second.textEntity);
+                auto* textComp = world->GetComponent<se::ui::components::EditableTextComponent>(it->second.textEntity);
                 se::ui::util::SetEditTextMouseInputEnabled(mouseComp, false);
                 textComp->text = newName;
+                it->second.name = newName;
 
-                const auto& treeNodeEntity = m_TreeNodes.at(entity);
-                mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(treeNodeEntity);
+                mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(it->second.node);
                 mouseComp->enabled = true;
             },
             [this, world, entity, oldName, editor]()
@@ -249,53 +306,43 @@ namespace se::editor::ui
                     editor->SelectEntity(entity, true);
                 }
 
-                const auto& textEntity = m_EntityTexts.at(entity);
-                auto* mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(textEntity);
-                auto* textComp = world->GetComponent<se::ui::components::EditableTextComponent>(textEntity);
+                const auto it = m_Nodes.find(entity);
+                if (it == m_Nodes.end())
+                {
+                    return;
+                }
+                auto* mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(it->second.textEntity);
+                auto* textComp = world->GetComponent<se::ui::components::EditableTextComponent>(it->second.textEntity);
                 se::ui::util::SetEditTextMouseInputEnabled(mouseComp, false);
                 textComp->text = oldName;
+                it->second.name = oldName;
 
-                const auto& treeNodeEntity = m_TreeNodes.at(entity);
-                mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(treeNodeEntity);
+                mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(it->second.node);
                 mouseComp->enabled = true;
             });
         });
         treeNode.text->onCancelled.Subscribe([this, entity, world]()
         {
-            const auto& textEntity = m_EntityTexts.at(entity);
-            auto* mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(textEntity);
+            const auto& node = m_Nodes.at(entity);
+            auto* mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(node.textEntity);
             se::ui::util::SetEditTextMouseInputEnabled(mouseComp, false);
 
-            const auto& treeNodeEntity = m_TreeNodes.at(entity);
-            mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(treeNodeEntity);
+            mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(node.node);
             mouseComp->enabled = true;
         });
-        if (isPrefabReference)
+        treeNode.text->text = entry.name;
+        if (entry.isPrefabReference)
         {
-            treeNode.text->text = *entity.name;
             treeNode.text->textColour = math::Vec3(0.2f, 0.8f, 1.0f);
         }
-        else
-        {
-            treeNode.text->text = *entity.name;
-        }
-        m_EntityTexts[entity] = treeNode.textEntity;
-        m_TreeNodes[entity] = treeNode.entity;
+        entry.node = treeNode.entity;
+        entry.textEntity = treeNode.textEntity;
+        m_Nodes.insert_or_assign(entity, std::move(entry));
 
         std::function<void()> selectedCb = [entity, this]()
         {
             m_Editor->SelectEntity(entity);
         };
         treeNode.treeNode->onSelected.Subscribe(std::move(selectedCb));
-
-        if (isPrefabReference)
-        {
-            return;
-        }
-
-        for (const auto& child : world->GetChildren(entity))
-        {
-            AddEntityUI(world, child, treeNode.entity, treeViewRect);
-        }
     }
 }
