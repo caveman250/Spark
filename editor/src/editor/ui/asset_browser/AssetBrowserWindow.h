@@ -39,6 +39,11 @@ namespace se::editor::ui::asset_browser
 
         void SetActiveFolder(const std::string& activeFolder, bool setSelection);
     private:
+        void RebuildFiles();
+        void AddFileWidget(const io::VFSFile& file);
+        void CreateSearchBar(ecs::World* world, const ecs::Id& parent);
+        void UpdateSearch();
+        void ClearSearch();
 
         void CreatePathBar(const asset::AssetReference<asset::Font>& font);
         void CreatePathItem(ecs::World* world,
@@ -51,6 +56,9 @@ namespace se::editor::ui::asset_browser
         ecs::Id m_GridBG = ecs::InvalidEntity;
         ecs::Id m_PathBarBox = ecs::InvalidEntity;
         std::vector<ecs::Id> m_PathBarItems = {};
+        ecs::Id m_SearchText = ecs::InvalidEntity;
+        ecs::Id m_SearchPlaceholder = ecs::InvalidEntity;
+        std::string m_SearchFilter = {};
         std::string m_ActiveFolder = "/assets";
         std::vector<std::shared_ptr<FileWidget>> m_FileWidgets = {};
     };

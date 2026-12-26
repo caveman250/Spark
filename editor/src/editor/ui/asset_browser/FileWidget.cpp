@@ -204,7 +204,7 @@ namespace se::editor::ui::asset_browser
                 {
                     if (file.isDirectory)
                     {
-                        assetBrowser->SetActiveFolder(assetBrowser->GetActiveFolder() + '/' + file.fileName, false);
+                        assetBrowser->SetActiveFolder(file.fullPath, false);
                     }
                     else
                     {

@@ -24,12 +24,17 @@
 #include "engine/ui/components/WidgetComponent.h"
 #include "engine/ui/components/WindowComponent.h"
 #include "engine/ui/util/ContextMenuUtil.h"
+#include "engine/ui/util/EditableTextUtil.h"
 #include "engine/ui/util/ScrollBoxUtil.h"
 #include "engine/ui/util/TreeViewUtil.h"
 #include "engine/ui/util/WindowUtil.h"
 
 namespace se::editor::ui::asset_browser
 {
+    static constexpr float SearchWidth = 220.f;
+    static constexpr float SearchMargin = 4.f;
+    static constexpr int SearchFontSize = 14;
+
     void AssetBrowserWindow::ConstructUI()
     {
         auto app = Application::Get();
@@ -119,10 +124,12 @@ namespace se::editor::ui::asset_browser
         auto pathBarRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_PathBarBox);
         pathBarRect->anchors = { 0.f, 1.f, 0.f, 1.f };
         pathBarRect->minX = 5;
+        pathBarRect->maxX = SearchWidth + SearchMargin * 2.f;
         world->AddComponent<se::ui::components::WidgetComponent>(m_PathBarBox);
         auto horBox = world->AddComponent<se::ui::components::HorizontalBoxComponent>(m_PathBarBox);
         horBox->spacing = 5;
         world->AddChild(pathBarBG, m_PathBarBox);
+        CreateSearchBar(world, pathBarBG);
 
         m_GridBG = world->CreateEntity(editor->GetEditorScene(), "Grid Box BG");
         auto* gridBGRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_GridBG);
@@ -158,6 +165,7 @@ namespace se::editor::ui::asset_browser
     void AssetBrowserWindow::Update()
     {
         ToolWindow::Update();
+        UpdateSearch();
 
         const auto world = Application::Get()->GetWorld();
         const auto inputComp = world->GetSingletonComponent<input::InputComponent>();
@@ -227,12 +235,10 @@ namespace se::editor::ui::asset_browser
     void AssetBrowserWindow::SetActiveFolder(const std::string& activeFolder, const bool setSelection)
     {
         auto world = Application::Get()->GetWorld();
-        for (const auto& fileWidget : m_FileWidgets)
+        if (activeFolder != m_ActiveFolder)
         {
-            world->DestroyEntity(fileWidget->GetId());
+            ClearSearch();
         }
-        m_FileWidgets.clear();
-
         m_ActiveFolder = activeFolder;
 
         for (const auto& child: m_PathBarItems)
@@ -241,42 +247,139 @@ namespace se::editor::ui::asset_browser
         }
         m_PathBarItems.clear();
 
-        auto& vfs = io::VFS::Get();
-        std::string firstFile = {};
-        vfs.ForEachFile(m_ActiveFolder, false, [this, world, &firstFile](const io::VFSFile& file)
-        {
-            if (file.extension == "json")
-            {
-                return;
-            }
-
-            if (file.fileName.starts_with("."))
-            {
-                return;
-            }
-
-            if (firstFile.empty() && !file.isDirectory)
-            {
-                firstFile = file.fullPath;
-            }
-
-            const auto fileWidget = FileWidget::CreateFileWidget(file, std::static_pointer_cast<AssetBrowserWindow>(shared_from_this()));
-            if (fileWidget->GetId() != ecs::InvalidEntity)
-            {
-                world->AddChild(m_GridBoxEntity, fileWidget->GetId());
-                m_FileWidgets.push_back(fileWidget);
-            }
-        }, false, true);
-
-        const auto gridBox = world->GetComponent<se::ui::components::RectTransformComponent>(m_GridBoxEntity);
-        gridBox->needsLayout = true;
+        RebuildFiles();
 
         CreatePathBar("/engine_assets/fonts/CascadiaCode.sass");
 
-        if (setSelection && !firstFile.empty())
+        if (setSelection)
         {
-            SelectFile(firstFile);
+            const auto firstFile = std::ranges::find_if(m_FileWidgets, [](const auto& widget) { return !widget->GetFile().isDirectory; });
+            if (firstFile != m_FileWidgets.end())
+            {
+                SelectFile((*firstFile)->GetFile().fullPath);
+            }
         }
+    }
+
+    void AssetBrowserWindow::RebuildFiles()
+    {
+        auto world = Application::Get()->GetWorld();
+        for (const auto& fileWidget : m_FileWidgets)
+        {
+            world->DestroyEntity(fileWidget->GetId());
+        }
+        m_FileWidgets.clear();
+
+        auto& vfs = io::VFS::Get();
+        const bool searching = !m_SearchFilter.empty();
+        const std::string filter = string::util::ToLower(m_SearchFilter);
+        std::vector<io::VFSFile> files = {};
+        vfs.ForEachFile(m_ActiveFolder, searching, [&files, &filter](const io::VFSFile& file)
+        {
+            if (file.extension == "json" || file.fileName.starts_with("."))
+            {
+                return;
+            }
+
+            if (string::util::ToLower(file.fileName).contains(filter))
+            {
+                files.push_back(file);
+            }
+        }, false, !searching);
+
+        if (searching)
+        {
+            std::ranges::sort(files, {}, [](const io::VFSFile& file) { return string::util::ToLower(file.fileName); });
+        }
+
+        for (const auto& file : files)
+        {
+            AddFileWidget(file);
+        }
+
+        const auto gridBox = world->GetComponent<se::ui::components::RectTransformComponent>(m_GridBoxEntity);
+        gridBox->needsLayout = true;
+    }
+
+    void AssetBrowserWindow::AddFileWidget(const io::VFSFile& file)
+    {
+        const auto fileWidget = FileWidget::CreateFileWidget(file, std::static_pointer_cast<AssetBrowserWindow>(shared_from_this()));
+        if (fileWidget->GetId() != ecs::InvalidEntity)
+        {
+            Application::Get()->GetWorld()->AddChild(m_GridBoxEntity, fileWidget->GetId());
+            m_FileWidgets.push_back(fileWidget);
+        }
+    }
+
+    void AssetBrowserWindow::CreateSearchBar(ecs::World* world, const ecs::Id& parent)
+    {
+        const auto editor = Application::Get()->GetEditor();
+
+        const auto background = world->CreateEntity(editor->GetEditorScene(), "Asset Search Background");
+        const auto backgroundRect = world->AddComponent<se::ui::components::RectTransformComponent>(background);
+        backgroundRect->anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        backgroundRect->minX = SearchWidth + SearchMargin;
+        backgroundRect->maxX = SearchMargin;
+        backgroundRect->minY = backgroundRect->maxY = SearchMargin;
+        world->AddComponent<se::ui::components::WidgetComponent>(background);
+        world->AddComponent<se::ui::components::ImageComponent>(background)->materialInstance =
+            std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_darkbg.sass");
+        world->AddChild(parent, background);
+
+        const auto placeholder = world->CreateEntity(editor->GetEditorScene(), "Asset Search Placeholder");
+        const auto placeholderText = world->AddComponent<se::ui::components::TextComponent>(placeholder);
+        placeholderText->font = "/engine_assets/fonts/CascadiaCode.sass";
+        placeholderText->fontSize = SearchFontSize;
+        placeholderText->textColour = { 0.5f };
+        placeholderText->text = "Search";
+        const auto placeholderRect = world->AddComponent<se::ui::components::RectTransformComponent>(placeholder);
+        placeholderRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        placeholderRect->minX = 6;
+        placeholderRect->minY = 4;
+        world->AddComponent<se::ui::components::WidgetComponent>(placeholder);
+        world->AddChild(background, placeholder);
+        m_SearchPlaceholder = placeholder;
+
+        const auto search = se::ui::util::CreateEditableText(world, "/engine_assets/fonts/CascadiaCode.sass", SearchFontSize, editor->GetEditorScene());
+        m_SearchText = search.entity;
+        search.text->wrap = se::ui::text::WrapMode::Crop;
+        search.text->onCancelled.Subscribe([this]()
+        {
+            const auto text = Application::Get()->GetWorld()->GetComponent<se::ui::components::EditableTextComponent>(m_SearchText);
+            text->text = {};
+            text->editText = {};
+        });
+        const auto searchRect = world->AddComponent<se::ui::components::RectTransformComponent>(search.entity);
+        searchRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        searchRect->minX = searchRect->maxX = 6;
+        searchRect->minY = 4;
+        world->AddChild(background, search.entity);
+    }
+
+    void AssetBrowserWindow::UpdateSearch()
+    {
+        auto world = Application::Get()->GetWorld();
+        const auto text = world->GetComponent<se::ui::components::EditableTextComponent>(m_SearchText);
+        const std::string& filter = text->inEditMode ? text->editText : text->text;
+
+        world->GetComponent<se::ui::components::TextComponent>(m_SearchPlaceholder)->text =
+            filter.empty() && !text->inEditMode ? "Search" : "";
+
+        if (filter != m_SearchFilter)
+        {
+            m_SearchFilter = filter;
+            RebuildFiles();
+        }
+    }
+
+    void AssetBrowserWindow::ClearSearch()
+    {
+        m_SearchFilter = {};
+        const auto text = Application::Get()->GetWorld()->GetComponent<se::ui::components::EditableTextComponent>(m_SearchText);
+        text->text = {};
+        text->editText = {};
+        text->caretPosition = 0;
+        text->selectionStart = text->selectionEnd = -1;
     }
 
     void AssetBrowserWindow::CreatePathBar(const asset::AssetReference<asset::Font>& font)

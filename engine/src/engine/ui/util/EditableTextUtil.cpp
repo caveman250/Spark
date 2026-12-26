@@ -124,15 +124,11 @@ namespace se::ui::util
 
         const auto dec = ecs::HeirachyQueryDeclaration()
                 .WithComponent<TextCaretComponent>()
-                .WithComponent<WidgetComponent>()
-                .WithComponent<RectTransformComponent>();
-        const auto world = Application::Get()->GetWorld();
-        const int layer = world->GetComponent<RectTransformComponent>(entity)->layer;
-        world->ChildEach(entity, system, dec, [layer](const ecs::SystemUpdateData& updateData)
+                .WithComponent<WidgetComponent>();
+        Application::Get()->GetWorld()->ChildEach(entity, system, dec, [](const ecs::SystemUpdateData& updateData)
         {
             auto* caret = updateData.GetComponentArray<TextCaretComponent>();
             auto* widget = updateData.GetComponentArray<WidgetComponent>();
-            updateData.GetComponentArray<RectTransformComponent>()->layer = layer;
 
             caret->active = true;
             widget->visibility = Visibility::Visible;

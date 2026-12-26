@@ -40,6 +40,7 @@ namespace se::ui
               {
                   const auto& child = updateData.GetEntity();
                   auto transform = updateData.GetComponentArray<components::RectTransformComponent>();
+                  transform->layer = layer;
 
                   if (updateData.GetComponentArray<const components::WidgetComponent>()->visibility == Visibility::Collapsed)
                   {
@@ -48,7 +49,6 @@ namespace se::ui
                   }
 
                   transform->rect = util::CalculateScreenSpaceRect(*transform, thisRect);
-                  transform->layer = layer;
                   LayoutWidgetChildren(world, system, child, *transform, layer, value);
                   transform->needsLayout = false;
               }, updateData.GetVariantComponentArray<SPARK_WIDGET_TYPES_WITH_NULLTYPE>());
