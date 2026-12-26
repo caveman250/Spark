@@ -15,6 +15,7 @@
 #include "engine/ui/components/EditableTextComponent.h"
 #include "engine/ui/components/GridBoxComponent.h"
 #include "engine/ui/components/HorizontalBoxComponent.h"
+#include "engine/ui/components/VerticalBoxComponent.h"
 #include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
@@ -34,6 +35,8 @@ namespace se::editor::ui::asset_browser
     static constexpr float SearchWidth = 220.f;
     static constexpr float SearchMargin = 4.f;
     static constexpr int SearchFontSize = 14;
+    static constexpr float ViewModeButtonWidth = 30.f;
+    static constexpr float ViewModeIconSize = 16.f;
 
     void AssetBrowserWindow::ConstructUI()
     {
@@ -124,12 +127,13 @@ namespace se::editor::ui::asset_browser
         auto pathBarRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_PathBarBox);
         pathBarRect->anchors = { 0.f, 1.f, 0.f, 1.f };
         pathBarRect->minX = 5;
-        pathBarRect->maxX = SearchWidth + SearchMargin * 2.f;
+        pathBarRect->maxX = SearchWidth + ViewModeButtonWidth + SearchMargin * 3.f;
         world->AddComponent<se::ui::components::WidgetComponent>(m_PathBarBox);
         auto horBox = world->AddComponent<se::ui::components::HorizontalBoxComponent>(m_PathBarBox);
         horBox->spacing = 5;
         world->AddChild(pathBarBG, m_PathBarBox);
         CreateSearchBar(world, pathBarBG);
+        CreateViewModeButton(world, pathBarBG);
 
         m_GridBG = world->CreateEntity(editor->GetEditorScene(), "Grid Box BG");
         auto* gridBGRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_GridBG);
@@ -145,17 +149,10 @@ namespace se::editor::ui::asset_browser
         auto scrollBox = ::se::ui::util::CreateScrollBox(editor->GetEditorScene());
         world->AddChild(m_GridBG, scrollBox.scrollBoxEntity);
 
-        m_GridBoxEntity = world->CreateEntity(editor->GetEditorScene(), "Grid Box");
-        auto* gridRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_GridBoxEntity);
-        gridRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        auto* gridBox = world->AddComponent<se::ui::components::GridBoxComponent>(m_GridBoxEntity);
-        gridBox->spacing = 5;
-        world->AddComponent<se::ui::components::WidgetComponent>(m_GridBoxEntity);
-        world->AddChild(scrollBox.scrollViewEntity, m_GridBoxEntity);
+        m_ScrollView = scrollBox.scrollViewEntity;
+        CreateFileContainer();
 
         SetActiveFolder("/assets", false);
-
-        gridRect->needsLayout = true;
     }
 
     void AssetBrowserWindow::DestroyUI()
@@ -297,16 +294,99 @@ namespace se::editor::ui::asset_browser
             AddFileWidget(file);
         }
 
-        const auto gridBox = world->GetComponent<se::ui::components::RectTransformComponent>(m_GridBoxEntity);
-        gridBox->needsLayout = true;
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_FileContainer)->needsLayout = true;
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_ScrollView)->needsLayout = true;
+    }
+
+    void AssetBrowserWindow::CreateFileContainer()
+    {
+        auto world = Application::Get()->GetWorld();
+        const auto editor = Application::Get()->GetEditor();
+
+        m_FileContainer = world->CreateEntity(editor->GetEditorScene(), "File Container");
+        const auto rect = world->AddComponent<se::ui::components::RectTransformComponent>(m_FileContainer);
+        rect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        if (m_ViewMode == FileViewMode::Grid)
+        {
+            world->AddComponent<se::ui::components::GridBoxComponent>(m_FileContainer)->spacing = 5;
+        }
+        else
+        {
+            world->AddComponent<se::ui::components::VerticalBoxComponent>(m_FileContainer);
+        }
+        world->AddComponent<se::ui::components::WidgetComponent>(m_FileContainer);
+        world->AddChild(m_ScrollView, m_FileContainer);
+    }
+
+    void AssetBrowserWindow::SetViewMode(const FileViewMode viewMode)
+    {
+        auto world = Application::Get()->GetWorld();
+        for (const auto& fileWidget : m_FileWidgets)
+        {
+            world->DestroyEntity(fileWidget->GetId());
+        }
+        m_FileWidgets.clear();
+        world->DestroyEntity(m_FileContainer);
+
+        m_ViewMode = viewMode;
+        SetViewModeIcon();
+
+        CreateFileContainer();
+        RebuildFiles();
+    }
+
+    void AssetBrowserWindow::SetViewModeIcon()
+    {
+        const asset::AssetReference<asset::Texture> icon = m_ViewMode == FileViewMode::Grid
+            ? "/engine_assets/textures/editor_view_list.sass"
+            : "/engine_assets/textures/editor_view_grid.sass";
+        const auto image = Application::Get()->GetWorld()->GetComponent<se::ui::components::ImageComponent>(m_ViewModeIcon);
+        image->materialInstance->SetUniform("Texture", 1, &icon);
+    }
+
+    void AssetBrowserWindow::CreateViewModeButton(ecs::World* world, const ecs::Id& parent)
+    {
+        const auto editor = Application::Get()->GetEditor();
+
+        const auto buttonEntity = world->CreateEntity(editor->GetEditorScene(), "View Mode Button");
+        const auto rect = world->AddComponent<se::ui::components::RectTransformComponent>(buttonEntity);
+        rect->anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        rect->maxX = SearchWidth + SearchMargin * 2.f;
+        rect->minX = rect->maxX + ViewModeButtonWidth;
+        rect->minY = rect->maxY = SearchMargin;
+        world->AddComponent<se::ui::components::ImageComponent>(buttonEntity);
+        const auto button = world->AddComponent<se::ui::components::ButtonComponent>(buttonEntity);
+        button->image = "/engine_assets/textures/editor_button.sass";
+        button->hoveredImage = "/engine_assets/textures/editor_button_pressed.sass";
+        button->pressedImage = "/engine_assets/textures/editor_button_hovered.sass";
+        button->onReleased.Subscribe([this](const input::MouseButton mouseButton, bool)
+        {
+            if (mouseButton == input::MouseButton::Left)
+            {
+                SetViewMode(m_ViewMode == FileViewMode::Grid ? FileViewMode::List : FileViewMode::Grid);
+            }
+        });
+        world->AddChild(parent, buttonEntity);
+
+        m_ViewModeIcon = world->CreateEntity(editor->GetEditorScene(), "View Mode Icon");
+        const auto iconRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_ViewModeIcon);
+        iconRect->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.5f, .bottom = 0.5f };
+        iconRect->minX = iconRect->minY = -ViewModeIconSize / 2.f;
+        iconRect->maxX = iconRect->maxY = ViewModeIconSize / 2.f;
+        world->AddComponent<se::ui::components::WidgetComponent>(m_ViewModeIcon);
+        world->AddComponent<se::ui::components::ImageComponent>(m_ViewModeIcon)->materialInstance =
+            std::make_shared<render::MaterialInstance>(
+                asset::AssetManager::Get()->GetAsset<render::Material>("/engine_assets/materials/ui_alpha_texture.sass"));
+        SetViewModeIcon();
+        world->AddChild(buttonEntity, m_ViewModeIcon);
     }
 
     void AssetBrowserWindow::AddFileWidget(const io::VFSFile& file)
     {
-        const auto fileWidget = FileWidget::CreateFileWidget(file, std::static_pointer_cast<AssetBrowserWindow>(shared_from_this()));
+        const auto fileWidget = FileWidget::CreateFileWidget(file, std::static_pointer_cast<AssetBrowserWindow>(shared_from_this()), m_ViewMode);
         if (fileWidget->GetId() != ecs::InvalidEntity)
         {
-            Application::Get()->GetWorld()->AddChild(m_GridBoxEntity, fileWidget->GetId());
+            Application::Get()->GetWorld()->AddChild(m_FileContainer, fileWidget->GetId());
             m_FileWidgets.push_back(fileWidget);
         }
     }

@@ -9,10 +9,16 @@ namespace se::editor::ui::asset_browser
 {
     class AssetBrowserWindow;
 
+    enum class FileViewMode
+    {
+        Grid,
+        List
+    };
+
     class FileWidget
     {
     public:
-        static std::shared_ptr<FileWidget> CreateFileWidget(const io::VFSFile& file, const std::shared_ptr<AssetBrowserWindow>& assetBrowser);
+        static std::shared_ptr<FileWidget> CreateFileWidget(const io::VFSFile& file, const std::shared_ptr<AssetBrowserWindow>& assetBrowser, FileViewMode viewMode);
 
         const ecs::Id& GetId() const { return m_Id; }
         const io::VFSFile& GetFile() const { return m_File; }
@@ -28,6 +34,7 @@ namespace se::editor::ui::asset_browser
 
         ecs::Id m_Id = {};
         ecs::Id m_Label = {};
+        FileViewMode m_ViewMode = FileViewMode::Grid;
         io::VFSFile m_File = {};
 
         static asset::AssetReference<asset::Texture> FileTexture;

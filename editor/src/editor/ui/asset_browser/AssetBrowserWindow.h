@@ -39,6 +39,10 @@ namespace se::editor::ui::asset_browser
 
         void SetActiveFolder(const std::string& activeFolder, bool setSelection);
     private:
+        void CreateFileContainer();
+        void SetViewMode(FileViewMode viewMode);
+        void CreateViewModeButton(ecs::World* world, const ecs::Id& parent);
+        void SetViewModeIcon();
         void RebuildFiles();
         void AddFileWidget(const io::VFSFile& file);
         void CreateSearchBar(ecs::World* world, const ecs::Id& parent);
@@ -52,7 +56,10 @@ namespace se::editor::ui::asset_browser
                             const asset::AssetReference<asset::Font>& font);
 
         ecs::Id m_Window = ecs::InvalidEntity;
-        ecs::Id m_GridBoxEntity = ecs::InvalidEntity;
+        ecs::Id m_FileContainer = ecs::InvalidEntity;
+        ecs::Id m_ScrollView = ecs::InvalidEntity;
+        ecs::Id m_ViewModeIcon = ecs::InvalidEntity;
+        FileViewMode m_ViewMode = FileViewMode::Grid;
         ecs::Id m_GridBG = ecs::InvalidEntity;
         ecs::Id m_PathBarBox = ecs::InvalidEntity;
         std::vector<ecs::Id> m_PathBarItems = {};

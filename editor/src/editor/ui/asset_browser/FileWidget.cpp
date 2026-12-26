@@ -10,6 +10,7 @@
 #include "engine/input/InputUtil.h"
 #include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/EditableTextComponent.h"
+#include "engine/ui/components/HoverHighlightComponent.h"
 #include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/KeyInputComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
@@ -21,13 +22,19 @@
 
 namespace se::editor::ui::asset_browser
 {
+    static constexpr float ListRowHeight = 22.f;
+    static constexpr float ListIconSize = 18.f;
+    static constexpr float ListIconMargin = 4.f;
+
     asset::AssetReference<asset::Texture> FileWidget::FileTexture = asset::AssetReference<asset::Texture>("/engine_assets/textures/default_file.sass");
     asset::AssetReference<asset::Texture> FileWidget::FolderTexture = asset::AssetReference<asset::Texture>("/engine_assets/textures/default_folder.sass");
 
-    std::shared_ptr<FileWidget> FileWidget::CreateFileWidget(const io::VFSFile& file, const std::shared_ptr<AssetBrowserWindow>& assetBrowser)
+    std::shared_ptr<FileWidget> FileWidget::CreateFileWidget(const io::VFSFile& file, const std::shared_ptr<AssetBrowserWindow>& assetBrowser, const FileViewMode viewMode)
     {
         auto fileWidget = std::make_shared<FileWidget>();
         fileWidget->m_File = file;
+        fileWidget->m_ViewMode = viewMode;
+        const bool isList = viewMode == FileViewMode::List;
 
         const auto app = Application::Get();
         const auto editor = app->GetEditor();
@@ -42,22 +49,40 @@ namespace se::editor::ui::asset_browser
         fileWidget->m_Id = world->CreateEntity(editor->GetEditorScene(), "File");
         const auto rect = world->AddComponent<se::ui::components::RectTransformComponent>(fileWidget->m_Id);
         rect->minWidth = 100;
-        rect->minHeight = 100;
+        rect->minHeight = isList ? ListRowHeight : 100;
         world->AddComponent<se::ui::components::WidgetComponent>(fileWidget->m_Id);
+        if (isList)
+        {
+            world->AddComponent<se::ui::components::MouseInputComponent>(fileWidget->m_Id);
+            const auto rowImage = world->AddComponent<se::ui::components::ImageComponent>(fileWidget->m_Id);
+            const auto hover = world->AddComponent<se::ui::components::HoverHighlightComponent>(fileWidget->m_Id);
+            hover->normal = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_asset_browser_bg.sass");
+            hover->highlighted = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_tree_hovered.sass");
+            rowImage->materialInstance = hover->normal;
+        }
 
         auto label= se::ui::util::CreateEditableText(world, "/engine_assets/fonts/CascadiaCode.sass", 12, editor->GetEditorScene());
         fileWidget->m_Label = label.entity;
         label.text->text = file.fileName;
-        if (label.text->text.size() > 18)
+        if (!isList && label.text->text.size() > 18)
         {
             label.text->text = label.text->text.substr(0, 16) + "...";
         }
-        label.text->alignment = se::ui::text::Alignment::Center;
+        label.text->alignment = isList ? se::ui::text::Alignment::Left : se::ui::text::Alignment::Center;
         se::ui::util::SetEditTextMouseInputEnabled(label.mouseInput, false);
         const auto textRect = world->AddComponent<se::ui::components::RectTransformComponent>(label.entity);
-        textRect->anchors = { .left = 0.f, .right = 1.f, .top = 1.f, .bottom = 1.f };
-        textRect->minY = 20;
-        textRect->maxWidth = 140;
+        if (isList)
+        {
+            textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+            textRect->minX = ListIconSize + ListIconMargin * 2.f;
+            textRect->minY = 4;
+        }
+        else
+        {
+            textRect->anchors = { .left = 0.f, .right = 1.f, .top = 1.f, .bottom = 1.f };
+            textRect->minY = 20;
+            textRect->maxWidth = 140;
+        }
         label.text->onComitted.Subscribe([fileWidget, world](std::string newName)
         {
             std::string oldName = fileWidget->m_File.fileName;
@@ -104,10 +129,21 @@ namespace se::editor::ui::asset_browser
 
         const ecs::Id imageEntity = world->CreateEntity(editor->GetEditorScene(), "Image");
         const auto imageRect = world->AddComponent<se::ui::components::RectTransformComponent>(imageEntity);
-        imageRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        imageRect->maxY = 20;
-        imageRect->minAspectRatio = 1.f;
-        imageRect->maxAspectRatio = 1.f;
+        if (isList)
+        {
+            imageRect->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 0.f };
+            imageRect->minX = ListIconMargin;
+            imageRect->maxX = ListIconMargin + ListIconSize;
+            imageRect->minY = (ListRowHeight - ListIconSize) / 2.f;
+            imageRect->maxY = imageRect->minY + ListIconSize;
+        }
+        else
+        {
+            imageRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+            imageRect->maxY = 20;
+            imageRect->minAspectRatio = 1.f;
+            imageRect->maxAspectRatio = 1.f;
+        }
         const auto image = world->AddComponent<se::ui::components::ImageComponent>(imageEntity);
         const std::shared_ptr<render::Material> material = assetManager->GetAsset<render::Material>("/engine_assets/materials/ui_alpha_texture.sass");
         image->materialInstance = std::make_shared<render::MaterialInstance>(material);
@@ -297,7 +333,7 @@ namespace se::editor::ui::asset_browser
         auto* world = Application::Get()->GetWorld();
         auto* text = world->GetComponent<se::ui::components::EditableTextComponent>(m_Label);
         text->text = newName;
-        if (text->text.size() > 18)
+        if (m_ViewMode == FileViewMode::Grid && text->text.size() > 18)
         {
             text->text = text->text.substr(0, 18) + "...";
         }
