@@ -52,6 +52,9 @@ namespace se
     private:
         void LoadPrefs();
         void SavePrefs();
+#if !SPARK_EDITOR
+        void LoadDefaultMap();
+#endif
 
         std::vector<std::string> m_Arguments;
         IWindow* m_PrimaryWindow = nullptr;
@@ -63,6 +66,9 @@ namespace se
 
         std::chrono::time_point<std::chrono::system_clock> m_TimeLastFrame = {};
         float m_DeltaTime = {};
+#if !SPARK_EDITOR
+        bool m_DefaultMapPending = true;
+#endif
 
         static Application* s_Instance;
 

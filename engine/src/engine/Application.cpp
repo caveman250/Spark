@@ -30,6 +30,7 @@
 #include "platform/MouseCursorUtil.h"
 #include "threads/ThreadPool.h"
 #include "profiling/ProfilerProtocol.h"
+#include "project/ProjectSettings.h"
 
 namespace se
 {
@@ -169,6 +170,14 @@ namespace se
         m_DeltaTime = elapsed_seconds.count();
         m_TimeLastFrame = now;
 
+#if !SPARK_EDITOR
+        if (m_DefaultMapPending)
+        {
+            m_DefaultMapPending = false;
+            LoadDefaultMap();
+        }
+#endif
+
         m_World.Update();
 
 #if SPARK_EDITOR
@@ -187,6 +196,18 @@ namespace se
 
         m_World.Render();
     }
+
+#if !SPARK_EDITOR
+    void Application::LoadDefaultMap()
+    {
+        const auto& gameMap = project::ProjectSettings::Get().defaultGameMap;
+        if (gameMap.IsSet() && io::VFS::Get().Exists(gameMap.GetAssetPath()))
+        {
+            m_World.LoadScene(gameMap.GetAssetPath());
+            m_World.ProcessAllPending();
+        }
+    }
+#endif
 
     void Application::LoadPrefs()
     {
