@@ -10,7 +10,7 @@ namespace se::editor::ui::profiler::components
 {
     struct ProfilerGraphComponent : ecs::Component
     {
-        SPARK_WIDGET_COMPONENT()
+        SPARK_WIDGET_COMPONENT(EditorOnly)
 
         float desiredWidth = 0.f;
         float spacing = 2.f;

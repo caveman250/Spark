@@ -97,6 +97,22 @@ def WriteWidgetTypesMacros(widget_list):
 
     return ret
 
+def WriteConditionalWidgets(widget_list, write, guards):
+    if not guards:
+        return write(widget_list)
+
+    macro, is_guarded = guards[0]
+    unguarded = [widget for widget in widget_list if not is_guarded(widget)]
+    if len(unguarded) == len(widget_list):
+        return WriteConditionalWidgets(widget_list, write, guards[1:])
+
+    ret = f"\n#if {macro}"
+    ret += WriteConditionalWidgets(widget_list, write, guards[1:])
+    ret += "\n#else"
+    ret += WriteConditionalWidgets(unguarded, write, guards[1:])
+    ret += "\n#endif"
+    return ret
+
 def WriteWidgetVariant():
     ret = "\ntypedef std::variant<SPARK_WIDGET_POINTER_TYPES> WidgetVariant;"
     ret += "\ntypedef std::variant<SPARK_WIDGET_CONST_POINTER_TYPES> ConstWidgetVariant;"
@@ -105,8 +121,10 @@ def WriteWidgetVariant():
 def WriteWidgetHeader(widget_list, files_accounted_for):
     contents = "#pragma once\n\n#include \"spark.h\"\n"
 
+    guards = [("WITH_EDITOR_ONLY_CLASSES", lambda widget: widget.editor_only),
+              ("WITH_DEV_ONLY_CLASSES", lambda widget: widget.dev_only)]
     contents += IncludeWidgetFiles(widget_list)
-    contents += WriteWidgetTypesMacros(widget_list)
+    contents += WriteConditionalWidgets(widget_list, WriteWidgetTypesMacros, guards)
     contents += WriteWidgetVariant()
 
     output_dir = "../../engine/src/generated/"
