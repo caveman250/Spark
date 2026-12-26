@@ -13,7 +13,6 @@ namespace se::ui
     {
         auto app = Application::Get();
         auto window = app->GetWindow();
-        auto world = app->GetWorld();
         math::IntVec2 itemSize = util::GetGridBoxItemSize(entity, system, thisRect);
 
         math::IntVec2 desiredSize = { context->spacing, context->spacing };

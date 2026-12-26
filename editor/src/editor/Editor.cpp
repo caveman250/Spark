@@ -19,6 +19,7 @@
 #include "engine/geo/util/CollisionUtil.h"
 #include "engine/input/InputComponent.h"
 #include "engine/io/VFS.h"
+#include "engine/project/ProjectSettings.h"
 #include "engine/render/Renderer.h"
 #include "engine/render/singleton_components/MeshRenderComponent.h"
 #include "engine/ui/components/ImageComponent.h"
@@ -154,6 +155,12 @@ namespace se::editor
             return;
         }
 
+        if (m_DefaultMapPending)
+        {
+            m_DefaultMapPending = false;
+            LoadDefaultMap();
+        }
+
         auto* meshRenderComp = Application::Get()->GetWorld()->GetSingletonComponent<render::singleton_components::MeshRenderComponent>();
         meshRenderComp->invalidatedMeshAssets.clear();
 
@@ -277,6 +284,15 @@ namespace se::editor
         cameraTransform->rot = m_EditorCameraRot;
 
         m_ScenePath = path;
+    }
+
+    void Editor::LoadDefaultMap()
+    {
+        const auto& editorMap = project::ProjectSettings::Get().defaultEditorMap;
+        if (editorMap.IsSet() && io::VFS::Get().Exists(editorMap.GetAssetPath()))
+        {
+            LoadScene(editorMap.GetAssetPath());
+        }
     }
 
     const ecs::Id& Editor::GetSelectedEntity() const
@@ -541,6 +557,9 @@ namespace se::editor
 
             auto db = reflect::SerialiseType<geo::CollisionSettings>(&geo::CollisionSettings::Get());
             db->Save("/config/collision_settings.sass");
+
+            auto projectDb = reflect::SerialiseType<project::ProjectSettings>(&project::ProjectSettings::Get());
+            projectDb->Save("/config/project_settings.sass");
         }
     }
 

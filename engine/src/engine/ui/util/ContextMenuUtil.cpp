@@ -35,7 +35,7 @@ namespace se::ui::util
         contextMenu = world->CreateEntity(params.scene, "Context Menu");
         auto contextMenuTransform = world->AddComponent<RectTransformComponent>(contextMenu);
         contextMenuTransform->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 0.f };
-        contextMenuTransform->layer = -1;
+        contextMenuTransform->layer = ContextMenuLayer;
         contextMenuTransform->minY = params.mousePos.y / window->GetContentScale();
         contextMenuTransform->maxY = contextMenuTransform->minY + 1;
         contextMenuTransform->minX = params.mousePos.x / window->GetContentScale();
@@ -60,7 +60,7 @@ namespace se::ui::util
         verticalBoxComp->paddingRight = 2;
         auto verticalBoxTransform = world->AddComponent<RectTransformComponent>(verticalBox);
         verticalBoxTransform->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        verticalBoxTransform->layer = -1;
+        verticalBoxTransform->layer = ContextMenuLayer;
         auto verticalBoxWidget = world->AddComponent<WidgetComponent>(verticalBox);
         world->AddComponent<MouseInputComponent>(verticalBox);
 

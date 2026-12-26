@@ -4,6 +4,7 @@
 #include "spark.h"
 #include "editor/Transactions.h"
 #include "editor/singleton_components/DragDropStateComponent.h"
+#include "editor/ui/util/SearchPopupUtil.h"
 #include "engine/Application.h"
 #include "engine/asset/font/Font.h"
 #include "engine/asset/mesh/Model.h"
@@ -42,6 +43,8 @@ namespace se::editor::ui::properties
         ecs::Id m_Label = {};
         ecs::Id m_Icon = {};
         bool m_IsHighlighted = false;
+        bool m_OpenPickerRequested = false;
+        ui::SearchPopupUtil m_Picker = {};
 
         inline static const math::Vec4 s_DefaultColor = math::Vec4(0.6f, 0.6f, 0.6f, 1.f);
         inline static const math::Vec4 s_GreenColor = math::Vec4(0.f, 1.f, 0.f, 1.f);
@@ -136,9 +139,13 @@ namespace se::editor::ui::properties
         auto* buttonTransform = world->AddComponent<RectTransformComponent>(button);
         buttonTransform->anchors = { 0.f, 1.f, 0.f, 1.f };
         auto* buttonComp = world->AddComponent<ButtonComponent>(button);
-        buttonComp->onReleased.Subscribe([input, value = m_Value](input::MouseButton button, bool)
+        buttonComp->onReleased.Subscribe([this, input, value = m_Value](input::MouseButton button, bool)
         {
-            if (button == input::MouseButton::Right)
+            if (button == input::MouseButton::Left)
+            {
+                m_OpenPickerRequested = true;
+            }
+            else if (button == input::MouseButton::Right)
             {
                 se::ui::util::ContextMenuParams params = {
                     .fontSize = 14,
@@ -175,6 +182,23 @@ namespace se::editor::ui::properties
 
         auto image = world->GetComponent<ImageComponent>(m_Root);
 
+        if (m_OpenPickerRequested)
+        {
+            m_OpenPickerRequested = false;
+            m_Picker = ui::OpenAssetSearchPopup(T::GetReflection(), { inputComp->mouseX, inputComp->mouseY });
+        }
+
+        if (const auto picked = ui::UpdateSearchPopup(m_Picker); picked && *picked != m_Value->GetAssetPath())
+        {
+            Transactions::Get()->PushAction([value = m_Value, newAsset = *picked]()
+            {
+                value->Set(newAsset);
+            },
+            [value = m_Value, oldAsset = m_Value->GetAssetPath()]()
+            {
+                value->Set(oldAsset);
+            });
+        }
 
         if (!dragDropState->dragDropAsset)
         {

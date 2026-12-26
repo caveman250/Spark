@@ -1,6 +1,7 @@
 #include "ProjectSettingsWindow.h"
 #include "editor/Editor.h"
 #include "engine/Application.h"
+#include "engine/project/ProjectSettings.h"
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/ImageComponent.h"
@@ -76,31 +77,32 @@ namespace se::editor::ui
         auto verticalBoxTransform = world->AddComponent<se::ui::components::RectTransformComponent>(m_ScrollBoxContent);
         verticalBoxTransform->anchors = { 0.f, 1.f, 0.f, 0.f };
         world->AddChild(scrollBox.scrollViewEntity, m_ScrollBoxContent);
-        // auto db = reflect::SerialiseType<ProjectSettings>(&lol);
-        // std::string lol2 = db->ToJson().dump(4);
-        // ProjectSettings lol4 = reflect::DeserialiseType<ProjectSettings>(db);
-        // int lol3 = 1;
-
-        auto* reflection = geo::CollisionSettings::GetReflection();
-        properties::PropertyEditorParams params = {
-            .name = "Collision Settings",
-            .type = reflection,
-            .value = &geo::CollisionSettings::Get(),
-            .anchors = {0.f, 1.f, 0.f, 1.f},
-            .collapsed = false,
-            .withBackground = true,
-            .constructTitle = true,
-            .contextOptions = {}
-        };
-        if (auto propEditor = properties::CreatePropertyEditor(params))
+        const std::array<std::tuple<const char*, reflect::Class*, void*>, 2> sections = {{
+            { "General", project::ProjectSettings::GetReflection(), &project::ProjectSettings::Get() },
+            { "Collision Settings", geo::CollisionSettings::GetReflection(), &geo::CollisionSettings::Get() }
+        }};
+        for (const auto& [name, reflection, value] : sections)
         {
-            world->AddChild(m_ScrollBoxContent, propEditor->GetWidgetId());
-            m_PropertyEditors.push_back(propEditor);
-        }
-        else
-        {
-            auto propTextEntity = properties::util::CreateMissingPropertyEditorText(reflection, 0.f, 0);
-            world->AddChild(m_ScrollBoxContent, propTextEntity);
+            properties::PropertyEditorParams params = {
+                .name = name,
+                .type = reflection,
+                .value = value,
+                .anchors = {0.f, 1.f, 0.f, 1.f},
+                .collapsed = false,
+                .withBackground = true,
+                .constructTitle = true,
+                .contextOptions = {}
+            };
+            if (auto propEditor = properties::CreatePropertyEditor(params))
+            {
+                world->AddChild(m_ScrollBoxContent, propEditor->GetWidgetId());
+                m_PropertyEditors.push_back(propEditor);
+            }
+            else
+            {
+                auto propTextEntity = properties::util::CreateMissingPropertyEditorText(reflection, 0.f, 0);
+                world->AddChild(m_ScrollBoxContent, propTextEntity);
+            }
         }
     }
 

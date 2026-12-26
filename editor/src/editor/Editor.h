@@ -104,6 +104,7 @@ namespace se::editor
 
     private:
         void SaveScene();
+        void LoadDefaultMap();
         void CreateEditorPlane();
         float CreateMainMenuBar();
         void ExitPrefabMode();
@@ -144,6 +145,7 @@ namespace se::editor
         ecs::Id m_Camera = {};
 
         bool m_GameMode = false;
+        bool m_DefaultMapPending = true;
         bool m_StandaloneProfiler = false;
 
         // cut/copy/paste

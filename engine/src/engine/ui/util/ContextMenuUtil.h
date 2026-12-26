@@ -8,6 +8,8 @@
 
 namespace se::ui::util
 {
+    constexpr int ContextMenuLayer = -1000;
+
     struct ContextMenuParams
     {
         int fontSize = 14;

@@ -1,6 +1,7 @@
 #pragma once
 #include "ToolWindow.h"
 #include "properties/PropertyEditor.h"
+#include "util/SearchPopupUtil.h"
 
 namespace se::asset
 {
@@ -44,6 +45,8 @@ namespace se::editor::ui
                                  const asset::AssetReference<asset::Font>& font);
         void AddFolderProperties(const std::string& path);
         void AddSingletonComponentProperties(reflect::ObjectBase* selectedSingletonComp);
+        void OpenComponentPicker();
+        void AddPickedComponent(const std::string& typeName);
         void AddAssetProperties(const std::shared_ptr<asset::Asset>& asset,
                                 ecs::World* world,
                                 const asset::AssetReference<asset::Font>& font);
@@ -51,6 +54,9 @@ namespace se::editor::ui
         ecs::Id m_Window;
         ecs::Id m_ScrollBoxContent;
         bool m_Valid = false;
+        bool m_OpenComponentPickerRequested = false;
+        ecs::Id m_ComponentPickerEntity = ecs::InvalidEntity;
+        SearchPopupUtil m_ComponentPicker = {};
         std::vector<std::shared_ptr<properties::PropertyEditor>> m_PropertyEditors = {};
     };
 }

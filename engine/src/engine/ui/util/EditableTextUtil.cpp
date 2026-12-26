@@ -4,6 +4,7 @@
 #include "engine/input/Key.h"
 #include "engine/ui/components/EditableTextComponent.h"
 #include "engine/ui/components/KeyInputComponent.h"
+#include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/TextCaretComponent.h"
 #include "engine/ui/components/WidgetComponent.h"
 #include "engine/ui/components/ImageComponent.h"
@@ -123,11 +124,15 @@ namespace se::ui::util
 
         const auto dec = ecs::HeirachyQueryDeclaration()
                 .WithComponent<TextCaretComponent>()
-                .WithComponent<WidgetComponent>();
-        Application::Get()->GetWorld()->ChildEach(entity, system, dec, [](const ecs::SystemUpdateData& updateData)
+                .WithComponent<WidgetComponent>()
+                .WithComponent<RectTransformComponent>();
+        const auto world = Application::Get()->GetWorld();
+        const int layer = world->GetComponent<RectTransformComponent>(entity)->layer;
+        world->ChildEach(entity, system, dec, [layer](const ecs::SystemUpdateData& updateData)
         {
             auto* caret = updateData.GetComponentArray<TextCaretComponent>();
             auto* widget = updateData.GetComponentArray<WidgetComponent>();
+            updateData.GetComponentArray<RectTransformComponent>()->layer = layer;
 
             caret->active = true;
             widget->visibility = Visibility::Visible;

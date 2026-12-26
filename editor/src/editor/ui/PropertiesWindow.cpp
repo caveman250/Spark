@@ -10,7 +10,6 @@
 #include "engine/ui/components/VerticalBoxComponent.h"
 #include "engine/ui/components/WidgetComponent.h"
 #include "engine/ui/components/WindowComponent.h"
-#include "engine/ui/util/ContextMenuUtil.h"
 #include "engine/ui/util/ScrollBoxUtil.h"
 #include "engine/ui/util/WindowUtil.h"
 #include "properties/util/PropertyUtil.h"
@@ -25,6 +24,17 @@ namespace se::editor::ui
         }
 
         ToolWindow::Update();
+
+        if (m_OpenComponentPickerRequested)
+        {
+            m_OpenComponentPickerRequested = false;
+            OpenComponentPicker();
+        }
+
+        if (const auto picked = UpdateSearchPopup(m_ComponentPicker))
+        {
+            AddPickedComponent(*picked);
+        }
 
         for (const auto& editor: m_PropertyEditors)
         {
@@ -190,39 +200,12 @@ namespace se::editor::ui
             button->image = "/engine_assets/textures/editor_button.sass";
             button->hoveredImage = "/engine_assets/textures/editor_button_pressed.sass";
             button->pressedImage = "/engine_assets/textures/editor_button_hovered.sass";
-            button->onReleased.Subscribe([world, entity, addComp, editor](input::MouseButton btn, bool)
+            button->onReleased.Subscribe([this, entity](input::MouseButton btn, bool)
             {
-                switch (btn)
+                if (btn == input::MouseButton::Left)
                 {
-                    case input::MouseButton::Left:
-                    {
-                        auto inputComp = world->GetSingletonComponent<input::InputComponent>();
-                        se::ui::util::ContextMenuParams params = {
-                            .fontSize = 14,
-                            .minWidth = 250,
-                            .mousePos = { inputComp->mouseX, inputComp->mouseY },
-                            .scene = Application::Get()->GetEditor()->GetEditorScene(),
-                        };
-
-                        for (const auto& [id, type] : world->GetAllComponentTypes())
-                        {
-                            if (!world->HasComponent(entity, id))
-                            {
-                                params.AddOption(type->name, [world, entity, id, type, addComp, editor]()
-                                {
-                                    std::ignore = world->AddComponent(entity, id, type);
-                                    world->ProcessAllPending();
-                                    //RebuildProperties();
-                                    editor->SelectEntity(entity, true);
-                                });
-                            }
-                        }
-
-                        se::ui::util::CreateContextMenu(params);
-                        break;
-                    }
-                    default:
-                        break;
+                    m_ComponentPickerEntity = entity;
+                    m_OpenComponentPickerRequested = true;
                 }
             });
             world->AddChild(m_ScrollBoxContent, addComp);
@@ -238,6 +221,43 @@ namespace se::editor::ui
             textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
             world->AddComponent<se::ui::components::WidgetComponent>(textEntity);
             world->AddChild(addComp, textEntity);
+        }
+    }
+
+    void PropertiesWindow::OpenComponentPicker()
+    {
+        auto world = Application::Get()->GetWorld();
+        std::vector<SearchPopupEntry> entries = {};
+        for (const auto& [id, type] : world->GetAllComponentTypes())
+        {
+            if (!world->HasComponent(m_ComponentPickerEntity, id))
+            {
+                entries.push_back({ .label = type->name, .value = type->name });
+            }
+        }
+        std::ranges::sort(entries, {}, &SearchPopupEntry::label);
+
+        const auto* inputComp = world->GetSingletonComponent<input::InputComponent>();
+        m_ComponentPicker = OpenSearchPopup(std::move(entries), { inputComp->mouseX, inputComp->mouseY });
+    }
+
+    void PropertiesWindow::AddPickedComponent(const std::string& typeName)
+    {
+        auto world = Application::Get()->GetWorld();
+        if (!world->IsAlive(m_ComponentPickerEntity))
+        {
+            return;
+        }
+
+        for (const auto& [id, type] : world->GetAllComponentTypes())
+        {
+            if (type->name == typeName && !world->HasComponent(m_ComponentPickerEntity, id))
+            {
+                std::ignore = world->AddComponent(m_ComponentPickerEntity, id, type);
+                world->ProcessAllPending();
+                m_Editor->SelectEntity(m_ComponentPickerEntity, true);
+                break;
+            }
         }
     }
 

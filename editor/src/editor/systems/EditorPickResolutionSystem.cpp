@@ -39,8 +39,6 @@ namespace se::editor::systems
         {
             auto* cameraComp = results.updateData.GetSingletonComponent<const camera::ActiveCameraComponent>();
 
-            const auto* world = Application::Get()->GetWorld();
-
             std::ranges::sort(pickComp->results, [cameraComp](const singleton_components::EditorPickResult& a, const singleton_components::EditorPickResult& b)
             {
                 if (a.isUI != b.isUI)

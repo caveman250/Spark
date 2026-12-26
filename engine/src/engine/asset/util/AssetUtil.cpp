@@ -1,6 +1,8 @@
 #include "AssetUtil.h"
 
 #include "engine/asset/Asset.h"
+#include "engine/io/VFS.h"
+#include "engine/reflect/Reflect.h"
 #include "engine/string/util/StringUtil.h"
 
 namespace se::asset::util
@@ -47,5 +49,35 @@ namespace se::asset::util
         assetPath.replace(extensionIt, assetPath.length() - extensionIt, ".sass");
 
         return assetPath;
+    }
+
+    std::vector<std::string> GetAssetPathsOfType(const reflect::Type* assetType)
+    {
+        std::vector<std::string> ret = {};
+        for (const char* dir : { "/assets", "/engine_assets" })
+        {
+            io::VFS::Get().ForEachFile(dir, true, [&ret, assetType](const io::VFSFile& file)
+            {
+                if (file.isDirectory || !file.fullPath.ends_with(".sass"))
+                {
+                    return;
+                }
+
+                const auto db = binary::Database::Load(file.fullPath, true);
+                if (reflect::TypeFromString(db->GetRoot().GetStruct().GetName()) == assetType)
+                {
+                    ret.push_back(file.fullPath);
+                }
+            });
+        }
+
+        return ret;
+    }
+
+    std::string AssetNameFromPath(const std::string& path)
+    {
+        const auto slash = path.find_last_of('/');
+        const auto extension = path.find_last_of('.');
+        return std::format("{}  ({})", path.substr(slash + 1, extension - slash - 1), path.substr(1, slash - 1));
     }
 }
