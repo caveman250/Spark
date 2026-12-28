@@ -116,6 +116,24 @@ namespace se::render::opengl
         if(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             debug::Log::Error("ERROR::FRAMEBUFFER:: Framebuffer is not complete!");
     }
+
+    void FrameBuffer::ReadPixels(std::vector<uint8_t>& outRgba)
+    {
+        const size_t rowSize = static_cast<size_t>(m_Size.x) * 4;
+        outRgba.resize(rowSize * m_Size.y);
+
+        glBindFramebuffer(GL_FRAMEBUFFER, m_PlatformResource);
+        glReadPixels(0, 0, m_Size.x, m_Size.y, GL_RGBA, GL_UNSIGNED_BYTE, outRgba.data());
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        GL_CHECK_ERROR()
+
+        for (int y = 0; y < m_Size.y / 2; ++y)
+        {
+            std::swap_ranges(outRgba.begin() + y * rowSize,
+                             outRgba.begin() + (y + 1) * rowSize,
+                             outRgba.begin() + (m_Size.y - 1 - y) * rowSize);
+        }
+    }
 }
 
 #endif

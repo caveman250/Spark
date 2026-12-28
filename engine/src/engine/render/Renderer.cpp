@@ -43,7 +43,32 @@ namespace se::render
     void Renderer::BindSharedUniforms(const MaterialState& material, const VertexBuffer& vb)
     {
         auto& group = m_Frames[m_RenderFrame].renderGroups[m_ActiveRenderGroup];
-        group.boundSharedUniforms = m_SharedLightUniforms.Bind(material, vb, group.boundSharedUniforms);
+        auto& lightUniforms = group.lightSetupIndex < 0 ? m_SharedLightUniforms : *m_GroupLightUniforms[group.lightSetupIndex];
+        group.boundSharedUniforms = lightUniforms.Bind(material, vb, group.boundSharedUniforms);
+    }
+
+    const LightSetup& Renderer::GetRenderLightSetup() const
+    {
+        const auto& frame = m_Frames[m_RenderFrame];
+        const int index = frame.renderGroups[m_ActiveRenderGroup].lightSetupIndex;
+        return index < 0 ? frame.lightSetup : frame.groupLights[index];
+    }
+
+    void Renderer::SetRenderGroupLights(const size_t group, const LightSetup& lights)
+    {
+        auto guard = std::lock_guard(m_RenderGroupMutex);
+        auto& frame = m_Frames[m_RecordFrame];
+        frame.renderGroups[group].lightSetupIndex = static_cast<int>(frame.groupLights.size());
+        frame.groupLights.push_back(lights);
+    }
+
+    std::shared_ptr<FrameBufferReadback> Renderer::ReadFrameBuffer(const FrameBufferHandle& frameBuffer)
+    {
+        auto readback = std::make_shared<FrameBufferReadback>();
+        readback->size = GetFrameBufferSize(frameBuffer);
+        auto guard = std::lock_guard(m_RenderGroupMutex);
+        m_Frames[m_RecordFrame].readbacks.emplace_back(frameBuffer, readback);
+        return readback;
     }
 
     void Renderer::AddPointLight(const PointLight &light)
@@ -118,6 +143,15 @@ namespace se::render
             }
         }
         m_SharedLightUniforms.Update(m_Frames[m_RenderFrame].lightSetup);
+        const auto& groupLights = m_Frames[m_RenderFrame].groupLights;
+        for (size_t i = 0; i < groupLights.size(); ++i)
+        {
+            if (i == m_GroupLightUniforms.size())
+            {
+                m_GroupLightUniforms.push_back(std::make_unique<SharedLightUniforms>());
+            }
+            m_GroupLightUniforms[i]->Update(groupLights[i]);
+        }
         SortDrawCommands();
         ExecuteDrawCommands();
     }
@@ -126,6 +160,12 @@ namespace se::render
     {
         auto& frame = m_Frames[m_RenderFrame];
         frame.renderGroups.clear();
+        frame.groupLights.clear();
+        for (const auto& readback : frame.readbacks | std::views::values)
+        {
+            readback->complete = true;
+        }
+        frame.readbacks.clear();
         frame.commandsArena.Reset();
         m_Resources.CollectGarbage();
 
@@ -274,6 +314,14 @@ namespace se::render
             frameBuffer->Commit();
         }
         SPARK_PROFILE_END_BLOCK
+
+        for (const auto& [handle, readback] : m_Frames[m_RenderFrame].readbacks)
+        {
+            if (const auto frameBuffer = Resolve(handle))
+            {
+                frameBuffer->ReadPixels(readback->pixels);
+            }
+        }
     }
 
     void Renderer::Submit(size_t group, commands::RenderCommand *renderCommand)

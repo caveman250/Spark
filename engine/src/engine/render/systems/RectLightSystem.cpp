@@ -2,6 +2,7 @@
 
 #include "engine/Application.h"
 #include "engine/render/Renderer.h"
+#include "engine/render/util/LightUtil.h"
 #include "engine/render/LightTransform.h"
 #include "engine/render/components/RectLightComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
@@ -50,32 +51,7 @@ namespace se::render::systems
             for (size_t i = 0; i < entities.size(); ++i)
             {
                 auto& component = rectLights[i];
-                const auto frame = GetLightTransform(transforms[i].worldTransform);
-
-                RectLight light;
-                light.pos = frame.pos;
-                light.dir = frame.forward;
-                light.right = frame.right;
-                light.up = frame.up;
-                light.color = component.color;
-                light.power = component.power;
-                light.range = std::max(component.range, 0.1f);
-                light.halfWidth = std::max(component.width, 0.01f) * 0.5f;
-                light.halfHeight = std::max(component.height, 0.01f) * 0.5f;
-                light.castShadow = component.castShadow;
-
-                const float doorAngle = math::Radians(std::clamp(component.barnDoorAngle, 0.f, 90.f));
-                const float doorLength = std::max(component.barnDoorLength, 0.f);
-                light.barnDoor = { std::max(doorLength * std::cos(doorAngle), 0.0001f), doorLength * std::sin(doorAngle), 0.f };
-
-                // A single shadow map approximates the area light: it looks out from behind the rect so that its
-                // wide frustum covers the whole emitter, and starts its near plane just in front of the rect.
-                const float fov = math::Radians(120.f);
-                const float pullback = std::max(light.halfWidth, light.halfHeight) / std::tan(fov * 0.5f);
-                const float nearPlane = pullback + 0.05f;
-                const float farPlane = pullback + light.range;
-                light.viewProj = math::Perspective(fov, 1.f, nearPlane, farPlane) * GetLightView(frame.pos - frame.forward * pullback, frame.forward);
-                light.shadowParams = { 2.f * std::tan(fov * 0.5f) / RectLightShadowSize, nearPlane, farPlane };
+                RectLight light = util::CreateRectLight(component, transforms[i]);
 
                 if (light.castShadow)
                 {

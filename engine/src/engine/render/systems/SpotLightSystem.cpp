@@ -2,6 +2,7 @@
 
 #include "engine/Application.h"
 #include "engine/render/Renderer.h"
+#include "engine/render/util/LightUtil.h"
 #include "engine/render/LightTransform.h"
 #include "engine/render/components/SpotLightComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
@@ -50,25 +51,7 @@ namespace se::render::systems
             for (size_t i = 0; i < entities.size(); ++i)
             {
                 auto& component = spotLights[i];
-                const auto frame = GetLightTransform(transforms[i].worldTransform);
-
-                // Keep the cone a valid perspective frustum, with a non-empty falloff between the two angles
-                const float outerAngle = std::clamp(component.outerAngle, 1.f, 89.f);
-                const float innerAngle = std::clamp(component.innerAngle, 0.f, outerAngle - 0.5f);
-
-                SpotLight light;
-                light.pos = frame.pos;
-                light.dir = frame.forward;
-                light.color = component.color;
-                light.power = component.power;
-                light.range = std::max(component.range, SpotLightShadowNearPlane + 0.01f);
-                light.cosInner = std::cos(math::Radians(innerAngle));
-                light.cosOuter = std::cos(math::Radians(outerAngle));
-                light.castShadow = component.castShadow;
-
-                const float fov = math::Radians(outerAngle * 2.f);
-                light.viewProj = math::Perspective(fov, 1.f, SpotLightShadowNearPlane, light.range) * GetLightView(frame.pos, frame.forward);
-                light.shadowParams = { 2.f * std::tan(fov * 0.5f) / SpotLightShadowSize, SpotLightShadowNearPlane, light.range };
+                SpotLight light = util::CreateSpotLight(component, transforms[i]);
 
                 if (light.castShadow)
                 {

@@ -8,6 +8,7 @@
 #include "ui/ViewportWindow.h"
 #include "ui/PropertiesWindow.h"
 #include "startup/StartupManager.h"
+#include "thumbnails/ThumbnailCache.h"
 #include "ui/OutlineWindow.h"
 #include "engine/ecs/World.h"
 
@@ -88,6 +89,7 @@ namespace se::editor
         bool InGameMode() const { return m_GameMode; }
 
         GizmoManager& GetGizmoManager() { return m_GizmoManager; }
+        thumbnails::ThumbnailCache& GetThumbnailCache() { return m_ThumbnailCache; }
 
         std::shared_ptr<ui::asset_browser::AssetBrowserWindow> GetAssetBrowserWindow() const { return m_AssetBrowserWindow; }
         static std::string DuplicateAsset(const std::shared_ptr<asset::Asset>& asset);
@@ -115,6 +117,7 @@ namespace se::editor
         EditorMode m_Mode = {};
         startup::StartupManager m_StartupManager = {};
         GizmoManager m_GizmoManager = {};
+        thumbnails::ThumbnailCache m_ThumbnailCache = {};
 
         ui::OutlineWindow* m_OutlineWindow = nullptr;
         ui::PropertiesWindow* m_PropertiesWindow = nullptr;

@@ -233,6 +233,8 @@ namespace se::editor
             renderer->SetFrameBuffer(m_PrefabRenderGroup, m_PrefabFrameBuffer);
             renderer->Submit<render::commands::Clear>(m_PrefabRenderGroup, true, true, math::Vec4(0.2f, 0.2f, 0.6f, 1.0f));
         }
+
+        m_ThumbnailCache.Render();
     }
 
     void Editor::Shutdown()
@@ -714,6 +716,7 @@ namespace se::editor
             io::VFS::Get().WriteText(asset->m_SourcePath, db->ToJson().dump(4));
             asset::AssetManager::Get()->ForceReloadAsset(asset->m_Path, asset->GetReflectType());
         }
+        Application::Get()->GetEditor()->GetThumbnailCache().Invalidate(asset->m_Path);
     }
 
     void Editor::DeleteAsset(const std::shared_ptr<asset::Asset>& asset)
@@ -803,6 +806,7 @@ namespace se::editor
             auto world = Application::Get()->GetWorld();
             world->SaveScene(m_LoadedScene, m_ScenePath, m_EditorCameraPos, m_EditorCameraRot, true);
             world->SaveScene(m_LoadedScene, asset::util::GetSourcePath(m_ScenePath, ".json"), m_EditorCameraPos, m_EditorCameraRot, false);
+            m_ThumbnailCache.Invalidate(m_ScenePath);
         }
     }
 

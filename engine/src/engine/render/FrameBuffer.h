@@ -29,6 +29,7 @@ namespace se::render
         virtual void Bind() = 0;
         virtual void UnBind() = 0;
         virtual void Commit() = 0;
+        virtual void ReadPixels(std::vector<uint8_t>& outRgba) = 0;
 
         const math::IntVec2& GetSize() const { return m_Size; }
 

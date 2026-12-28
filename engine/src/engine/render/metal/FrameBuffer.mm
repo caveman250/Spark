@@ -61,6 +61,11 @@ namespace se::render::metal
 
         auto commandQueue = renderer->GetCommandQueue();
         m_CommandBuffer = [commandQueue commandBuffer];
+        CreateEncoder();
+    }
+
+    void FrameBuffer::CreateEncoder()
+    {
         m_RenderCommandEncoder = [m_CommandBuffer renderCommandEncoderWithDescriptor:m_CurrentRenderPassDescriptor];
         [m_RenderCommandEncoder setCullMode:MTLCullModeBack];
         [m_RenderCommandEncoder setFrontFacingWinding:m_DepthTexture && m_DepthTexture->IsCube()
@@ -90,7 +95,27 @@ namespace se::render::metal
 
             [m_ColourAttachmentDescriptor setClearColor:MTLClearColorMake(m_ClearColour.x, m_ClearColour.y, m_ClearColour.z, m_ClearColour.w)];
 
-            m_RenderCommandEncoder = [m_CommandBuffer renderCommandEncoderWithDescriptor:m_CurrentRenderPassDescriptor];
+            CreateEncoder();
+        }
+    }
+
+    void FrameBuffer::ReadPixels(std::vector<uint8_t>& outRgba)
+    {
+        [m_CommandBuffer waitUntilCompleted];
+
+        const auto resource = static_pointer_cast<TextureResource>(se::render::Renderer::Get<se::render::Renderer>()->Resolve(m_ColorTexture->GetPlatformResource()));
+        outRgba.resize(static_cast<size_t>(m_Size.x) * m_Size.y * 4);
+        [resource->GetMetalResource() getBytes:outRgba.data()
+                                   bytesPerRow:static_cast<NSUInteger>(m_Size.x) * 4
+                                    fromRegion:MTLRegionMake2D(0, 0, m_Size.x, m_Size.y)
+                                   mipmapLevel:0];
+
+        if (m_ColorTexture->GetFormat() == asset::texture::Format::BGRA8)
+        {
+            for (size_t i = 0; i < outRgba.size(); i += 4)
+            {
+                std::swap(outRgba[i], outRgba[i + 2]);
+            }
         }
     }
 }

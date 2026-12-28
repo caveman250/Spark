@@ -86,7 +86,7 @@ namespace se::render::systems
                     const math::Mat4 lightProj = math::Perspective(
                         math::Radians(90.f), 1.f, PointLightShadowNearPlane, light.range);
                     const math::Mat4 shadowProjection = GetPointLightShadowProjection(
-                        lightProj, renderer->GetRenderAPIType() != RenderAPI::OpenGL);
+                        lightProj, renderer->GetRenderAPIType() == RenderAPI::Metal);
                     for (size_t faceIndex = 0; faceIndex < PointLightShadowFaceCount; ++faceIndex)
                     {
                         const math::Vec3 direction = GetPointLightShadowFaceDirection(faceIndex);

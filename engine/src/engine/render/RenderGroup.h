@@ -31,6 +31,7 @@ namespace se::render
         MaterialState* boundMaterial = {};
         const MaterialInstancePlatformResources* boundSharedUniforms = {};
         int layer = 0;
+        int lightSetupIndex = -1;
         RenderStage stage = RenderStage::Main3D;
     };
 }

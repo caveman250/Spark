@@ -35,10 +35,13 @@ namespace se::render::metal
         MTLCommandBufferPtr GetCommandBuffer() const { return m_CommandBuffer; }
 
     private:
+        void CreateEncoder();
+
         void PreRender() override;
         void Bind() override;
         void UnBind() override;
         void Commit() override;
+        void ReadPixels(std::vector<uint8_t>& outRgba) override;
 
         MTLCommandBufferPtr m_CommandBuffer = nullptr;
         MTLRenderCommandEncoderPtr m_RenderCommandEncoder = nullptr;

@@ -27,6 +27,7 @@ namespace se::render::opengl
         void Bind() override;
         void UnBind() override;
         void Commit() override;
+        void ReadPixels(std::vector<uint8_t>& outRgba) override;
 
         void CreatePlatformResource();
 

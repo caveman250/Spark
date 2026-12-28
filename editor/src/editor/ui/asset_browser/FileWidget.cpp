@@ -156,6 +156,11 @@ namespace se::editor::ui::asset_browser
             image->materialInstance->SetUniform("Texture", 1, &FileTexture);
         }
         world->AddChild(fileWidget->m_Id, imageEntity);
+        fileWidget->m_Image = imageEntity;
+        if (!file.isDirectory && file.extension == "sass")
+        {
+            editor->GetThumbnailCache().Request(file.fullPath);
+        }
 
         if (!file.isDirectory)
         {
@@ -282,6 +287,8 @@ namespace se::editor::ui::asset_browser
 
     void FileWidget::Update()
     {
+        UpdateThumbnail();
+
         if (!m_File.isDirectory)
         {
             return;
@@ -309,6 +316,27 @@ namespace se::editor::ui::asset_browser
                 editor->GetAssetBrowserWindow()->SetActiveFolder(editor->GetAssetBrowserWindow()->GetActiveFolder(), false);
             }
         }
+    }
+
+    void FileWidget::UpdateThumbnail()
+    {
+        if (m_File.isDirectory)
+        {
+            return;
+        }
+
+        const auto app = Application::Get();
+        const auto thumbnail = app->GetEditor()->GetThumbnailCache().Get(m_File.fullPath);
+        if (!thumbnail || thumbnail == m_Thumbnail)
+        {
+            return;
+        }
+        m_Thumbnail = thumbnail;
+
+        const auto material = asset::AssetManager::Get()->GetAsset<render::Material>("/engine_assets/materials/ui_alpha_texture.sass");
+        const auto image = app->GetWorld()->GetComponent<se::ui::components::ImageComponent>(m_Image);
+        image->materialInstance = std::make_shared<render::MaterialInstance>(material);
+        image->materialInstance->SetUniform("Texture", 1, &m_Thumbnail);
     }
 
     void FileWidget::BeginRename(const ecs::Id& labelEntity, const std::string& fileName)

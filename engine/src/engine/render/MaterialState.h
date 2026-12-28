@@ -33,22 +33,30 @@ namespace se::render
         void SetRenderState(const RenderState& renderState) { m_Desc.renderState = renderState; }
 
         const RenderState& GetRenderState() const { return m_Desc.renderState; }
-        const LightSetup& GetCachedLightSetup() const { return m_CachedLightSetup; }
-        const std::shared_ptr<MaterialPlatformResources>& GetPlatformResources() const { return m_PlatformResources; }
-        const std::map<std::string, asset::SerializedVariable>& GetVertUniforms() const { return m_VertUniforms; }
-        const std::map<std::string, asset::SerializedVariable>& GetFragUniforms() const { return m_FragUniforms; }
-        const std::string& GetSharedLayoutKey() const { return m_SharedLayoutKey; }
+        const LightSetup& GetCachedLightSetup() const { return m_Variant->lightSetup; }
+        const std::shared_ptr<MaterialPlatformResources>& GetPlatformResources() const { return m_Variant->platformResources; }
+        const std::map<std::string, asset::SerializedVariable>& GetVertUniforms() const { return m_Variant->vertUniforms; }
+        const std::map<std::string, asset::SerializedVariable>& GetFragUniforms() const { return m_Variant->fragUniforms; }
+        const std::string& GetSharedLayoutKey() const { return m_Variant->sharedLayoutKey; }
 
     private:
+        using LightCounts = std::array<size_t, 4>;
+
+        struct Variant
+        {
+            std::shared_ptr<MaterialPlatformResources> platformResources = nullptr;
+            bool created = false;
+            LightSetup lightSetup = {};
+            std::map<std::string, asset::SerializedVariable> vertUniforms = {};
+            std::map<std::string, asset::SerializedVariable> fragUniforms = {};
+            std::string sharedLayoutKey = {};
+        };
+
+        void SelectVariant(const LightSetup& lightSetup);
         void CreatePlatformResources(const VertexBuffer& vb);
-        void DestroyPlatformResources();
 
         MaterialDesc m_Desc = {};
-        std::shared_ptr<MaterialPlatformResources> m_PlatformResources = nullptr;
-        bool m_PlatformResourcesCreated = false;
-        LightSetup m_CachedLightSetup = {};
-        std::map<std::string, asset::SerializedVariable> m_VertUniforms = {};
-        std::map<std::string, asset::SerializedVariable> m_FragUniforms = {};
-        std::string m_SharedLayoutKey = {};
+        std::map<LightCounts, Variant> m_Variants = {};
+        Variant* m_Variant = nullptr;
     };
 }

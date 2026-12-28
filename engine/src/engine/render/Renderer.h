@@ -54,6 +54,13 @@ namespace se::render
         class MaterialInstancePlatformResources;
     }
 
+    struct FrameBufferReadback
+    {
+        math::IntVec2 size = {};
+        std::vector<uint8_t> pixels = {};
+        std::atomic<bool> complete = false;
+    };
+
     SPARK_ENUM()
     enum class RenderAPI
     {
@@ -97,7 +104,9 @@ namespace se::render
         void BindSharedUniforms(const MaterialState& material, const VertexBuffer& vb);
 
         const LightSetup& GetLightSetup() const { return m_Frames[m_RecordFrame].lightSetup; }
-        const LightSetup& GetRenderLightSetup() const { return m_Frames[m_RenderFrame].lightSetup; }
+        const LightSetup& GetRenderLightSetup() const;
+        void SetRenderGroupLights(size_t group, const LightSetup& lights);
+        std::shared_ptr<FrameBufferReadback> ReadFrameBuffer(const FrameBufferHandle& frameBuffer);
         const math::IntVec2& GetRenderWindowSize() const { return m_Frames[m_RenderFrame].windowSize; }
         size_t GetRenderFrameIndex() const { return m_RenderFrame; }
         void AddPointLight(const PointLight& light);
@@ -164,6 +173,8 @@ namespace se::render
             std::vector<RenderGroup> renderGroups = {};
             memory::Arena commandsArena = memory::Arena(20000000);
             LightSetup lightSetup = {};
+            std::vector<LightSetup> groupLights = {};
+            std::vector<std::pair<FrameBufferHandle, std::shared_ptr<FrameBufferReadback>>> readbacks = {};
             math::Vec3 cameraPos = {};
             math::IntVec2 windowSize = {};
         };
@@ -188,6 +199,7 @@ namespace se::render
 
         RenderState m_CachedRenderState = {};
         SharedLightUniforms m_SharedLightUniforms = {};
+        std::vector<std::unique_ptr<SharedLightUniforms>> m_GroupLightUniforms = {};
         std::shared_ptr<asset::Texture> m_EmptyPointShadowMap;
         size_t m_DefaultRenderGroup = 0;
         size_t m_ActiveRenderGroup = 0;

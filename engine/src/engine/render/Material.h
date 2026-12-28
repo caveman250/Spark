@@ -30,6 +30,8 @@ namespace se::render
         void SetRenderState(const RenderState& state);
         ShaderSettings& GetShaderSettings();
         const RenderState& GetRenderState() const { return m_RenderState; }
+        asset::texture::Format GetColorFormat() const { return m_ColorFormat; }
+        asset::texture::Format GetDepthFormat() const { return m_DepthFormat; }
 
         const MaterialStateHandle& GetStateHandle();
         void PushState();

@@ -12,13 +12,17 @@ namespace se::render
 {
     MaterialState::MaterialState(const MaterialDesc& desc, std::shared_ptr<MaterialPlatformResources> platformResources)
         : m_Desc(desc)
-        , m_PlatformResources(std::move(platformResources))
     {
+        m_Variant = &m_Variants[{}];
+        m_Variant->platformResources = std::move(platformResources);
     }
 
     MaterialState::~MaterialState()
     {
-        m_PlatformResources->DestroyPlatformResources();
+        for (const auto& variant : m_Variants | std::views::values)
+        {
+            variant.platformResources->DestroyPlatformResources();
+        }
     }
 
     void MaterialState::Bind(const VertexBuffer& vb)
@@ -32,6 +36,10 @@ namespace se::render
 
         renderer->SetBoundMaterial(this);
 
+        if (m_Desc.renderState.lit)
+        {
+            SelectVariant(renderer->GetRenderLightSetup());
+        }
 
         const auto rs = renderer->GetCachedRenderState();
         if (rs.depthComp != m_Desc.renderState.depthComp ||
@@ -40,43 +48,53 @@ namespace se::render
             rs.stencilWriteMask != m_Desc.renderState.stencilWriteMask ||
             rs.depthWrite != m_Desc.renderState.depthWrite)
         {
-            m_PlatformResources->ApplyDepthStencil(m_Desc.renderState);
+            m_Variant->platformResources->ApplyDepthStencil(m_Desc.renderState);
         }
 
         if (rs.srcBlend != m_Desc.renderState.srcBlend ||
             rs.dstBlend != m_Desc.renderState.dstBlend)
         {
-            m_PlatformResources->ApplyBlendMode(m_Desc.renderState.srcBlend, m_Desc.renderState.dstBlend);
+            m_Variant->platformResources->ApplyBlendMode(m_Desc.renderState.srcBlend, m_Desc.renderState.dstBlend);
         }
 
         if (rs.cullMode != m_Desc.renderState.cullMode)
         {
-            m_PlatformResources->ApplyCullMode(m_Desc.renderState.cullMode);
+            m_Variant->platformResources->ApplyCullMode(m_Desc.renderState.cullMode);
         }
 
         renderer->SetLastRenderState(m_Desc.renderState);
 
-        if (m_Desc.renderState.lit)
-        {
-            const auto& lightSetup = renderer->GetRenderLightSetup();
-            if (m_CachedLightSetup != lightSetup || !m_PlatformResourcesCreated)
-            {
-                m_Desc.shaderSettings.SetSetting("numDirLights", static_cast<int>(lightSetup.dirLights.size()), true);
-                m_Desc.shaderSettings.SetSetting("numPointLights", static_cast<int>(lightSetup.pointLights.size()), true);
-                m_Desc.shaderSettings.SetSetting("numSpotLights", static_cast<int>(lightSetup.spotLights.size()), true);
-                m_Desc.shaderSettings.SetSetting("numRectLights", static_cast<int>(lightSetup.rectLights.size()), true);
-                DestroyPlatformResources();
-                m_CachedLightSetup = lightSetup;
-            }
-        }
-
-        if (!m_PlatformResourcesCreated)
+        if (!m_Variant->created)
         {
             CreatePlatformResources(vb);
-            m_PlatformResourcesCreated = true;
+            m_Variant->created = true;
         }
 
-        m_PlatformResources->Bind();
+        m_Variant->platformResources->Bind();
+    }
+
+    void MaterialState::SelectVariant(const LightSetup& lightSetup)
+    {
+        const LightCounts counts = {
+            lightSetup.dirLights.size(),
+            lightSetup.pointLights.size(),
+            lightSetup.spotLights.size(),
+            lightSetup.rectLights.size()
+        };
+        m_Variant = &m_Variants[counts];
+        if (!m_Variant->platformResources)
+        {
+            m_Variant->platformResources = MaterialPlatformResources::Create();
+        }
+
+        if (!m_Variant->created)
+        {
+            m_Desc.shaderSettings.SetSetting("numDirLights", static_cast<int>(counts[0]), true);
+            m_Desc.shaderSettings.SetSetting("numPointLights", static_cast<int>(counts[1]), true);
+            m_Desc.shaderSettings.SetSetting("numSpotLights", static_cast<int>(counts[2]), true);
+            m_Desc.shaderSettings.SetSetting("numRectLights", static_cast<int>(counts[3]), true);
+            m_Variant->lightSetup = lightSetup;
+        }
     }
 
     void MaterialState::CreatePlatformResources(const VertexBuffer& vb)
@@ -100,24 +118,18 @@ namespace se::render
             return;
         }
 
-        m_VertUniforms = context.vertShader->GetUniformVariables();
-        m_FragUniforms = context.fragShader->GetUniformVariables();
-        m_SharedLayoutKey.clear();
-        for (const auto& [name, uniform] : m_FragUniforms)
+        m_Variant->vertUniforms = context.vertShader->GetUniformVariables();
+        m_Variant->fragUniforms = context.fragShader->GetUniformVariables();
+        m_Variant->sharedLayoutKey.clear();
+        for (const auto& [name, uniform] : m_Variant->fragUniforms)
         {
             if (uniform.shared)
             {
-                m_SharedLayoutKey += std::format("{}:{}:{};", name, static_cast<int>(uniform.var.type), uniform.var.arraySizeConstant);
+                m_Variant->sharedLayoutKey += std::format("{}:{}:{};", name, static_cast<int>(uniform.var.type), uniform.var.arraySizeConstant);
             }
         }
 
-        m_PlatformResources->CreatePlatformResources(vert.value(), frag.value(), m_Desc.renderState, m_Desc.colorFormat, m_Desc.depthFormat);
-        m_PlatformResourcesCreated = true;
-    }
-
-    void MaterialState::DestroyPlatformResources()
-    {
-        m_PlatformResources->DestroyPlatformResources();
-        m_PlatformResourcesCreated = false;
+        m_Variant->platformResources->CreatePlatformResources(vert.value(), frag.value(), m_Desc.renderState, m_Desc.colorFormat, m_Desc.depthFormat);
+        m_Variant->created = true;
     }
 }

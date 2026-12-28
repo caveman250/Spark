@@ -266,6 +266,7 @@ namespace se::editor::ui::asset_browser
             world->DestroyEntity(fileWidget->GetId());
         }
         m_FileWidgets.clear();
+        Application::Get()->GetEditor()->GetThumbnailCache().CancelPending();
 
         auto& vfs = io::VFS::Get();
         const bool searching = !m_SearchFilter.empty();
