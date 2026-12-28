@@ -106,6 +106,8 @@ namespace se::editor
                 SavePrefs();
             });
 
+        m_ContentSplitView = splitView2;
+
         const float menuBarHeight = CreateMainMenuBar();
         world->GetComponent<se::ui::components::RectTransformComponent>(rootSplitView)->minY = menuBarHeight;
 
@@ -205,6 +207,7 @@ namespace se::editor
         {
             auto activeCamera = world->GetSingletonComponent<camera::ActiveCameraComponent>();
             auto planeModel = world->GetComponent<ecs::components::MeshComponent>(m_Plane);
+            planeModel->visible = m_ModeManager.GetMode().ShowsGrid();
             if (planeModel->materialInstance)
             {
                 planeModel->materialInstance->SetUniform("cameraPos", 1, &activeCamera->pos);
@@ -236,6 +239,7 @@ namespace se::editor
             m_AssetRenderGroup = renderer->AllocRenderGroup(render::RenderStage::Main3D, 0);
             renderer->SetFrameBuffer(m_AssetRenderGroup, m_AssetFrameBuffer);
             renderer->Submit<render::commands::Clear>(m_AssetRenderGroup, true, true, m_ModeManager.GetMode().GetClearColour());
+            m_ModeManager.GetMode().Render(m_AssetRenderGroup);
         }
 
         m_ThumbnailCache.Render();
@@ -295,9 +299,36 @@ namespace se::editor
         world->GetComponent<se::ui::components::RectTransformComponent>(m_LeftSplitView)->needsLayout = true;
     }
 
+    void Editor::HideLeftPanel()
+    {
+        if (m_LeftPanelHidden)
+        {
+            return;
+        }
+        m_LeftPanelHidden = true;
+
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id viewport = m_ViewportWindow->GetWindow();
+        world->RemoveChild(m_LeftSplitView, viewport);
+        world->AddChild(m_ContentSplitView, viewport);
+        world->GetComponent<se::ui::components::WidgetComponent>(m_LeftSplitView)->visibility = se::ui::Visibility::Collapsed;
+        world->GetComponent<se::ui::components::SplitViewComponent>(m_ContentSplitView)->entity1 = viewport;
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_ContentSplitView)->needsLayout = true;
+    }
+
     void Editor::ShowOutline()
     {
         auto* world = Application::Get()->GetWorld();
+        if (m_LeftPanelHidden)
+        {
+            m_LeftPanelHidden = false;
+            const ecs::Id viewport = m_ViewportWindow->GetWindow();
+            world->RemoveChild(m_ContentSplitView, viewport);
+            world->AddChild(m_LeftSplitView, viewport);
+            world->GetComponent<se::ui::components::WidgetComponent>(m_LeftSplitView)->visibility = se::ui::Visibility::Visible;
+            world->GetComponent<se::ui::components::SplitViewComponent>(m_ContentSplitView)->entity1 = m_LeftSplitView;
+            world->GetComponent<se::ui::components::RectTransformComponent>(m_ContentSplitView)->needsLayout = true;
+        }
         const ecs::Id outline = m_OutlineWindow->GetWindow();
         world->GetComponent<se::ui::components::WidgetComponent>(outline)->visibility = se::ui::Visibility::Visible;
         world->GetComponent<se::ui::components::SplitViewComponent>(m_LeftSplitView)->entity1 = outline;
@@ -752,7 +783,8 @@ namespace se::editor
 
     void Editor::DeleteAsset(const std::shared_ptr<asset::Asset>& asset)
     {
-        if (m_ModeManager.GetMode().GetEditingAsset() == asset)
+        const auto editingAsset = m_ModeManager.GetMode().GetEditingAsset();
+        if (editingAsset && editingAsset->m_Path == asset->m_Path)
         {
             m_ModeManager.ExitAssetMode();
         }
@@ -824,8 +856,8 @@ namespace se::editor
 
     void Editor::DeSelectAll()
     {
-        if (m_SelectedEntities.empty() && !m_SelectedAsset && !m_SelectedSingletonComp &&
-            m_ModeManager.IsEditingAsset())
+        if (m_SelectedEntities.empty() && !m_SelectedSingletonComp && m_ModeManager.IsEditingAsset() &&
+            (!m_SelectedAsset || m_ModeManager.GetMode().IsPreviewedAsset(m_SelectedAsset)))
         {
             m_ModeManager.ExitAssetMode();
             return;

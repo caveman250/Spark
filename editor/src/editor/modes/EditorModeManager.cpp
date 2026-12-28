@@ -1,10 +1,17 @@
 #include "EditorModeManager.h"
 
+#include "MaterialEditorMode.h"
+#include "MeshEditorMode.h"
 #include "ParticleEditorMode.h"
 #include "PrefabEditorMode.h"
 #include "SceneEditorMode.h"
+#include "TextureEditorMode.h"
 #include "engine/Application.h"
+#include "engine/asset/mesh/Model.h"
+#include "engine/asset/mesh/SkinnedModel.h"
 #include "engine/ecs/Prefab.h"
+#include "engine/render/Material.h"
+#include "engine/render/MaterialInstance.h"
 
 namespace se::editor::modes
 {
@@ -26,7 +33,7 @@ namespace se::editor::modes
 
     void EditorModeManager::EditAsset(const std::shared_ptr<asset::Asset>& asset)
     {
-        if (m_Mode->GetEditingAsset() == asset)
+        if (m_Mode->GetEditingAsset() && m_Mode->GetEditingAsset()->m_Path == asset->m_Path)
         {
             return;
         }
@@ -38,6 +45,20 @@ namespace se::editor::modes
         else if (asset->GetReflectType() == particles::ParticleSystem::GetReflection())
         {
             SetMode(std::make_unique<ParticleEditorMode>(m_Editor, asset));
+        }
+        else if (asset->GetReflectType() == asset::Model::GetReflection() ||
+            asset->GetReflectType() == asset::SkinnedModel::GetReflection())
+        {
+            SetMode(std::make_unique<MeshEditorMode>(m_Editor, asset));
+        }
+        else if (asset->GetReflectType() == render::Material::GetReflection() ||
+            asset->GetReflectType() == render::MaterialInstance::GetReflection())
+        {
+            SetMode(std::make_unique<MaterialEditorMode>(m_Editor, asset));
+        }
+        else if (asset->GetReflectType() == asset::Texture::GetReflection())
+        {
+            SetMode(std::make_unique<TextureEditorMode>(m_Editor, asset));
         }
     }
 

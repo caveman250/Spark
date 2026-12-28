@@ -28,6 +28,9 @@ namespace se::editor::modes
         virtual std::shared_ptr<asset::Asset> GetEditingAsset() const { return nullptr; }
         virtual ecs::Id GetRootEntity() const { return ecs::InvalidEntity; }
         virtual math::Vec4 GetClearColour() const { return { 0.1f, 0.1f, 0.1f, 1.f }; }
+        virtual void Render(size_t) {}
+        virtual bool ShowsGrid() const { return true; }
+        virtual bool IsPreviewedAsset(const std::shared_ptr<asset::Asset>&) const { return false; }
 
         virtual void OnPlayPressed();
         virtual void OnPausePressed();

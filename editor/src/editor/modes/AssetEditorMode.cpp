@@ -11,12 +11,15 @@ namespace se::editor::modes
         m_TransactionPosition = Transactions::Get()->GetPosition();
         m_Editor->ClearSelection();
         m_Root = CreateRootEntity();
-        m_Editor->SetCameraTransform(GetCameraPos(), { -0.27f, 3.64f, 0.f });
+        m_Editor->SetCameraTransform(GetCameraPos(), GetCameraRot());
     }
 
     void AssetEditorMode::Exit()
     {
-        Application::Get()->GetWorld()->DestroyEntity(m_Root);
+        if (m_Root != ecs::InvalidEntity)
+        {
+            Application::Get()->GetWorld()->DestroyEntity(m_Root);
+        }
         Transactions::Get()->DiscardFrom(m_TransactionPosition);
         m_Editor->ClearSelection();
         m_Editor->RestoreSceneCamera();

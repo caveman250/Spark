@@ -95,11 +95,16 @@ namespace se::render::preview
     void RenderPreviewScene(PreviewScene& scene, const FrameBufferHandle& frameBuffer)
     {
         auto* renderer = Renderer::Get<Renderer>();
-        const LightSetup lights = RenderShadowMaps(scene);
         const size_t group = renderer->AllocRenderGroup(RenderStage::Main3D, 0);
         renderer->SetFrameBuffer(group, frameBuffer);
-        renderer->SetRenderGroupLights(group, lights);
         renderer->Submit<commands::Clear>(group, true, true, scene.clearColour);
+        SubmitPreviewScene(scene, group);
+    }
+
+    void SubmitPreviewScene(PreviewScene& scene, const size_t renderGroup)
+    {
+        auto* renderer = Renderer::Get<Renderer>();
+        renderer->SetRenderGroupLights(renderGroup, RenderShadowMaps(scene));
 
         for (const auto& mesh : scene.meshes)
         {
@@ -118,7 +123,7 @@ namespace se::render::preview
                 material->SetUniform("boneMatrices", static_cast<int>(mesh.boneMatrices.size()), mesh.boneMatrices.data(), true);
             }
 
-            renderer->Submit<commands::SubmitGeo>(group, material, mesh.vertexBuffer, mesh.indexBuffer, math::Vec3(0.f, 0.f, 0.f), mesh.indexRange);
+            renderer->Submit<commands::SubmitGeo>(renderGroup, material, mesh.vertexBuffer, mesh.indexBuffer, math::Vec3(0.f, 0.f, 0.f), mesh.indexRange);
         }
     }
 }

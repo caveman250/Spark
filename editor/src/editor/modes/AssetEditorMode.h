@@ -22,6 +22,7 @@ namespace se::editor::modes
     protected:
         virtual ecs::Id CreateRootEntity() = 0;
         virtual math::Vec3 GetCameraPos() const { return { 7.2f, 5.7f, 12.9f }; }
+        virtual math::Vec3 GetCameraRot() const { return { -0.27f, 3.64f, 0.f }; }
 
         std::shared_ptr<asset::Asset> m_Asset = nullptr;
         ecs::Id m_Root = ecs::InvalidEntity;
