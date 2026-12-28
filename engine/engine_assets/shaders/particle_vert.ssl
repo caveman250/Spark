@@ -1,0 +1,19 @@
+SSL_VERTEX
+
+port(VertexPos) in vec3 inPos;
+port(VertexColour) in vec4 inColour;
+port(VertexUV) in vec2 inUV;
+
+port(FinalVertexPos) out vec4 outPos;
+port(FinalVertexColour) out vec4 outColour;
+port(FragmentUV) out vec2 outUV;
+
+uniform internal mat4 view;
+uniform internal mat4 proj;
+
+void main()
+{
+    outPos = proj * view * vec4(inPos, 1.0);
+    outColour = inColour;
+    outUV = inUV;
+}

@@ -37,7 +37,7 @@ namespace se::render::systems
 
 #if SPARK_EDITOR
         auto* editor = Application::Get()->GetEditor();
-        if (editor->GetMode() == editor::EditorMode::Prefab)
+        if (editor->GetModeManager().IsEditingAsset())
         {
             return;
         }

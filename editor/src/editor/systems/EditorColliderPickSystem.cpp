@@ -49,7 +49,7 @@ namespace se::editor::systems
             for (size_t i = 0; i < entities.size(); ++i)
             {
                 const auto& entity = entities[i];
-                if (editor->GetMode() == EditorMode::Prefab && *entity.scene != editor->GetPrefabEditorScene())
+                if (editor->GetModeManager().IsEditingAsset() && *entity.scene != editor->GetModeManager().GetAssetScene())
                 {
                     continue;
                 }

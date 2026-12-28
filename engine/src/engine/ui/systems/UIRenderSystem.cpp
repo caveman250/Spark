@@ -23,7 +23,7 @@ namespace se::ui::systems
             if (!layer.editor)
             {
                 editor::Editor* editor = Application::Get()->GetEditor();
-                renderer->SetFrameBuffer(it->second, prefab ? editor->GetPrefabFrameBuffer() : editor->GetFrameBuffer());
+                renderer->SetFrameBuffer(it->second, prefab ? editor->GetAssetFrameBuffer() : editor->GetFrameBuffer());
             }
 #endif
         }
@@ -105,10 +105,10 @@ namespace se::ui::systems
             auto* editorRuntime = Application::Get()->GetEditor();
             renderComp->LayerToRenderGroupMap.insert(std::make_pair(UILayerKey(0), editorRuntime->GetOffscreenRenderGroup()));
             renderComp->LayerToRenderGroupMap.insert(std::make_pair(UILayerKey(0, true), renderer->GetDefaultRenderGroup()));
-            const bool prefabMode = editorRuntime->GetMode() == editor::EditorMode::Prefab;
+            const bool prefabMode = editorRuntime->GetModeManager().IsEditingAsset();
             if (prefabMode)
             {
-                renderComp->PrefabLayerToRenderGroupMap.insert(std::make_pair(UILayerKey(0), editorRuntime->GetPrefabRenderGroup()));
+                renderComp->PrefabLayerToRenderGroupMap.insert(std::make_pair(UILayerKey(0), editorRuntime->GetAssetRenderGroup()));
             }
     #else
             renderComp->LayerToRenderGroupMap.insert(std::make_pair(UILayerKey(0), renderer->GetDefaultRenderGroup()));
@@ -118,7 +118,7 @@ namespace se::ui::systems
             {
                 bool prefab = false;
     #if SPARK_EDITOR
-                prefab = prefabMode && *entity.scene == editorRuntime->GetPrefabEditorScene();
+                prefab = prefabMode && *entity.scene == editorRuntime->GetModeManager().GetAssetScene();
     #endif
                 RenderEntity(entity, renderComp, renderer, primaryWindow, world, prefab);
             }

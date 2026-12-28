@@ -32,13 +32,13 @@ namespace se::editor::ui::properties
             .onItemSelected = [this](int item)
             {
                 size_t oldVal = m_EnumType->GetIndexForValue(m_Value);
-                Transactions::Get()->PushAction([this, item]()
+                Transactions::Get()->PushAction([type = m_EnumType, value = m_Value, item]()
                 {
-                    m_EnumType->SetValueFromIndex(item, m_Value);
+                    type->SetValueFromIndex(item, value);
                 },
-                [oldVal, this]()
+                [type = m_EnumType, value = m_Value, oldVal]()
                 {
-                    m_EnumType->SetValueFromIndex(oldVal, m_Value);
+                    type->SetValueFromIndex(oldVal, value);
                 });
             },
             .selectedIndex = static_cast<int>(m_EnumType->GetIndexForValue(m_Value)),

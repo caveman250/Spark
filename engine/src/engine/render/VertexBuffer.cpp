@@ -103,6 +103,19 @@ namespace se::render
             }
         }
 
+        if (!mesh.colours.empty())
+        {
+            VertexStream& stream = m_VertexStreams[VertexStreamType::Colour];
+            stream.type = VertexStreamType::Colour;
+            stream.stride = 4;
+            auto& data = stream.data.emplace<std::vector<float>>();
+            data.reserve(mesh.colours.size() * 4);
+            for (const auto& vec : mesh.colours)
+            {
+                data.insert(data.end(), { vec.x, vec.y, vec.z, vec.w });
+            }
+        }
+
         const auto* skinnedMesh = dynamic_cast<const asset::SkinnedMesh*>(&mesh);
         if (skinnedMesh && !skinnedMesh->boneIndices.empty())
         {

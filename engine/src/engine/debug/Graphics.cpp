@@ -33,7 +33,7 @@ namespace se::debug
         auto renderer = render::Renderer::Get<render::Renderer>();
 #if SPARK_EDITOR
         auto* editor = Application::Get()->GetEditor();
-        const size_t defaultRenderGroup = editor->GetMode() == editor::EditorMode::Prefab ? editor->GetPrefabRenderGroup() : editor->GetOffscreenRenderGroup();
+        const size_t defaultRenderGroup = editor->GetActiveRenderGroup();
 #else
         const size_t defaultRenderGroup = renderer->GetDefaultRenderGroup();
 #endif

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "EditorMode.h"
 #include "GizmoManager.h"
+#include "modes/EditorModeManager.h"
 #include "engine/ecs/Prefab.h"
 #include "singleton_components/EditorShortcutsComponent.h"
 #include "ui/asset_browser/AssetBrowserWindow.h"
@@ -49,14 +49,11 @@ namespace se::editor
         void Render();
         void Shutdown();
 
-        EditorMode GetMode() const { return m_Mode; }
+        modes::EditorModeManager& GetModeManager() { return m_ModeManager; }
+        const modes::EditorModeManager& GetModeManager() const { return m_ModeManager; }
         const ecs::Id& GetEditorScene() const;
-        const ecs::Id& GetPrefabEditorScene() const;
         const ecs::Id& GetLoadedScene() const;
-        const ecs::Id& GetEditingPrefabRoot() const { return m_EditingPrefabRoot; }
-        const std::shared_ptr<asset::Asset>& GetEditingPrefabAsset() const { return m_EditingPrefabAsset; }
         void LoadScene(const std::string& path);
-        void EditPrefab(const std::shared_ptr<asset::Asset>& asset);
         const ecs::Id& GetSelectedEntity() const;
         void SelectEntity(const ecs::Id& id, bool force = false);
         const std::vector<ecs::Id>& GetSelectedEntities() const { return m_SelectedEntities; }
@@ -66,6 +63,7 @@ namespace se::editor
         const std::shared_ptr<asset::Asset>& GetSelectedAsset() const;
         void SelectAsset(const std::shared_ptr<asset::Asset>& asset, bool force = false);
         void DeSelectAll();
+        void ClearSelection();
         void OnEntitiesChanged() const;
 
         void Copy();
@@ -78,8 +76,18 @@ namespace se::editor
 
         size_t GetOffscreenRenderGroup() const { return m_OffscreenRenderGroup; }
         const render::FrameBufferHandle& GetFrameBuffer() const { return m_FrameBuffer; }
-        size_t GetPrefabRenderGroup() const { return m_PrefabRenderGroup; }
-        const render::FrameBufferHandle& GetPrefabFrameBuffer() const { return m_PrefabFrameBuffer; }
+        size_t GetAssetRenderGroup() const { return m_AssetRenderGroup; }
+        const render::FrameBufferHandle& GetAssetFrameBuffer() const { return m_AssetFrameBuffer; }
+        size_t GetActiveRenderGroup() const;
+        const render::FrameBufferHandle& GetActiveFrameBuffer() const;
+        size_t GetRenderGroupForScene(const ecs::Id& scene) const;
+
+        void SetCameraTransform(const math::Vec3& pos, const math::Vec3& rot) const;
+        void RestoreSceneCamera() const;
+        void ShowLeftPanel(const ecs::Id& window);
+        void ShowOutline();
+        ui::OutlineWindow& GetOutlineWindow() const { return *m_OutlineWindow; }
+        void SaveLoadedScene();
         se::ui::Rect GetViewportRect() const { return m_ViewportWindow ? m_ViewportWindow->GetViewportScreenspaceRect() : se::ui::Rect{}; }
         ecs::Id GetViewportImage() const { return m_ViewportWindow ? m_ViewportWindow->GetViewportImage() : ecs::Id(ecs::InvalidEntity); }
         bool IsGameUIVisible() const { return !m_ViewportWindow || m_ViewportWindow->IsUIVisible(); }
@@ -109,12 +117,11 @@ namespace se::editor
         void LoadDefaultMap();
         void CreateEditorPlane();
         float CreateMainMenuBar();
-        void ExitPrefabMode();
 
         void LoadPrefs();
         void SavePrefs();
 
-        EditorMode m_Mode = {};
+        modes::EditorModeManager m_ModeManager = {};
         startup::StartupManager m_StartupManager = {};
         GizmoManager m_GizmoManager = {};
         thumbnails::ThumbnailCache m_ThumbnailCache = {};
@@ -129,7 +136,8 @@ namespace se::editor
         ecs::Id m_LoadedScene = ecs::InvalidEntity;
         std::string m_ScenePath = {};
         ecs::Id m_EditorScene = ecs::InvalidEntity;
-        ecs::Id m_PrefabEditorScene = ecs::InvalidEntity;
+        ecs::Id m_LeftSplitView = ecs::InvalidEntity;
+        ecs::Id m_LeftPanel = ecs::InvalidEntity;
         ecs::Id m_Plane = ecs::InvalidEntity;
 
         std::vector<ecs::Id> m_LastSelectedEntities = {};
@@ -142,8 +150,8 @@ namespace se::editor
 
         size_t m_OffscreenRenderGroup = 0;
         render::FrameBufferHandle m_FrameBuffer = {};
-        size_t m_PrefabRenderGroup = 0;
-        render::FrameBufferHandle m_PrefabFrameBuffer = {};
+        size_t m_AssetRenderGroup = 0;
+        render::FrameBufferHandle m_AssetFrameBuffer = {};
 
         ecs::Id m_Camera = {};
 
@@ -154,8 +162,6 @@ namespace se::editor
         // cut/copy/paste
         ecs::Id m_EntityToCopy = ecs::InvalidEntity;
         ecs::Prefab m_CutEntity = {};
-        ecs::Id m_EditingPrefabRoot = {};
-        std::shared_ptr<asset::Asset> m_EditingPrefabAsset = {};
 
         // Serialized
         float m_SplitViewSlider0 = 0.3f;

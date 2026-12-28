@@ -8,6 +8,7 @@
 #include "engine/ecs/components/RootComponent.h"
 #include "engine/input/InputComponent.h"
 #include "engine/io/VFS.h"
+#include "engine/particles/ParticleSystem.h"
 #include "engine/render/MaterialInstance.h"
 #include "engine/string/util/StringUtil.h"
 #include "engine/ui/components/TreeViewComponent.h"
@@ -209,6 +210,15 @@ namespace se::editor::ui::asset_browser
                     static ecs::components::RootComponent rootTemplate = {};
                     entity.components = { &rootTemplate };
                     Application::Get()->GetEditor()->SaveAsset(prefab);
+                    SetActiveFolder(m_ActiveFolder, false);
+                    SelectFile(fileName);
+                });
+                params.AddOption("Create Particle System", [this]()
+                {
+                    const std::string fileName = m_ActiveFolder + "/new_particle_system.sass";
+                    const auto system = asset::AssetManager::Get()->CreateDataAsset<particles::ParticleSystem>(fileName);
+                    system->m_Emitters.emplace_back();
+                    Application::Get()->GetEditor()->SaveAsset(system);
                     SetActiveFolder(m_ActiveFolder, false);
                     SelectFile(fileName);
                 });

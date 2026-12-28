@@ -93,7 +93,7 @@ namespace se::editor::ui
 
     bool OutlineWindow::IsPrefabMode() const
     {
-        return m_Editor->GetMode() == EditorMode::Prefab;
+        return m_Editor->GetModeManager().IsEditingPrefab();
     }
 
     bool OutlineWindow::CanEditLayout() const
@@ -120,7 +120,7 @@ namespace se::editor::ui
         SPARK_PROFILE_BEGIN_BLOCK("Outline::CollectEntries");
         const std::vector<OutlineEntity> entities = CollectEntities();
 
-        const ecs::Id documentId = IsPrefabMode() ? m_Editor->GetEditingPrefabRoot() : m_Editor->GetLoadedScene();
+        const ecs::Id documentId = IsPrefabMode() ? m_Editor->GetModeManager().GetMode().GetRootEntity() : m_Editor->GetLoadedScene();
         OutlineDocument& document = GetDocument();
         const bool newDocument = document.id != documentId;
         if (newDocument || m_ShowingPrefab != IsPrefabMode())
@@ -279,7 +279,7 @@ namespace se::editor::ui
     std::vector<OutlineEntity> OutlineWindow::CollectEntities() const
     {
         auto world = Application::Get()->GetWorld();
-        const ecs::Id scene = IsPrefabMode() ? m_Editor->GetPrefabEditorScene() : m_Editor->GetLoadedScene();
+        const ecs::Id scene = IsPrefabMode() ? m_Editor->GetModeManager().GetAssetScene() : m_Editor->GetLoadedScene();
 
         std::vector<OutlineEntity> entities;
         if (scene == ecs::InvalidEntity)
@@ -315,8 +315,8 @@ namespace se::editor::ui
 
     std::vector<ecs::Id> OutlineWindow::GetPrefabSubtree() const
     {
-        std::vector<ecs::Id> subtree = { m_Editor->GetEditingPrefabRoot() };
-        Application::Get()->GetWorld()->GetChildrenRecursive(subtree, m_Editor->GetEditingPrefabRoot());
+        std::vector<ecs::Id> subtree = { m_Editor->GetModeManager().GetMode().GetRootEntity() };
+        Application::Get()->GetWorld()->GetChildrenRecursive(subtree, m_Editor->GetModeManager().GetMode().GetRootEntity());
         return subtree;
     }
 
@@ -335,7 +335,7 @@ namespace se::editor::ui
             return;
         }
 
-        const auto prefab = std::static_pointer_cast<ecs::Prefab>(m_Editor->GetEditingPrefabAsset());
+        const auto prefab = std::static_pointer_cast<ecs::Prefab>(m_Editor->GetModeManager().GetMode().GetEditingAsset());
         const std::vector<ecs::Id> subtree = GetPrefabSubtree();
         std::vector<ecs::SceneOutlineItem> items = prefab->m_Outline;
         for (auto& item : items)
@@ -836,7 +836,7 @@ namespace se::editor::ui
                             auto* app = Application::Get();
                             auto* world = app->GetWorld();
                             auto editor = app->GetEditor();
-                            const auto& child = world->CreateEntity(editor->GetMode() == EditorMode::Prefab ? editor->GetPrefabEditorScene() : editor->GetLoadedScene(), "New Child");
+                            const auto& child = world->CreateEntity(editor->GetModeManager().IsEditingPrefab() ? editor->GetModeManager().GetAssetScene() : editor->GetLoadedScene(), "New Child");
                             world->AddChild(entity, child);
                             auto* state = Transactions::Get()->GetRedoState<CreateEntityState>();
                             state->entity = child;

@@ -12,6 +12,11 @@ namespace se::ecs
     class SceneSaveData;
 }
 
+namespace se::particles
+{
+    class ParticleSystem;
+}
+
 namespace se::render
 {
     class MaterialInstance;
@@ -27,7 +32,8 @@ template <typename T>
 concept DataAsset = std::is_same_v<T, se::render::Material> ||
     std::is_same_v<T, se::render::MaterialInstance> ||
     std::is_same_v<T, se::ecs::SceneSaveData> ||
-    std::is_same_v<T, se::ecs::Prefab>;
+    std::is_same_v<T, se::ecs::Prefab> ||
+    std::is_same_v<T, se::particles::ParticleSystem>;
 
 namespace se::asset
 {

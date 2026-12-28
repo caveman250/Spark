@@ -58,13 +58,13 @@ namespace se::editor::ui::properties
         {
             bool oldVal = *m_Value;
             bool newVal =  !(*m_Value);
-            Transactions::Get()->PushAction([this, newVal]()
+            Transactions::Get()->PushAction([value = m_Value, newVal]()
             {
-                *m_Value = newVal;
+                *value = newVal;
             },
-            [oldVal, this]()
+            [value = m_Value, oldVal]()
             {
-                *m_Value = oldVal;
+                *value = oldVal;
             });
         });
         auto innerTransform = world->AddComponent<RectTransformComponent>(m_Tickbox);

@@ -3,7 +3,6 @@
 #include "ToolWindow.h"
 #include "engine/ecs/ecs_fwd.h"
 #include "engine/ui/Rect.h"
-#include "editor/EditorMode.h"
 
 namespace se::editor::ui
 {
@@ -30,7 +29,7 @@ namespace se::editor::ui
         void UpdatePauseButtonTexture() const;
 
         bool m_Valid = false;
-        bool m_ShouldToggleGameMode = false;
+        bool m_PlayPressed = false;
         bool m_UIVisible = true;
         ecs::Id m_Window = {};
         ecs::Id m_Viewport = {};
@@ -39,6 +38,7 @@ namespace se::editor::ui
         ecs::Id m_UIVisibleCheckBox = {};
         se::ui::Rect m_ViewportRect = {};
         std::function<void(int, int)> m_OnViewportSizeChanged = nullptr;
-        EditorMode m_LastMode = EditorMode::Default;
+        bool m_LastEditingAsset = false;
+        bool m_LastPaused = false;
     };
 }

@@ -30,7 +30,7 @@ namespace se::render::systems
 
 #if SPARK_EDITOR
         auto* editor = Application::Get()->GetEditor();
-        if (editor->GetMode() == editor::EditorMode::Prefab)
+        if (editor->GetModeManager().IsEditingAsset())
         {
             PointLight light;
             light.pos = math::Vec3(-5, 5, 5);

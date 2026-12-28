@@ -24,5 +24,7 @@ namespace se::asset
 
         SPARK_MEMBER(Serialized)
         geo::OBB obb;
+
+        std::vector<math::Vec4> colours;
     };
 }

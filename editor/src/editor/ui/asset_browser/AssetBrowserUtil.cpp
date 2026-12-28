@@ -30,9 +30,9 @@ namespace se::editor::ui::asset_browser
         {
             runtime->LoadScene(file);
         }
-        else if (asset->GetReflectType() == ecs::Prefab::GetReflection())
+        else
         {
-            runtime->EditPrefab(asset);
+            runtime->GetModeManager().EditAsset(asset);
         }
     }
 

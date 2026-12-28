@@ -191,13 +191,13 @@ namespace se::editor::ui::properties
 
             if (valid)
             {
-                Transactions::Get()->PushAction([this, i]()
+                Transactions::Get()->PushAction([value = m_Value, i]()
                 {
-                    *m_Value = i;
+                    *value = i;
                 },
-                [oldVal, this]()
+                [value = m_Value, oldVal]()
                 {
-                    *m_Value = oldVal;
+                    *value = oldVal;
                 });
             }
         };

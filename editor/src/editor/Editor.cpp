@@ -26,6 +26,8 @@
 #include "engine/ui/components/KeyInputComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/SplitViewComponent.h"
+#include "engine/ui/components/WidgetComponent.h"
+#include "engine/ui/components/WindowComponent.h"
 #include "engine/ui/util/SplitViewUtil.h"
 #include "systems/EditorShortcutsSystem.h"
 #include "ui/ProjectSettingsWindow.h"
@@ -35,9 +37,6 @@
 
 namespace se::editor
 {
-    static const math::Vec3 DefaultCameraPos = math::Vec3(7.2f, 5.7f, 12.9f);
-    static const math::Vec3 DefaultCameraRot = { -0.27f, 3.64f, 0.f };
-
     void Editor::Init()
     {
         auto world = Application::Get()->GetWorld();
@@ -52,7 +51,7 @@ namespace se::editor
         OnViewportSizeChanged(1280, 720);
 
         m_EditorScene = world->CreateScene("Editor");
-        m_PrefabEditorScene = world->CreateScene("Prefab Editor");
+        m_ModeManager.Init(this);
 
         m_OutlineWindow = new ui::OutlineWindow(this);
         m_OutlineWindow->ConstructUI();
@@ -81,6 +80,9 @@ namespace se::editor
                 m_SplitViewSlider0 = val;
                 SavePrefs();
             });
+
+        m_LeftSplitView = splitView1;
+        m_LeftPanel = m_OutlineWindow->GetWindow();
 
         ecs::Id splitView2 = se::ui::util::AddSplitView(m_EditorScene,
             splitView1,
@@ -134,7 +136,7 @@ namespace se::editor
         OnViewportSizeChanged(1280, 720);
 
         m_EditorScene = world->CreateScene("Editor");
-        m_PrefabEditorScene = world->CreateScene("Prefab Editor");
+        m_ModeManager.Init(this);
 
         m_ProfilerWindow = new ui::profiler::ProfilerWindow(this, true);
         m_ProfilerWindow->ConstructUI();
@@ -163,6 +165,8 @@ namespace se::editor
 
         auto* meshRenderComp = Application::Get()->GetWorld()->GetSingletonComponent<render::singleton_components::MeshRenderComponent>();
         meshRenderComp->invalidatedMeshAssets.clear();
+
+        m_ModeManager.Update();
 
         std::erase_if(m_SelectedEntities, [](const ecs::Id& entity)
         {
@@ -206,7 +210,7 @@ namespace se::editor
                 planeModel->materialInstance->SetUniform("cameraPos", 1, &activeCamera->pos);
             }
 
-            if (m_Mode != EditorMode::Prefab)
+            if (!m_ModeManager.IsEditingAsset())
             {
                 m_EditorCameraPos = activeCamera->pos;
                 m_EditorCameraRot = activeCamera->rot;
@@ -227,11 +231,11 @@ namespace se::editor
         renderer->SetFrameBuffer(m_OffscreenRenderGroup, m_FrameBuffer);
         renderer->Submit<render::commands::Clear>(m_OffscreenRenderGroup, true, true, math::Vec4(0.1f, 0.1f, 0.1f, 1.0f));
 
-        if (m_Mode == EditorMode::Prefab)
+        if (m_ModeManager.IsEditingAsset())
         {
-            m_PrefabRenderGroup = renderer->AllocRenderGroup(render::RenderStage::Main3D, 0);
-            renderer->SetFrameBuffer(m_PrefabRenderGroup, m_PrefabFrameBuffer);
-            renderer->Submit<render::commands::Clear>(m_PrefabRenderGroup, true, true, math::Vec4(0.2f, 0.2f, 0.6f, 1.0f));
+            m_AssetRenderGroup = renderer->AllocRenderGroup(render::RenderStage::Main3D, 0);
+            renderer->SetFrameBuffer(m_AssetRenderGroup, m_AssetFrameBuffer);
+            renderer->Submit<render::commands::Clear>(m_AssetRenderGroup, true, true, m_ModeManager.GetMode().GetClearColour());
         }
 
         m_ThumbnailCache.Render();
@@ -252,9 +256,52 @@ namespace se::editor
         return m_EditorScene;
     }
 
-    const ecs::Id& Editor::GetPrefabEditorScene() const
+    size_t Editor::GetActiveRenderGroup() const
     {
-        return m_PrefabEditorScene;
+        return m_ModeManager.IsEditingAsset() ? m_AssetRenderGroup : m_OffscreenRenderGroup;
+    }
+
+    const render::FrameBufferHandle& Editor::GetActiveFrameBuffer() const
+    {
+        return m_ModeManager.IsEditingAsset() ? m_AssetFrameBuffer : m_FrameBuffer;
+    }
+
+    size_t Editor::GetRenderGroupForScene(const ecs::Id& scene) const
+    {
+        const bool inAssetView = scene == m_ModeManager.GetAssetScene() ||
+            (scene == m_EditorScene && m_ModeManager.IsEditingAsset());
+        return inAssetView ? m_AssetRenderGroup : m_OffscreenRenderGroup;
+    }
+
+    void Editor::SetCameraTransform(const math::Vec3& pos, const math::Vec3& rot) const
+    {
+        auto* transform = Application::Get()->GetWorld()->GetComponent<ecs::components::TransformComponent>(m_Camera);
+        transform->pos = pos;
+        transform->rot = rot;
+    }
+
+    void Editor::RestoreSceneCamera() const
+    {
+        SetCameraTransform(m_EditorCameraPos, m_EditorCameraRot);
+    }
+
+    void Editor::ShowLeftPanel(const ecs::Id& window)
+    {
+        auto* world = Application::Get()->GetWorld();
+        world->AddChild(m_LeftSplitView, window);
+        world->GetComponent<se::ui::components::WindowComponent>(window)->docked = true;
+        world->GetComponent<se::ui::components::WidgetComponent>(m_LeftPanel)->visibility = se::ui::Visibility::Collapsed;
+        world->GetComponent<se::ui::components::SplitViewComponent>(m_LeftSplitView)->entity1 = window;
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_LeftSplitView)->needsLayout = true;
+    }
+
+    void Editor::ShowOutline()
+    {
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id outline = m_OutlineWindow->GetWindow();
+        world->GetComponent<se::ui::components::WidgetComponent>(outline)->visibility = se::ui::Visibility::Visible;
+        world->GetComponent<se::ui::components::SplitViewComponent>(m_LeftSplitView)->entity1 = outline;
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_LeftSplitView)->needsLayout = true;
     }
 
     const ecs::Id& Editor::GetLoadedScene() const
@@ -264,6 +311,8 @@ namespace se::editor
 
     void Editor::LoadScene(const std::string& path)
     {
+        m_ModeManager.ExitAssetMode();
+
         auto world = Application::Get()->GetWorld();
         if (m_LoadedScene != ecs::InvalidEntity)
         {
@@ -345,6 +394,11 @@ namespace se::editor
 
     void Editor::Copy()
     {
+        if (m_ModeManager.GetMode().Copy())
+        {
+            return;
+        }
+
         if (GetSelectedEntity() != ecs::InvalidEntity)
         {
             m_EntityToCopy = GetSelectedEntity();
@@ -353,6 +407,11 @@ namespace se::editor
 
     void Editor::Cut()
     {
+        if (m_ModeManager.GetMode().Cut())
+        {
+            return;
+        }
+
         const ecs::Id selected = GetSelectedEntity();
         if (selected == ecs::InvalidEntity)
         {
@@ -368,6 +427,11 @@ namespace se::editor
 
     void Editor::Paste()
     {
+        if (m_ModeManager.GetMode().Paste())
+        {
+            return;
+        }
+
         auto* world = Application::Get()->GetWorld();
 
         ecs::Id newEntity = {};
@@ -403,6 +467,11 @@ namespace se::editor
 
     void Editor::Delete()
     {
+        if (m_ModeManager.GetMode().Delete())
+        {
+            return;
+        }
+
         if (m_SelectedAsset)
         {
             DeleteAsset(m_SelectedAsset);
@@ -501,7 +570,7 @@ namespace se::editor
     {
         m_FrameBuffer = render::Renderer::Get<render::Renderer>()->CreateFrameBuffer(asset::texture::Format::BGRA8, asset::texture::Format::Depth32, { x, y });
 
-        m_PrefabFrameBuffer = render::Renderer::Get<render::Renderer>()->CreateFrameBuffer(asset::texture::Format::BGRA8, asset::texture::Format::Depth32, { x, y });
+        m_AssetFrameBuffer = render::Renderer::Get<render::Renderer>()->CreateFrameBuffer(asset::texture::Format::BGRA8, asset::texture::Format::Depth32, { x, y });
     }
 
     void Editor::ToggleGameMode()
@@ -530,38 +599,18 @@ namespace se::editor
 
     void Editor::SaveAll()
     {
-        if (m_GameMode)
+        if (!m_GameMode)
         {
-            return;
+            m_ModeManager.GetMode().Save();
         }
+    }
 
-        if (GetMode() == EditorMode::Prefab)
+    void Editor::SaveLoadedScene()
+    {
+        if (m_LoadedScene != ecs::InvalidEntity)
         {
-            auto* world = Application::Get()->GetWorld();
-            ecs::Prefab& existingPrefab = *std::static_pointer_cast<ecs::Prefab>(m_EditingPrefabAsset).get();
-            ecs::Prefab newPrefab = world->CreatePrefabFromEntity(m_EditingPrefabRoot);
-            existingPrefab.m_Entities = newPrefab.m_Entities;
-            existingPrefab.m_Outline = m_OutlineWindow->GetPrefabOutline();
-            SaveAsset(m_EditingPrefabAsset);
-        }
-        else
-        {
-            if (m_LoadedScene != ecs::InvalidEntity)
-            {
-                m_OutlineWindow->StoreSceneLayout();
-                SaveScene();
-            }
-
-            if (m_SelectedAsset && m_SelectedAsset->GetReflectType() != ecs::SceneSaveData::GetReflection())
-            {
-                SaveAsset(m_SelectedAsset);
-            }
-
-            auto db = reflect::SerialiseType<geo::CollisionSettings>(&geo::CollisionSettings::Get());
-            db->Save("/config/collision_settings.sass");
-
-            auto projectDb = reflect::SerialiseType<project::ProjectSettings>(&project::ProjectSettings::Get());
-            projectDb->Save("/config/project_settings.sass");
+            m_OutlineWindow->StoreSceneLayout();
+            SaveScene();
         }
     }
 
@@ -613,24 +662,6 @@ namespace se::editor
             delete m_ProfilerWindow;
             m_ProfilerWindow = nullptr;
         }
-    }
-
-    void Editor::EditPrefab(const std::shared_ptr<asset::Asset>& asset)
-    {
-        m_Mode = EditorMode::Prefab;
-        auto* world = Application::Get()->GetWorld();
-        m_EditingPrefabRoot = world->InstantiatePrefab(GetPrefabEditorScene(), std::static_pointer_cast<ecs::Prefab>(asset)).GetEntity();
-        m_EditingPrefabAsset = asset;
-        m_OutlineWindow->ResetPrefabLayout();
-        m_OutlineWindow->RebuildOutline();
-        SelectEntity(m_EditingPrefabRoot);
-
-        auto* cameraTransform = world->GetComponent<ecs::components::TransformComponent>(m_Camera);
-        m_EditorCameraPos = cameraTransform->pos;
-        m_EditorCameraRot = cameraTransform->rot;
-
-        cameraTransform->pos = DefaultCameraPos;
-        cameraTransform->rot = DefaultCameraRot;
     }
 
     std::string Editor::DuplicateAsset(const std::shared_ptr<asset::Asset>& asset)
@@ -721,6 +752,11 @@ namespace se::editor
 
     void Editor::DeleteAsset(const std::shared_ptr<asset::Asset>& asset)
     {
+        if (m_ModeManager.GetMode().GetEditingAsset() == asset)
+        {
+            m_ModeManager.ExitAssetMode();
+        }
+
         auto& vfs = io::VFS::Get();
         if (asset->UsesMetaData())
         {
@@ -788,12 +824,18 @@ namespace se::editor
 
     void Editor::DeSelectAll()
     {
-        if (m_Mode == EditorMode::Prefab && m_SelectedEntities.empty() && !m_SelectedAsset)
+        if (m_SelectedEntities.empty() && !m_SelectedAsset && !m_SelectedSingletonComp &&
+            m_ModeManager.IsEditingAsset())
         {
-            ExitPrefabMode();
+            m_ModeManager.ExitAssetMode();
             return;
         }
 
+        ClearSelection();
+    }
+
+    void Editor::ClearSelection()
+    {
         m_SelectedEntities.clear();
         m_SelectedSingletonComp = nullptr;
         m_SelectedAsset = nullptr;
@@ -821,18 +863,6 @@ namespace se::editor
         auto planeModel = world->AddComponent<ecs::components::MeshComponent>(m_Plane);
         planeModel->model = "/engine_assets/models/plane.sass";
         planeModel->materialAsset = "/engine_assets/materials/editor_plane.sass";
-    }
-
-    void Editor::ExitPrefabMode()
-    {
-        auto* world = Application::Get()->GetWorld();
-        world->DestroyEntity(m_EditingPrefabRoot);
-        m_Mode = EditorMode::Default;
-        DeSelectAll();
-
-        auto* cameraTransform = world->GetComponent<ecs::components::TransformComponent>(m_Camera);
-        cameraTransform->pos = m_EditorCameraPos;
-        cameraTransform->rot = m_EditorCameraRot;
     }
 
     void Editor::LoadPrefs()

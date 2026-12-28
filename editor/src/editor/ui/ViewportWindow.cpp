@@ -15,6 +15,7 @@
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/geo/util/CollisionUtil.h"
 #include "engine/input/InputUtil.h"
+#include "engine/particles/components/ParticleSystemComponent.h"
 #include "engine/render/FrameBuffer.h"
 #include "engine/render/MaterialInstance.h"
 #include "engine/render/render_fwd.h"
@@ -49,32 +50,29 @@ namespace se::editor::ui
             return;
         }
 
-        if (viewportRect->rect != m_ViewportRect || editor->GetMode() != m_LastMode)
+        const bool editingAsset = editor->GetModeManager().IsEditingAsset();
+        if (viewportRect->rect != m_ViewportRect || editingAsset != m_LastEditingAsset)
         {
-            m_LastMode = editor->GetMode();
+            m_LastEditingAsset = editingAsset;
             m_OnViewportSizeChanged(viewportRect->rect.size.x, viewportRect->rect.size.y);
             auto imageComp = world->GetComponent<se::ui::components::ImageComponent>(m_Viewport);
-            switch (editor->GetMode())
-            {
-                case EditorMode::Default:
-                {
-                    const auto viewportTexture = render::Renderer::Get<render::Renderer>()->GetFrameBufferColorTexture(editor->GetFrameBuffer());
-                    imageComp->materialInstance->SetUniform("Texture", 1, &viewportTexture);
-                    break;
-                }
-                case EditorMode::Prefab:
-                    const auto viewportTexture = render::Renderer::Get<render::Renderer>()->GetFrameBufferColorTexture(editor->GetPrefabFrameBuffer());
-                    imageComp->materialInstance->SetUniform("Texture", 1, &viewportTexture);
-                    break;
-            }
+            const auto viewportTexture = render::Renderer::Get<render::Renderer>()->GetFrameBufferColorTexture(editor->GetActiveFrameBuffer());
+            imageComp->materialInstance->SetUniform("Texture", 1, &viewportTexture);
         }
         m_ViewportRect = viewportRect->rect;
 
-        if (m_ShouldToggleGameMode)
+        if (m_PlayPressed)
         {
-            editor->ToggleGameMode();
+            editor->GetModeManager().GetMode().OnPlayPressed();
             UpdatePlayButtonTexture();
-            m_ShouldToggleGameMode = false;
+            UpdatePauseButtonTexture();
+            m_PlayPressed = false;
+        }
+
+        if (const bool paused = editor->GetModeManager().GetMode().IsPaused(); paused != m_LastPaused)
+        {
+            m_LastPaused = paused;
+            UpdatePauseButtonTexture();
         }
 
         HandleDragDrop();
@@ -153,15 +151,9 @@ namespace se::editor::ui
         playButton->image = "/engine_assets/textures/editor_play.sass";
         playButton->pressedImage = "/engine_assets/textures/editor_play_pressed.sass";
         playButton->hoveredImage = "/engine_assets/textures/editor_play_hovered.sass";
-        playButton->onReleased.Subscribe([this, world](input::MouseButton, bool)
+        playButton->onReleased.Subscribe([this](input::MouseButton, bool)
         {
-            if (world->Paused())
-            {
-                world->TogglePause();
-                UpdatePauseButtonTexture();
-            }
-
-            m_ShouldToggleGameMode = true;
+            m_PlayPressed = true;
         });
         world->AddChild(playPauseBg, m_PlayButton);
 
@@ -176,16 +168,9 @@ namespace se::editor::ui
         pauseButton->image = "/engine_assets/textures/editor_pause.sass";
         pauseButton->pressedImage = "/engine_assets/textures/editor_pause_pressed.sass";
         pauseButton->hoveredImage = "/engine_assets/textures/editor_pause_hovered.sass";
-        pauseButton->onReleased.Subscribe([this, world](input::MouseButton, bool)
+        pauseButton->onReleased.Subscribe([](input::MouseButton, bool)
         {
-            auto editor = Application::Get()->GetEditor();
-            if (!world->Paused() && !editor->InGameMode())
-            {
-                return;
-            }
-
-            world->TogglePause();
-            UpdatePauseButtonTexture();
+            Application::Get()->GetEditor()->GetModeManager().GetMode().OnPausePressed();
         });
         world->AddChild(playPauseBg, m_PauseButton);
 
@@ -242,7 +227,8 @@ namespace se::editor::ui
         auto* viewportRect = world->GetComponent<se::ui::components::RectTransformComponent>(m_Viewport);
 
         auto* dragDropState = world->GetSingletonComponent<singleton_components::DragDropStateComponent>();
-        if (!dragDropState->dragDropAsset)
+        if (!dragDropState->dragDropAsset ||
+            (editor->GetModeManager().IsEditingAsset() && !editor->GetModeManager().IsEditingPrefab()))
         {
             return;
         }
@@ -256,6 +242,12 @@ namespace se::editor::ui
                 if (dragDropState->dragDropAsset->GetReflectType() == reflect::TypeResolver<ecs::Prefab>::Get())
                 {
                     entity = world->InstantiatePrefab(editor->GetLoadedScene(), std::static_pointer_cast<ecs::Prefab>(dragDropState->dragDropAsset)).GetEntity();
+                }
+                else if (dragDropState->dragDropAsset->GetReflectType() == reflect::TypeResolver<particles::ParticleSystem>::Get())
+                {
+                    entity = world->CreateEntity(editor->GetLoadedScene(), dragDropState->dragDropAsset->GetName());
+                    world->AddComponent<particles::components::ParticleSystemComponent>(entity)->system = dragDropState->dragDropAsset->m_Path;
+                    world->AddComponent<ecs::components::TransformComponent>(entity);
                 }
                 else if (dragDropState->dragDropAsset->GetReflectType() == reflect::TypeResolver<asset::Model>::Get())
                 {
@@ -342,7 +334,7 @@ namespace se::editor::ui
     void ViewportWindow::UpdatePauseButtonTexture() const
     {
         auto world = Application::Get()->GetWorld();
-        if (world->Paused())
+        if (Application::Get()->GetEditor()->GetModeManager().GetMode().IsPaused())
         {
             auto pauseButton = world->GetComponent<se::ui::components::ButtonComponent>(m_PauseButton);
             pauseButton->image = "/engine_assets/textures/editor_pause_active.sass";

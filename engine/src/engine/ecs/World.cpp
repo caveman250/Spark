@@ -952,7 +952,7 @@ namespace se::ecs
         {
             m_EntitiesChangedThisFrame = true;
         }
-        if (!unlink && scene != editor->GetPrefabEditorScene())
+        if (!unlink && scene != editor->GetModeManager().GetAssetScene())
 #endif
         {
             RenameEntity(ret.entity, prefab.GetName());

@@ -33,6 +33,13 @@ namespace se::editor
         }
     }
 
+    void Transactions::DiscardFrom(const size_t position)
+    {
+        auto lock = std::lock_guard(m_Mutex);
+        m_TransactionIndex = std::min(position, m_TransactionIndex);
+        InvalidateFrom(m_TransactionIndex);
+    }
+
     void Transactions::InvalidateFrom(const size_t i)
     {
         if (i < m_Transactions.size())

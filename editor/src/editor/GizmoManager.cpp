@@ -463,8 +463,8 @@ namespace se::editor
             return false;
         }
 
-        const bool inPrefabScene = *entity.scene == editor->GetPrefabEditorScene();
-        if (*entity.scene == editor->GetEditorScene() || inPrefabScene != (editor->GetMode() == EditorMode::Prefab))
+        const bool inPrefabScene = *entity.scene == editor->GetModeManager().GetAssetScene();
+        if (*entity.scene == editor->GetEditorScene() || inPrefabScene != (editor->GetModeManager().IsEditingAsset()))
         {
             return false;
         }

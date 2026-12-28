@@ -81,13 +81,13 @@ namespace se::editor::ui::properties
         std::function cb = [this](std::string newVal)
         {
             S oldVal = *m_Value;
-            Transactions::Get()->PushAction([this, newVal]()
+            Transactions::Get()->PushAction([value = m_Value, newVal]()
             {
-                *m_Value = newVal.data();
+                *value = newVal.data();
             },
-            [oldVal, this]()
+            [value = m_Value, oldVal]()
             {
-                *m_Value = oldVal;
+                *value = oldVal;
             });
         };
         editText.text->onComitted.Subscribe(std::move(cb));

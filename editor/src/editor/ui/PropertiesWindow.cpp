@@ -151,7 +151,7 @@ namespace se::editor::ui
             world->AddChild(m_ScrollBoxContent, textEntity);
         }
 
-        bool isPrefabReference = bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity) && m_Editor->GetMode() != EditorMode::Prefab;
+        bool isPrefabReference = bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity) && !m_Editor->GetModeManager().IsEditingPrefab();
 
         for (auto component : selectedEntityRecord.archetype->typeVector)
         {

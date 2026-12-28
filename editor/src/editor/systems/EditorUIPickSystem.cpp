@@ -122,8 +122,8 @@ namespace se::editor::systems
             for (size_t i = 0; i < entities.size(); ++i)
             {
                 const auto& entity = entities[i];
-                const bool inPrefabScene = *entity.scene == editor->GetPrefabEditorScene();
-                if (*entity.scene == editor->GetEditorScene() || inPrefabScene != (editor->GetMode() == EditorMode::Prefab))
+                const bool inPrefabScene = *entity.scene == editor->GetModeManager().GetAssetScene();
+                if (*entity.scene == editor->GetEditorScene() || inPrefabScene != (editor->GetModeManager().IsEditingAsset()))
                 {
                     continue;
                 }

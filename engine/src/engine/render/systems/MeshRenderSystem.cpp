@@ -88,12 +88,7 @@ namespace se::render::systems
 
                     size_t baseRenderGroup = defaultRenderGroup;
 #if SPARK_EDITOR
-                    const ecs::Id& scene = *entities[i].scene;
-                    if (scene == editor->GetPrefabEditorScene() ||
-                        (scene == editor->GetEditorScene() && editor->GetMode() == editor::EditorMode::Prefab))
-                    {
-                        baseRenderGroup = editor->GetPrefabRenderGroup();
-                    }
+                    baseRenderGroup = editor->GetRenderGroupForScene(*entities[i].scene);
 #endif
                     if (meshComp.renderLayer != 0)
                     {

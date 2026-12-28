@@ -49,7 +49,7 @@ namespace se::ecs
         {
             return true;
         }
-        bool isPrefabReference = bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity) && editor->GetMode() != editor::EditorMode::Prefab;
+        bool isPrefabReference = bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity) && !editor->GetModeManager().IsEditingPrefab();
         return isPrefabReference && !world->HasComponent<components::RootComponent>(entity);
 #else
         return false;

@@ -33,6 +33,9 @@ namespace se::editor
         void Undo();
         void Redo();
 
+        size_t GetPosition() const { return m_TransactionIndex; }
+        void DiscardFrom(size_t position);
+
     private:
         void InvalidateFrom(size_t i);
 

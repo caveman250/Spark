@@ -13,6 +13,7 @@
 #include "engine/asset/texture/Texture.h"
 #include "engine/ecs/SceneSaveData.h"
 #include "engine/input/InputComponent.h"
+#include "engine/particles/ParticleSystem.h"
 #include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
@@ -58,6 +59,7 @@ namespace se::editor::ui::properties
     SPARK_INSTANTIATE_TEMPLATE(AssetReferenceEditor, asset::Font);
     SPARK_INSTANTIATE_TEMPLATE(AssetReferenceEditor, ecs::SceneSaveData)
     SPARK_INSTANTIATE_TEMPLATE(AssetReferenceEditor, render::Material)
+    SPARK_INSTANTIATE_TEMPLATE(AssetReferenceEditor, particles::ParticleSystem)
 
     template<typename T>
     void AssetReferenceEditor<T>::SetValue(void* value,
