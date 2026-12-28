@@ -21,6 +21,9 @@ namespace se::render
     private:
         UniformStorage m_Uniforms;
         LightSetup m_CachedLightSetup = {};
+#if SPARK_EDITOR
+        uint32_t m_MaterialGeneration = 0;
+#endif
         std::shared_ptr<MaterialInstancePlatformResources> m_PlatformResources = nullptr;
     };
 }

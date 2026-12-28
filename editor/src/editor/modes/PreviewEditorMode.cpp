@@ -107,7 +107,13 @@ namespace se::editor::modes
 
         scene.camera.pos = camera->pos;
         scene.camera.view = camera->view;
-        scene.camera.proj = math::Perspective(math::Radians(45.f), static_cast<float>(viewport.x) / static_cast<float>(viewport.y), 0.1f, farPlane);
+        const float aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
+        float fov = math::Radians(45.f);
+        if (aspect < 1.f)
+        {
+            fov = 2.f * std::atan(std::tan(fov * 0.5f) / aspect);
+        }
+        scene.camera.proj = math::Perspective(fov, aspect, 0.1f, farPlane);
     }
 
     void PreviewEditorMode::Rebuild()

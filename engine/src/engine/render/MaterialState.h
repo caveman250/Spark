@@ -29,6 +29,11 @@ namespace se::render
         ~MaterialState();
 
         void Bind(const VertexBuffer& vb);
+#if SPARK_EDITOR
+        std::string Compile(const VertexBuffer& vb);
+        bool CanDraw() const;
+        uint32_t GetGeneration() const { return m_Generation; }
+#endif
         void SetDesc(const MaterialDesc& desc) { m_Desc = desc; }
         void SetRenderState(const RenderState& renderState) { m_Desc.renderState = renderState; }
 
@@ -54,9 +59,16 @@ namespace se::render
 
         void SelectVariant(const LightSetup& lightSetup);
         void CreatePlatformResources(const VertexBuffer& vb);
+#if SPARK_EDITOR
+        void CheckShaderRevisions();
+#endif
 
         MaterialDesc m_Desc = {};
         std::map<LightCounts, Variant> m_Variants = {};
         Variant* m_Variant = nullptr;
+#if SPARK_EDITOR
+        uint32_t m_ShaderRevision = 0;
+        uint32_t m_Generation = 0;
+#endif
     };
 }

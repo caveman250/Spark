@@ -26,7 +26,10 @@ namespace se::render::metal
     {
         auto renderer = Renderer::Get<MetalRenderer>();
         auto commandEncoder = (id<MTLRenderCommandEncoder>)renderer->GetCurrentCommandEncoder();
-        [commandEncoder setRenderPipelineState:m_RenderPipelineState];
+        if (m_RenderPipelineState)
+        {
+            [commandEncoder setRenderPipelineState:m_RenderPipelineState];
+        }
     }
 
     void MaterialPlatformResources::CreatePlatformResources(const std::string& vert,
@@ -39,14 +42,28 @@ namespace se::render::metal
 
         auto device = Renderer::Get<metal::MetalRenderer>()->GetDevice();
 
+#if SPARK_EDITOR
+        m_CompileError.clear();
+#endif
+        const auto fail = [&](NSError* error)
+        {
+            const std::string message = error ? [[error localizedDescription] UTF8String] : "Unknown Metal error";
+            debug::Log::Error("Failed to compile shader!\nError(s):\n{}", message);
+#if SPARK_EDITOR
+            m_CompileError = message;
+#else
+            SPARK_ASSERT(false);
+#endif
+        };
+
         NSError* error = nullptr;
         id<MTLLibrary> vertLibrary = [device newLibraryWithSource:[[NSString alloc] initWithUTF8String:vert.c_str()]
                                             options:nullptr
                                             error:&error];
         if (!vertLibrary)
         {
-            debug::Log::Error("Failed to compile shader!\nShader Text:\n{}\nError(s):\n{}", vert.c_str(), [[error localizedDescription] UTF8String]);
-            SPARK_ASSERT(false);
+            fail(error);
+            return;
         }
 
         id<MTLLibrary> fragLibrary = [device newLibraryWithSource:[[NSString alloc] initWithUTF8String:frag.c_str()]
@@ -54,8 +71,9 @@ namespace se::render::metal
                                                             error:&error];
         if (!fragLibrary)
         {
-            debug::Log::Error("Failed to compile shader!\nShader Text:\n{}\nError(s):\n{}", frag.c_str(), [[error localizedDescription] UTF8String]);
-            SPARK_ASSERT(false);
+            fail(error);
+            [vertLibrary release];
+            return;
         }
 
         id<MTLFunction> vertexFn = [vertLibrary newFunctionWithName:[[NSString alloc] initWithUTF8String:"vertexMain"]];
@@ -88,11 +106,15 @@ namespace se::render::metal
             [desc setDepthAttachmentPixelFormat:MTLPixelFormatInvalid];
         }
 
-        m_RenderPipelineState = [device newRenderPipelineStateWithDescriptor:desc error:&error];
-        if (!m_RenderPipelineState)
+        id<MTLRenderPipelineState> pipelineState = [device newRenderPipelineStateWithDescriptor:desc error:&error];
+        if (pipelineState)
         {
-            debug::Log::Error([[error localizedDescription] UTF8String]);
-            SPARK_ASSERT(false);
+            [m_RenderPipelineState release];
+            m_RenderPipelineState = pipelineState;
+        }
+        else
+        {
+            fail(error);
         }
 
         [vertexFn release];

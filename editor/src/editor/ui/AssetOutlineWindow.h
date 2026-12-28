@@ -9,6 +9,7 @@ namespace se::editor::ui
     {
         std::string name;
         std::vector<AssetOutlineItem> children = {};
+        std::function<void()> onSelected = {};
     };
 
     class AssetOutlineWindow : public ToolWindow
@@ -31,6 +32,7 @@ namespace se::editor::ui
 
         std::function<void()> m_OnClose = {};
         std::optional<AssetOutlineItem> m_PendingRoot = {};
+        std::optional<AssetOutlineItem> m_Root = {};
         ecs::Id m_Window = {};
         ecs::Id m_TreeView = {};
         ecs::Id m_RootNode = ecs::InvalidEntity;

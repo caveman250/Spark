@@ -13,6 +13,10 @@ namespace se::render
         static std::shared_ptr<MaterialPlatformResources> Create();
         virtual ~MaterialPlatformResources() = default;
         virtual void Bind() = 0;
+#if SPARK_EDITOR
+        virtual bool HasPipeline() const { return true; }
+        virtual std::string GetCompileError() const { return {}; }
+#endif
         virtual void CreatePlatformResources(const std::string& vert,
             const std::string& frag,
             const RenderState& rs,

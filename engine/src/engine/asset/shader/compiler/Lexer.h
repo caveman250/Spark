@@ -10,8 +10,12 @@ namespace se::asset::shader::compiler
     {
     public:
         explicit Lexer(const std::string& filePath);
+#if SPARK_EDITOR
+        static Lexer FromSource(std::string source);
+#endif
 
         bool Finished() const { return !CanPeekChar(); }
+        uint32_t GetLine() const { return m_CurrLine; }
 
         std::variant<Token, std::string> PeekToken(int offset = 0);
         std::variant<Token, std::string> PeekTokenAt(int n);
@@ -20,6 +24,10 @@ namespace se::asset::shader::compiler
         int GetCharIndex() const { return m_CharIdx; }
         void SetCharIndex(const int charIndex) { m_CharIdx = charIndex; }
     private:
+#if SPARK_EDITOR
+        Lexer() = default;
+
+#endif
         bool CanPeekChar() const;
         char PeekChar() const;
         bool CanPeekChar(int n) const;

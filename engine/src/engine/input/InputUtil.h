@@ -26,6 +26,8 @@ namespace se::input
 
         static bool IsMouseButtonDown(const InputComponent* input, MouseButton button);
 
+        static char GetCharForKey(Key key, const InputComponent* input);
+
     private:
         static void ConsumeKeyEvent(InputComponent* input, int index);
         static void ConsumeMouseEvent(InputComponent* input, int index);

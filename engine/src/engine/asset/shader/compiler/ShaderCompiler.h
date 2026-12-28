@@ -24,6 +24,9 @@ namespace se::asset::shader
     {
     public:
         static std::optional<Shader> CompileShader(const std::string& filePath);
+#if SPARK_EDITOR
+        static std::optional<Shader> CompileShaderSource(const std::string& source, std::string& outError);
+#endif
         static std::vector<std::pair<std::string, ast::Variable>> GatherUsedUniforms(const std::vector<std::shared_ptr<Shader>>& shaderAssets);
         static std::optional<std::string> GeneratePlatformShader(const std::vector<std::shared_ptr<Shader>>& shaderAssets,
                                                                     const ShaderSettings& settings,

@@ -15,22 +15,48 @@
 
 namespace se::asset::shader
 {
+    static std::optional<Shader> Parse(compiler::Lexer lexer, std::string& outError)
+    {
+        try
+        {
+            compiler::Parser parser(std::move(lexer));
+            auto result = parser.Parse();
+            if (const auto* parseError = std::get_if<compiler::ParseError>(&result))
+            {
+                outError = parseError->line == 0
+                    ? parseError->error
+                    : std::format("line:{} pos:{}: {}", parseError->line, parseError->pos, parseError->error);
+                return std::nullopt;
+            }
+            return std::get<Shader>(result);
+        }
+        catch (const std::exception& exception)
+        {
+            outError = std::format("Invalid number: {}", exception.what());
+            return std::nullopt;
+        }
+    }
+
     std::optional<Shader> ShaderCompiler::CompileShader(const std::string& filePath)
     {
         debug::Log::Info("Compiling shader: {0}", filePath.c_str());
-        const compiler::Lexer lexer(filePath);
-        compiler::Parser parser(lexer);
-        auto result = parser.Parse();
-        if (std::holds_alternative<compiler::ParseError>(result))
+        std::string error;
+        auto shader = Parse(compiler::Lexer(filePath), error);
+        if (!shader)
         {
-            auto parseError = std::get<compiler::ParseError>(result);
-            debug::Log::Error("Shader Compile Error - {0} - line:{1} pos:{2}: {3}", filePath, parseError.line,
-                                    parseError.pos, parseError.error);
+            debug::Log::Error("Shader Compile Error - {0} - {1}", filePath, error);
             return std::nullopt;
         }
         debug::Log::Info("Success");
-        return std::get<Shader>(result);
+        return shader;
     }
+
+#if SPARK_EDITOR
+    std::optional<Shader> ShaderCompiler::CompileShaderSource(const std::string& source, std::string& outError)
+    {
+        return Parse(compiler::Lexer::FromSource(source), outError);
+    }
+#endif
 
     std::vector<std::pair<std::string, ast::Variable>> ShaderCompiler::GatherUsedUniforms(const std::vector<std::shared_ptr<Shader>>& shaderAssets)
     {

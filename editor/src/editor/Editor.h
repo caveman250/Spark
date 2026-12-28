@@ -87,6 +87,9 @@ namespace se::editor
         void ShowLeftPanel(const ecs::Id& window);
         void ShowOutline();
         void HideLeftPanel();
+        // The viewport must be inside the left split view.
+        void ShowViewportDocument(const ecs::Id& window);
+        void HideViewportDocument();
         ui::OutlineWindow& GetOutlineWindow() const { return *m_OutlineWindow; }
         void SaveLoadedScene();
         se::ui::Rect GetViewportRect() const { return m_ViewportWindow ? m_ViewportWindow->GetViewportScreenspaceRect() : se::ui::Rect{}; }
@@ -140,6 +143,9 @@ namespace se::editor
         ecs::Id m_LeftSplitView = ecs::InvalidEntity;
         ecs::Id m_LeftPanel = ecs::InvalidEntity;
         ecs::Id m_ContentSplitView = ecs::InvalidEntity;
+        ecs::Id m_ViewportSplitView = ecs::InvalidEntity;
+        ecs::Id m_ViewportDocument = ecs::InvalidEntity;
+        float m_DocumentSliderPos = 0.45f;
         bool m_LeftPanelHidden = false;
         ecs::Id m_Plane = ecs::InvalidEntity;
 

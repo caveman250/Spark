@@ -33,6 +33,7 @@ namespace se::render
         asset::texture::Format GetColorFormat() const { return m_ColorFormat; }
         asset::texture::Format GetDepthFormat() const { return m_DepthFormat; }
 
+        MaterialDesc CreateDesc();
         const MaterialStateHandle& GetStateHandle();
         void PushState();
 
@@ -63,7 +64,6 @@ namespace se::render
         SPARK_MEMBER(Serialized)
         asset::texture::Format m_DepthFormat = asset::texture::Format::Depth32;
 
-        MaterialDesc CreateDesc();
 
         MaterialStateHandle m_State = {};
     };

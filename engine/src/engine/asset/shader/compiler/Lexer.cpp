@@ -10,8 +10,22 @@ namespace se::asset::shader::compiler
         m_Code = io::VFS::Get().ReadText(filePath).data();
     }
 
+#if SPARK_EDITOR
+    Lexer Lexer::FromSource(std::string source)
+    {
+        Lexer lexer;
+        lexer.m_Code = std::move(source);
+        return lexer;
+    }
+#endif
+
     std::variant<Token, std::string> Lexer::PeekToken(int offset)
     {
+        if (!CanPeekChar(offset))
+        {
+            return "Unexpected end of file";
+        }
+
         switch (char c = PeekChar(offset))
         {
             case '\"':
@@ -28,6 +42,7 @@ namespace se::asset::shader::compiler
             case '9':
                 return ProcessNumericLiteral(offset);
             case ' ':
+            case '\r':
                 offset += ConsumeWhitespace(offset);
                 return PeekToken(offset);
             case '{':
@@ -129,7 +144,6 @@ namespace se::asset::shader::compiler
                 }
                 return PeekToken(offset);
             default:
-                SPARK_ASSERT(false);
                 return std::format("Unrecognized character: {}", c);
         }
     }

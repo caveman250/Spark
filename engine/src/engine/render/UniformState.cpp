@@ -25,6 +25,18 @@ namespace se::render
         material.Bind(vb);
 
         const bool lit = material.GetRenderState().lit;
+#if SPARK_EDITOR
+        if (m_MaterialGeneration != material.GetGeneration())
+        {
+            if (m_PlatformResources)
+            {
+                m_PlatformResources->DestroyPlatformResources();
+                m_PlatformResources.reset();
+            }
+            m_MaterialGeneration = material.GetGeneration();
+        }
+#endif
+
         if (lit && material.GetCachedLightSetup() != m_CachedLightSetup)
         {
             if (m_PlatformResources)

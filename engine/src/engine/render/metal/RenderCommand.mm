@@ -42,6 +42,12 @@ namespace se::render::commands
         const auto vertBuffer = renderer->Resolve(m_VertBuffer);
         const auto indexBuffer = renderer->Resolve(m_IndexBuffer);
         m_UniformState->Bind(*m_MaterialState, *vertBuffer);
+#if SPARK_EDITOR
+        if (!m_MaterialState->CanDraw())
+        {
+            return;
+        }
+#endif
         vertBuffer->Bind();
 
         id<MTLRenderCommandEncoder> commandEncoder = static_cast<id<MTLRenderCommandEncoder>>(Renderer::Get<metal::MetalRenderer>()->GetCurrentCommandEncoder());
@@ -75,6 +81,12 @@ namespace se::render::commands
         const auto vertBuffer = renderer->Resolve(m_VertBuffer);
         const auto indexBuffer = renderer->Resolve(m_IndexBuffer);
         m_UniformState->Bind(*m_MaterialState, *vertBuffer);
+#if SPARK_EDITOR
+        if (!m_MaterialState->CanDraw())
+        {
+            return;
+        }
+#endif
         vertBuffer->Bind();
 
         id<MTLRenderCommandEncoder> commandEncoder = static_cast<id<MTLRenderCommandEncoder>>(Renderer::Get<metal::MetalRenderer>()->GetCurrentCommandEncoder());

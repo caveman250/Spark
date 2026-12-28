@@ -35,6 +35,9 @@ namespace se::render
         }
 
         renderer->SetBoundMaterial(this);
+#if SPARK_EDITOR
+        CheckShaderRevisions();
+#endif
 
         if (m_Desc.renderState.lit)
         {
@@ -72,6 +75,67 @@ namespace se::render
 
         m_Variant->platformResources->Bind();
     }
+
+#if SPARK_EDITOR
+    bool MaterialState::CanDraw() const
+    {
+        return m_Variant->platformResources->HasPipeline();
+    }
+
+    void MaterialState::CheckShaderRevisions()
+    {
+        uint32_t revision = 0;
+        for (const auto* shaders : { &m_Desc.vertShaders, &m_Desc.fragShaders })
+        {
+            for (const auto& shader : *shaders)
+            {
+                revision += shader->GetRevision();
+            }
+        }
+
+        if (revision == m_ShaderRevision)
+        {
+            return;
+        }
+
+        m_ShaderRevision = revision;
+        m_Generation++;
+        for (auto& variant : m_Variants | std::views::values)
+        {
+            variant.created = false;
+        }
+    }
+
+    std::string MaterialState::Compile(const VertexBuffer& vb)
+    {
+        for (const auto* shaders : { &m_Desc.vertShaders, &m_Desc.fragShaders })
+        {
+            for (const auto& shader : *shaders)
+            {
+                for (const auto& name : shader->GetSettingVariables() | std::views::keys)
+                {
+                    const bool isLightCount = m_Desc.renderState.lit &&
+                        (name == "numDirLights" || name == "numPointLights" || name == "numSpotLights" || name == "numRectLights");
+                    if (!isLightCount && !m_Desc.shaderSettings.HasDefinition(name))
+                    {
+                        return std::format("The material has no value for the setting '{}'", name);
+                    }
+                }
+            }
+        }
+
+        if (m_Desc.renderState.lit)
+        {
+            SelectVariant({});
+        }
+        CreatePlatformResources(vb);
+        if (auto error = m_Variant->platformResources->GetCompileError(); !error.empty())
+        {
+            return error;
+        }
+        return m_Variant->created ? std::string{} : "Failed to generate the platform shader, see the log";
+    }
+#endif
 
     void MaterialState::SelectVariant(const LightSetup& lightSetup)
     {
@@ -118,6 +182,14 @@ namespace se::render
             return;
         }
 
+        m_Variant->platformResources->CreatePlatformResources(vert.value(), frag.value(), m_Desc.renderState, m_Desc.colorFormat, m_Desc.depthFormat);
+#if SPARK_EDITOR
+        if (!m_Variant->platformResources->GetCompileError().empty())
+        {
+            return;
+        }
+#endif
+
         m_Variant->vertUniforms = context.vertShader->GetUniformVariables();
         m_Variant->fragUniforms = context.fragShader->GetUniformVariables();
         m_Variant->sharedLayoutKey.clear();
@@ -129,7 +201,6 @@ namespace se::render
             }
         }
 
-        m_Variant->platformResources->CreatePlatformResources(vert.value(), frag.value(), m_Desc.renderState, m_Desc.colorFormat, m_Desc.depthFormat);
         m_Variant->created = true;
     }
 }

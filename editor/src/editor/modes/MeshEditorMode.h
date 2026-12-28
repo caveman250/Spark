@@ -11,7 +11,7 @@ namespace se::editor::modes
 
     protected:
         std::optional<render::preview::PreviewScene> CreateScene() override;
-        std::optional<ui::AssetOutlineItem> CreateOutline() const override;
+        std::optional<ui::AssetOutlineItem> CreateOutline() override;
         math::Vec3 GetCameraPos() const override;
         math::Vec3 GetCameraRot() const override;
 

@@ -316,6 +316,51 @@ namespace se::editor
         world->GetComponent<se::ui::components::RectTransformComponent>(m_ContentSplitView)->needsLayout = true;
     }
 
+    void Editor::ShowViewportDocument(const ecs::Id& window)
+    {
+        if (m_ViewportDocument != ecs::InvalidEntity)
+        {
+            return;
+        }
+
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id viewport = m_ViewportWindow->GetWindow();
+        world->RemoveChild(m_LeftSplitView, viewport);
+        m_ViewportDocument = window;
+        m_ViewportSplitView = se::ui::util::AddSplitView(m_EditorScene,
+            viewport,
+            window,
+            se::ui::components::SplitViewDirection::Horizontal,
+            m_DocumentSliderPos,
+            [this](float val)
+            {
+                m_DocumentSliderPos = val;
+            });
+        world->AddChild(m_LeftSplitView, m_ViewportSplitView);
+        world->GetComponent<se::ui::components::SplitViewComponent>(m_LeftSplitView)->entity2 = m_ViewportSplitView;
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_LeftSplitView)->needsLayout = true;
+    }
+
+    void Editor::HideViewportDocument()
+    {
+        if (m_ViewportDocument == ecs::InvalidEntity)
+        {
+            return;
+        }
+
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id viewport = m_ViewportWindow->GetWindow();
+        world->RemoveChild(m_ViewportSplitView, viewport);
+        world->RemoveChild(m_ViewportSplitView, m_ViewportDocument);
+        world->RemoveChild(m_LeftSplitView, m_ViewportSplitView);
+        world->DestroyEntity(m_ViewportSplitView);
+        world->AddChild(m_LeftSplitView, viewport);
+        world->GetComponent<se::ui::components::SplitViewComponent>(m_LeftSplitView)->entity2 = viewport;
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_LeftSplitView)->needsLayout = true;
+        m_ViewportSplitView = ecs::InvalidEntity;
+        m_ViewportDocument = ecs::InvalidEntity;
+    }
+
     void Editor::ShowOutline()
     {
         auto* world = Application::Get()->GetWorld();

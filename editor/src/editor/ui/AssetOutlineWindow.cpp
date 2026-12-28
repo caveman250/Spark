@@ -51,10 +51,21 @@ namespace se::editor::ui
     {
         Application::Get()->GetWorld()->DestroyEntity(m_Window);
         m_RootNode = ecs::InvalidEntity;
+        m_Root.reset();
+    }
+
+    static bool HasSameNames(const AssetOutlineItem& a, const AssetOutlineItem& b)
+    {
+        return a.name == b.name && std::ranges::equal(a.children, b.children, HasSameNames);
     }
 
     void AssetOutlineWindow::SetRoot(const AssetOutlineItem& root)
     {
+        if (m_Root && HasSameNames(*m_Root, root))
+        {
+            return;
+        }
+        m_Root = root;
         m_PendingRoot = root;
     }
 
@@ -89,6 +100,10 @@ namespace se::editor::ui
         };
         const auto node = se::ui::util::InsertTreeNode(params);
         node.text->text = item.name;
+        if (item.onSelected)
+        {
+            node.treeNode->onSelected.Subscribe([onSelected = item.onSelected]() { onSelected(); });
+        }
         if (parent == m_TreeView)
         {
             m_RootNode = node.entity;

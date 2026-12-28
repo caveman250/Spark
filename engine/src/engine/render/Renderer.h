@@ -129,6 +129,10 @@ namespace se::render
         UniformsHandle CreateUniforms(const UniformStorage& uniforms);
 
         void UpdateMaterialState(const MaterialStateHandle& material, MaterialDesc desc);
+#if SPARK_EDITOR
+        // Blocks until the renderer is idle.
+        std::string ValidateMaterial(const MaterialDesc& desc, const VertexBufferHandle& vertexBuffer);
+#endif
         void SetMaterialRenderState(const MaterialStateHandle& material, const RenderState& renderState);
         void SetUniforms(const UniformsHandle& uniforms, const UniformStorage& values);
         template <typename T>

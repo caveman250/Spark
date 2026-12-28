@@ -13,11 +13,20 @@ namespace se::ui::components
 namespace se::asset
 {
     class Font;
+    struct CharData;
 }
 
 namespace se::ui::util
 {
     asset::StaticMesh CreateRectMesh(const Rect& rect);
+
+    void CreateCharMesh(const asset::CharData& charData,
+                        const math::IntVec2& cursorPos,
+                        asset::StaticMesh& mesh,
+                        uint32_t& indexOffset,
+                        int fontSize,
+                        float scale,
+                        std::optional<math::Vec2>& offset);
 
     struct TextMeshParams
     {

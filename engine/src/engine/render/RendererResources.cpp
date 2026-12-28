@@ -3,6 +3,7 @@
 #include "FrameBuffer.h"
 #include "IndexBuffer.h"
 #include "MaterialPlatformResources.h"
+#include "MaterialState.h"
 #include "TextureResource.h"
 #include "UniformState.h"
 #include "VertexBuffer.h"
@@ -92,6 +93,21 @@ namespace se::render
             Resolve(material)->SetDesc(desc);
         });
     }
+
+#if SPARK_EDITOR
+    std::string Renderer::ValidateMaterial(const MaterialDesc& desc, const VertexBufferHandle& vertexBuffer)
+    {
+        WaitForIdle();
+        const auto buffer = Resolve(vertexBuffer);
+        if (!buffer)
+        {
+            return "No mesh to compile the material against";
+        }
+
+        MaterialState state(desc, MaterialPlatformResources::Create());
+        return state.Compile(*buffer);
+    }
+#endif
 
     void Renderer::SetMaterialRenderState(const MaterialStateHandle& material, const RenderState& renderState)
     {

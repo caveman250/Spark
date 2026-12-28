@@ -12,6 +12,10 @@ namespace se::render::metal
     {
     public:
         void Bind() override;
+#if SPARK_EDITOR
+        bool HasPipeline() const override { return m_RenderPipelineState != nullptr; }
+        std::string GetCompileError() const override { return m_CompileError; }
+#endif
         void CreatePlatformResources(const std::string& vert,
             const std::string& frag,
             const RenderState& rs,
@@ -20,6 +24,9 @@ namespace se::render::metal
         void DestroyPlatformResources() override;
 
     private:
+#if SPARK_EDITOR
+        std::string m_CompileError = {};
+#endif
         void ApplyDepthStencil(const RenderState& rs) override;
         void ApplyBlendMode(BlendMode src, BlendMode dest) override;
         void ApplyCullMode(CullMode cull) override;

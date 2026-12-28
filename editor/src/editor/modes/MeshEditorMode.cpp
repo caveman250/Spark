@@ -70,7 +70,7 @@ namespace se::editor::modes
         return scene;
     }
 
-    std::optional<ui::AssetOutlineItem> MeshEditorMode::CreateOutline() const
+    std::optional<ui::AssetOutlineItem> MeshEditorMode::CreateOutline()
     {
         const auto& mesh = GetMesh();
         ui::AssetOutlineItem root = { .name = m_Asset->GetName() };

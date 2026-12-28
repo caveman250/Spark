@@ -150,6 +150,11 @@ namespace se::asset
         bool HasUniform(const std::string& name, const shader::ast::Variable& type);
         bool HasSetting(const std::string& name, const shader::ast::Variable& type);
 
+#if SPARK_EDITOR
+        uint32_t GetRevision() const { return m_Revision; }
+        void IncrementRevision() { m_Revision++; }
+
+#endif
         void SetType(ShaderType type) { m_Type = type; }
         ShaderType GetType() const { return m_Type; }
 
@@ -176,6 +181,9 @@ namespace se::asset
         std::vector<std::shared_ptr<shader::ast::ASTNode>> m_AstNodes;
 
         std::vector<AstScope> m_ScopeStack;
+#if SPARK_EDITOR
+        uint32_t m_Revision = 0;
+#endif
 
         SPARK_MEMBER(Serialized)
         std::map<std::string, SerializedVariable> m_Uniforms;

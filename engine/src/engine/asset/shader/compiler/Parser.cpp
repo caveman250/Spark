@@ -95,14 +95,18 @@ namespace se::asset::shader::compiler
                     }
                     break;
                 default:
-                    SPARK_ASSERT(false);
-                    break;
+                    return ParseError{token.line, token.pos, std::format("Unexpected token {}", token.value)};
                 }
             }
-            else
+            else if (!m_Lexer.Finished())
             {
-                debug::Log::Error(std::get<std::string>(nextToken));
+                return ParseError{m_Lexer.GetLine(), 0, std::get<std::string>(nextToken)};
             }
+        }
+
+        if (m_Shader.ScopeDepth() > 0)
+        {
+            return ParseError{0, 0, "Missing closing '}'"};
         }
 
         return m_Shader;
@@ -769,7 +773,6 @@ namespace se::asset::shader::compiler
         }
 
         outError = {token.line, token.pos, std::format("Unexpected token {}", token.value)};
-        SPARK_ASSERT(false);
         return false;
     }
 
@@ -809,6 +812,11 @@ namespace se::asset::shader::compiler
     {
         if (token.value == "}")
         {
+            if (m_Shader.ScopeDepth() == 0)
+            {
+                outError = {token.line, token.pos, "Unexpected '}'"};
+                return false;
+            }
             m_Shader.PopScope();
             return true;
         }
@@ -902,6 +910,15 @@ namespace se::asset::shader::compiler
 
         if (!ExpectAndConsume({TokenType::Syntax}, {";"}, outError))
         {
+            return false;
+        }
+
+        const auto& ports = m_Shader.GetInputPorts();
+        const auto& outPorts = m_Shader.GetOutputPorts();
+        const auto samePort = [&portName](const auto& port) { return port.second->GetPortName() == portName.value; };
+        if (in ? std::ranges::any_of(ports, samePort) : std::ranges::any_of(outPorts, samePort))
+        {
+            outError = {portName.line, portName.pos, std::format("Port {} is declared twice", portName.value)};
             return false;
         }
 

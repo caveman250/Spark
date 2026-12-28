@@ -30,7 +30,7 @@ namespace se::editor::modes
     protected:
         virtual std::optional<render::preview::PreviewScene> CreateScene() = 0;
         virtual void UpdateScene(render::preview::PreviewScene& scene);
-        virtual std::optional<ui::AssetOutlineItem> CreateOutline() const { return std::nullopt; }
+        virtual std::optional<ui::AssetOutlineItem> CreateOutline() { return std::nullopt; }
         virtual bool NeedsRebuild() const { return false; }
         ecs::Id CreateRootEntity() override { return ecs::InvalidEntity; }
 

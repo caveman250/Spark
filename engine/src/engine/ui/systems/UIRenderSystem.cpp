@@ -1,5 +1,6 @@
 #include "UIRenderSystem.h"
 
+#include "CodeEditorRenderSystem.h"
 #include "CollapsingHeaderSystem.h"
 #include "EditableTextSystem.h"
 #include "ImageRenderSystem.h"
@@ -84,7 +85,8 @@ namespace se::ui::systems
                     .WithDependency<TextRenderSystem>()
                     .WithDependency<EditableTextSystem>()
                     .WithDependency<ScrollBoxRenderSystem>()
-                    .WithDependency<CollapsingHeaderSystem>();
+                    .WithDependency<CollapsingHeaderSystem>()
+                    .WithDependency<CodeEditorRenderSystem>();
     }
 
     void UIRenderSystem::OnRender(const ecs::QueryResults& results)
