@@ -296,7 +296,7 @@ namespace se::editor::ui
                 if (transform)
                 {
                     auto* cameraComp = world->GetSingletonComponent<camera::ActiveCameraComponent>();
-                    auto ray = util::GetEditorMouseRay(inputComp, cameraComp);
+                    auto ray = editor::util::GetEditorMouseRay(inputComp, cameraComp);
                     math::Vec3 forward(cos(cameraComp->rot.x) * sin(cameraComp->rot.y),
                                        sin(cameraComp->rot.x),
                                        cos(cameraComp->rot.x) * cos(cameraComp->rot.y));

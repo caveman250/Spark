@@ -222,7 +222,7 @@ namespace se::render
             SPARK_PROFILE_BEGIN_BLOCK("Render Group")
             auto& renderGroup = renderGroups[i];
             m_ActiveRenderGroup = i;
-            m_CachedRenderState = {};
+            ResetRenderState();
 
             const char* groupName = "Render Group";
             switch (renderGroup.stage)

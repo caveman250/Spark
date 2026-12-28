@@ -18,10 +18,10 @@ namespace se::linux
     protected:
         void ReleaseRenderContextOnMain() override;
         void BeginRenderOnWorker() override;
-        void EndRenderOnWorker() override;
-        void RestoreRenderContextOnMain() override;
 
     private:
+        void MoveRenderContextToMain();
+
         bool m_ShouldExit = false;
     };
 }

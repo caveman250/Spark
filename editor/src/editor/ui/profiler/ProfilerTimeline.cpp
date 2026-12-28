@@ -1,4 +1,5 @@
 #include "ProfilerTimeline.h"
+#include "util/LaneUtil.h"
 
 #include <algorithm>
 #include <cmath>

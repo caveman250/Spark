@@ -9,7 +9,7 @@
 
 namespace se::render::opengl
 {
-    class TextureResource : public render::TextureResource
+    class TextureResource : public render::TextureResource, public std::enable_shared_from_this<TextureResource>
     {
     public:
         TextureResource(const asset::Texture& texture) : render::TextureResource(texture) {}
@@ -23,7 +23,9 @@ namespace se::render::opengl
         static GLuint TextureFormatToGLFormat(asset::texture::Format format);
         static GLuint TextureFormatToGLInternalFormat(asset::texture::Format format);
 
-        GLuint m_ID;
+        void CreateTexture();
+
+        GLuint m_ID = 0;
     };
 }
 

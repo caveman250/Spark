@@ -161,6 +161,7 @@ namespace se::render
             math::IntVec2 windowSize = {};
         };
 
+        virtual void ResetRenderState() { m_CachedRenderState = {}; }
         void SortDrawCommands();
         void ExecuteDrawCommands();
 

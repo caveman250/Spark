@@ -118,7 +118,13 @@ def WriteWidgetVariant():
     ret += "\ntypedef std::variant<SPARK_WIDGET_CONST_POINTER_TYPES> ConstWidgetVariant;"
     return ret
 
+def WidgetPriority(widget):
+    # When an entity has more than one widget component, the first one in the list decides how it is laid out.
+    # Images are used as the background of other widgets (e.g. tree nodes), so they must come last.
+    return (widget.name == "ImageComponent", widget.name, widget.namespace)
+
 def WriteWidgetHeader(widget_list, files_accounted_for):
+    widget_list = sorted(widget_list, key=WidgetPriority)
     contents = "#pragma once\n\n#include \"spark.h\"\n"
 
     guards = [("WITH_EDITOR_ONLY_CLASSES", lambda widget: widget.editor_only),

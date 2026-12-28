@@ -23,10 +23,12 @@ namespace se::render::opengl
                     size_t depthSlice = 0);
         ~FrameBuffer() override;
     private:
-        void PreRender() override {}
+        void PreRender() override;
         void Bind() override;
         void UnBind() override;
         void Commit() override;
+
+        void CreatePlatformResource();
 
         GLuint m_PlatformResource = GL_INVALID_VALUE;
     };

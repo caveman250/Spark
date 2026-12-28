@@ -1,5 +1,6 @@
 #include "FrameBuffer.h"
 
+#include "DeferredOpenGLOperations.h"
 #include "engine/Application.h"
 #include "engine/asset/texture/Texture.h"
 #include "engine/render/Renderer.h"
@@ -28,6 +29,28 @@ namespace se::render::opengl
                              const std::shared_ptr<asset::Texture>& depthTexture,
                              const size_t depthSlice)
         : render::FrameBuffer(colorFormat, depthFormat, size, depthTexture, depthSlice)
+    {
+    }
+
+    void FrameBuffer::PreRender()
+    {
+        // can't be done in the constructor, we may be created on a thread without a GL context.
+        if (m_PlatformResource == GL_INVALID_VALUE)
+        {
+            CreatePlatformResource();
+        }
+
+        // every frame buffer starts the frame cleared, shadow passes don't submit a clear command of their own.
+        glBindFramebuffer(GL_FRAMEBUFFER, m_PlatformResource);
+        glDisable(GL_SCISSOR_TEST);
+        glDepthMask(GL_TRUE);
+        glClearColor(0.f, 0.f, 0.f, 0.f);
+        glClear((m_ColorTexture ? GL_COLOR_BUFFER_BIT : 0) | (m_DepthTexture ? GL_DEPTH_BUFFER_BIT : 0));
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        GL_CHECK_ERROR()
+    }
+
+    void FrameBuffer::CreatePlatformResource()
     {
         glGenFramebuffers(1, &m_PlatformResource);
         glBindFramebuffer(GL_FRAMEBUFFER, m_PlatformResource);
@@ -64,7 +87,10 @@ namespace se::render::opengl
     {
         if (m_PlatformResource != GL_INVALID_VALUE)
         {
-            glDeleteFramebuffers(1, &m_PlatformResource);
+            DeferredOpenGLOperations::Get()->RunOrDefer([resource = m_PlatformResource]()
+            {
+                glDeleteFramebuffers(1, &resource);
+            });
         }
     }
 
@@ -81,8 +107,8 @@ namespace se::render::opengl
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         GL_CHECK_ERROR()
 
-        auto window = Application::Get()->GetWindow();
-        glViewport(0, 0, window->GetWidth(), window->GetHeight());
+        const auto& windowSize = Renderer::Get<Renderer>()->GetRenderWindowSize();
+        glViewport(0, 0, windowSize.x, windowSize.y);
     }
 
     void FrameBuffer::Commit()

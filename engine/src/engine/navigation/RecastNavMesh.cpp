@@ -295,9 +295,8 @@ namespace se::navigation::util
             return false;
         }
 
-        dtRaycastHit hit;
-        // CRITICAL: Max path size parameter (5th argument)
-        // If you pass '0' for max path, ensure you don't pass an uninitialized hit buffer pointer.
+        // CRITICAL: must be zeroed, raycast writes up to hit.maxPath polys into hit.path.
+        dtRaycastHit hit = {};
         status = query.raycast(startRef, nearestPt, endPt, filter, 0, &hit);
 
         if (dtStatusFailed(status)) {

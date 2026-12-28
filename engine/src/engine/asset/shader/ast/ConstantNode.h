@@ -63,6 +63,17 @@ namespace se::asset::shader::ast
     }
 
     template<>
+    inline void ConstantNode<float>::ToGlsl(ShaderCompileContext&, string::ArenaString& outShader) const
+    {
+        const std::string text = std::format("{}", m_Constant);
+        outShader.append(text);
+        if (text.find_first_of(".e") == std::string::npos)
+        {
+            outShader.append(".0");
+        }
+    }
+
+    template<>
     inline void ConstantNode<float>::ToMtl(ShaderCompileContext&, string::ArenaString& outShader) const
     {
         auto alloc = outShader.get_allocator();

@@ -22,7 +22,7 @@
 #endif
 
 #if !SPARK_DIST
-#define GL_CHECK_ERROR()\
+#define GL_REPORT_ERRORS()\
 {\
     bool hasError = false;\
     GLenum error;\
@@ -44,6 +44,12 @@
     }\
     SPARK_ASSERT(!hasError);\
 }
+#else
+#define GL_REPORT_ERRORS()
+#endif
+
+#if SPARK_DEBUG
+#define GL_CHECK_ERROR() GL_REPORT_ERRORS()
 #else
 #define GL_CHECK_ERROR()
 #endif

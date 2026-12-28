@@ -30,6 +30,20 @@ namespace se::render::commands
         GL_CHECK_ERROR()
     }
 
+    static GLenum DrawModeToGLDrawMode(DrawMode mode)
+    {
+        switch (mode)
+        {
+            case DrawMode::Triangles:
+                return GL_TRIANGLES;
+            case DrawMode::Lines:
+                return GL_LINES;
+            default:
+                SPARK_ASSERT(false);
+                return GL_TRIANGLES;
+        }
+    }
+
     void SubmitGeo::Execute()
     {
         SPARK_PROFILE_BEGIN_BLOCK("SubmitGeo");
@@ -38,9 +52,17 @@ namespace se::render::commands
         const auto indexBuffer = renderer->Resolve(m_IndexBuffer);
         m_UniformState->Bind(*m_MaterialState, *vertBuffer);
         vertBuffer->Bind();
-        indexBuffer->Bind();
 
-        glDrawElements(GL_TRIANGLES, static_cast<int>(indexBuffer->GetIndices().size()), GL_UNSIGNED_INT, (void*)0);
+        const GLenum drawMode = DrawModeToGLDrawMode(m_MaterialState->GetRenderState().drawMode);
+        if (indexBuffer)
+        {
+            indexBuffer->Bind();
+            glDrawElements(drawMode, static_cast<int>(indexBuffer->GetIndices().size()), GL_UNSIGNED_INT, (void*)0);
+        }
+        else
+        {
+            glDrawArrays(drawMode, 0, static_cast<int>(vertBuffer->GetVertexCount()));
+        }
         GL_CHECK_ERROR()
 
         vertBuffer->Unbind();
@@ -80,11 +102,11 @@ namespace se::render::commands
             return;
         }
 
-        auto primaryWindow = Application::Get()->GetWindow();
+        const int windowHeight = renderer->GetRenderWindowSize().y;
         glEnable(GL_SCISSOR_TEST);
         GL_CHECK_ERROR()
         glScissor(m_Rect.topLeft.x,
-                  primaryWindow->GetHeight() - (m_Rect.topLeft.y + m_Rect.size.y),
+                  windowHeight - (m_Rect.topLeft.y + m_Rect.size.y),
                   m_Rect.size.x,
                   m_Rect.size.y);
         GL_CHECK_ERROR()
@@ -104,9 +126,9 @@ namespace se::render::commands
             {
                 return;
             }
-            auto primaryWindow = Application::Get()->GetWindow();
+            const int windowHeight = renderer->GetRenderWindowSize().y;
             glScissor(rect.topLeft.x,
-                  primaryWindow->GetHeight() - (rect.topLeft.y + rect.size.y),
+                  windowHeight - (rect.topLeft.y + rect.size.y),
                   rect.size.x,
                   rect.size.y);
             GL_CHECK_ERROR()

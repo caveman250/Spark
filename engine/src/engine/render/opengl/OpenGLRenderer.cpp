@@ -1,6 +1,7 @@
 #include "OpenGLRenderer.h"
 #if OPENGL_RENDERER
 #include "GL_fwd.h"
+#include "DeferredOpenGLOperations.h"
 #include "engine/Application.h"
 #include "engine/render/RenderCommand.h"
 #include "engine/render/FrameBuffer.h"
@@ -14,19 +15,23 @@ namespace se::render::opengl
     }
 
     void DebugCallbackARB(GLenum,
-                      GLenum,
+                      GLenum type,
                       GLuint,
                       GLenum,
                       GLsizei,
                       const GLchar* message,
                       const GLvoid*)
     {
+        if (type == GL_DEBUG_TYPE_PUSH_GROUP || type == GL_DEBUG_TYPE_POP_GROUP)
+        {
+            return;
+        }
         debug::Log::Error(message);
     }
 
     void OpenGLRenderer::Init()
     {
-        auto window = IWindow::CreatePlatformWindow(500, 500);
+        auto window = IWindow::CreatePlatformWindow(0, 0, 500, 500);
 
         glewExperimental = true;
         if (glewInit() != GLEW_OK)
@@ -54,12 +59,14 @@ namespace se::render::opengl
 
     void OpenGLRenderer::Render()
     {
-        auto window = Application::Get()->GetWindow();
-        glViewport(0, 0, window->GetWidth(), window->GetHeight());
+        DeferredOpenGLOperations::Get()->ExecuteDeferredOps();
+
+        const auto& windowSize = GetRenderWindowSize();
+        glViewport(0, 0, windowSize.x, windowSize.y);
 
         Renderer::Render();
         glFlush();
-        GL_CHECK_ERROR()
+        GL_REPORT_ERRORS()
     }
 
     bool OpenGLRenderer::IsGLEWInitialised() const
@@ -69,7 +76,34 @@ namespace se::render::opengl
 
     bool OpenGLRenderer::SupportsMultiThreadedRendering() const
     {
-        return false;
+        // only applies to recording commands, anything that needs the context is deferred to the render thread.
+        return true;
+    }
+
+    void OpenGLRenderer::BeginDebugEvent(const char* name)
+    {
+        glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, name);
+        GL_CHECK_ERROR()
+    }
+
+    void OpenGLRenderer::EndDebugEvent()
+    {
+        glPopDebugGroup();
+        GL_CHECK_ERROR()
+    }
+
+    void OpenGLRenderer::ResetRenderState()
+    {
+        Renderer::ResetRenderState();
+
+        // MaterialState only applies differences from a default RenderState, so GL has to match one.
+        glDisable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+        glDisable(GL_STENCIL_TEST);
+        glEnable(GL_CULL_FACE);
+        glCullFace(GL_BACK);
+        GL_CHECK_ERROR()
     }
 
     void OpenGLRenderer::SetViewport(const RenderViewport& viewport)

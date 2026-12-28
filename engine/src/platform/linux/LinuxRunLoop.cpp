@@ -24,40 +24,39 @@ namespace se::linux
     {
     }
 
-    void LinuxRunLoop::ReleaseRenderContextOnMain()
+    static void MakeContextCurrent(SDL_Window* window, SDL_GLContext context)
     {
-        auto* window = static_cast<Window*>(m_Window);
-        if (SDL_GL_MakeCurrent(window->GetSDLWindow(), nullptr) != 0)
+        if (SDL_GL_GetCurrentContext() != context && SDL_GL_MakeCurrent(window, context) != 0)
         {
             throw std::runtime_error(SDL_GetError());
         }
+    }
+
+    void LinuxRunLoop::ReleaseRenderContextOnMain()
+    {
+        MakeContextCurrent(static_cast<Window*>(m_Window)->GetSDLWindow(), nullptr);
     }
 
     void LinuxRunLoop::BeginRenderOnWorker()
     {
         auto* window = static_cast<Window*>(m_Window);
-        if (SDL_GL_MakeCurrent(window->GetSDLWindow(), window->GetGLContext()) != 0)
-        {
-            throw std::runtime_error(SDL_GetError());
-        }
+        MakeContextCurrent(window->GetSDLWindow(), window->GetGLContext());
     }
 
-    void LinuxRunLoop::EndRenderOnWorker()
+    void LinuxRunLoop::MoveRenderContextToMain()
     {
-        auto* window = static_cast<Window*>(m_Window);
-        if (SDL_GL_MakeCurrent(window->GetSDLWindow(), nullptr) != 0)
-        {
-            throw std::runtime_error(SDL_GetError());
-        }
-    }
+        WaitForRender();
 
-    void LinuxRunLoop::RestoreRenderContextOnMain()
-    {
         auto* window = static_cast<Window*>(m_Window);
-        if (SDL_GL_MakeCurrent(window->GetSDLWindow(), window->GetGLContext()) != 0)
+        auto& threadPool = threads::ThreadPool::Get();
+        const auto releaseJob = threadPool.CreateJobGroup();
+        threadPool.SubmitRender(releaseJob, [window]
         {
-            throw std::runtime_error(SDL_GetError());
-        }
+            MakeContextCurrent(window->GetSDLWindow(), nullptr);
+        });
+        threadPool.Wait(releaseJob);
+
+        MakeContextCurrent(window->GetSDLWindow(), window->GetGLContext());
     }
 
     void LinuxRunLoop::Run()
@@ -91,7 +90,6 @@ namespace se::linux
 
     void LinuxRunLoop::Update()
     {
-        WaitForRender();
         auto app = Application::Get();
         auto inputComp = app->GetWorld()->GetSingletonComponent<input::InputComponent>();
         inputComp->mouseEvents.clear();
@@ -155,7 +153,7 @@ namespace se::linux
                     input::MouseEvent mouseEvent;
                     mouseEvent.button = input::MouseButton::None;
                     mouseEvent.scrollDelta = inputComp->mouseScrollDelta;
-                    mouseEvent.horizontalScrollDelta = horizontalDelta * 50.f;
+                    mouseEvent.horizontalScrollDelta = -ev.wheel.preciseX * 50.f;
                     inputComp->mouseEvents.push_back(mouseEvent);
                     break;
                 }
@@ -180,6 +178,7 @@ namespace se::linux
 
         if (m_Window->ShouldClose())
         {
+            MoveRenderContextToMain();
             m_Window->Cleanup();
             delete m_Window;
             m_ShouldExit = true;

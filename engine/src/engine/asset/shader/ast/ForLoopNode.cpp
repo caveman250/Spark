@@ -76,25 +76,6 @@ namespace se::asset::shader::ast
         return "ForLoopNode";
     }
 
-    void ForLoopNode::ToGlsl(ShaderCompileContext& context, string::ArenaString& outShader) const
-    {
-        auto alloc = outShader.get_allocator();
-        std::ranges::for_each(m_Declaration, [&context, &outShader](const auto& item) { item->ToGlsl(context, outShader); });
-        outShader += ";\nfor(;";
-        m_Condition->ToGlsl(context, outShader);
-        outShader += ";";
-        m_Expression->ToGlsl(context, outShader);
-        outShader += ")\n{\n";
-
-        for (const auto& child : m_Children)
-        {
-            child->ToGlsl(context, outShader);
-        }
-
-        outShader += "}\n";
-    }
-
-
     ShaderValue EvaluateForLoopInitialIteratorValue(const std::vector<std::shared_ptr<ASTNode>>& expression)
     {
         std::string variableName = {};
@@ -170,6 +151,60 @@ namespace se::asset::shader::ast
         return { .opType = binaryExpression->GetOperatorType(), .lhs = variableName, .rhs = amount };
     }
 
+    struct ForLoopRange
+    {
+        std::string iteratorName;
+        int begin;
+        int end;
+        int step;
+    };
+
+    ForLoopRange EvaluateForLoopRange(const ForLoopNode& loop)
+    {
+        const ShaderValue initialIteratorValue = EvaluateForLoopInitialIteratorValue(loop.m_Declaration);
+        const ForLoopExpression condition = EvaluateForLoopCondition(loop.m_Condition);
+        const ForLoopExpression iteratorExpression = EvaluateForLoopCondition(loop.m_Expression);
+
+        SPARK_ASSERT(std::holds_alternative<int>(initialIteratorValue));
+        SPARK_ASSERT(std::holds_alternative<int>(condition.rhs));
+        SPARK_ASSERT(std::holds_alternative<int>(iteratorExpression.rhs));
+        SPARK_ASSERT(iteratorExpression.opType == OperatorType::AddEquals || iteratorExpression.opType == OperatorType::SubtractEquals);
+        const int sign = iteratorExpression.opType == OperatorType::AddEquals ? 1 : -1;
+
+        return {
+            .iteratorName = condition.lhs,
+            .begin = std::get<int>(initialIteratorValue),
+            .end = std::get<int>(condition.rhs),
+            .step = std::get<int>(iteratorExpression.rhs) * sign
+        };
+    }
+
+    void ForLoopNode::ToGlsl(ShaderCompileContext& context, string::ArenaString& outShader) const
+    {
+        // arrays sized by a setting (e.g. numDirLights) aren't declared as arrays when that setting is 0, so a loop over
+        // one would fail to compile even though it never runs.
+        const ForLoopRange range = EvaluateForLoopRange(*this);
+        if (range.begin >= range.end)
+        {
+            return;
+        }
+
+        outShader += "{\n";
+        std::ranges::for_each(m_Declaration, [&context, &outShader](const auto& item) { item->ToGlsl(context, outShader); });
+        outShader += ";\nfor(;";
+        m_Condition->ToGlsl(context, outShader);
+        outShader += ";";
+        m_Expression->ToGlsl(context, outShader);
+        outShader += ")\n{\n";
+
+        for (const auto& child : m_Children)
+        {
+            child->ToGlsl(context, outShader);
+        }
+
+        outShader += "}\n}\n";
+    }
+
     void ForLoopNode::ToMtl(ShaderCompileContext& context, string::ArenaString& outShader) const
     {
         // TODO Much stricter parsing
@@ -180,24 +215,10 @@ namespace se::asset::shader::ast
         // float3 var[2] becomes float3 var0, float3 var1;
         // to account for this, we also need to unroll our for loops at compile time
 
-        ShaderValue initialIteratorValue = EvaluateForLoopInitialIteratorValue(m_Declaration);
-        ForLoopExpression condition = EvaluateForLoopCondition(m_Condition);
-        ForLoopExpression iteratorExpression = EvaluateForLoopCondition(m_Expression);
-
-        SPARK_ASSERT(std::holds_alternative<int>(initialIteratorValue));
-        int initialVal = std::get<int>(initialIteratorValue);
-
-        SPARK_ASSERT(std::holds_alternative<int>(condition.rhs));
-        int comp = std::get<int>(condition.rhs);
-
-        SPARK_ASSERT(std::holds_alternative<int>(iteratorExpression.rhs));
-        SPARK_ASSERT(iteratorExpression.opType == OperatorType::AddEquals || iteratorExpression.opType == OperatorType::SubtractEquals);
-        int sign = iteratorExpression.opType == OperatorType::AddEquals ? 1 : -1;
-        int loopIt = std::get<int>(iteratorExpression.rhs) * sign;
-
-        for (int i = initialVal; i < comp; i += loopIt)
+        const ForLoopRange range = EvaluateForLoopRange(*this);
+        for (int i = range.begin; i < range.end; i += range.step)
         {
-            context.tempRenames = std::map<std::string, std::string>{ { condition.lhs.data(), std::to_string(i) } };
+            context.tempRenames = std::map<std::string, std::string>{ { range.iteratorName, std::to_string(i) } };
             outShader += "{\n";
             for (const auto& child : m_Children)
             {

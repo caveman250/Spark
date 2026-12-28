@@ -3,6 +3,7 @@
 #if OPENGL_RENDERER
 #include "engine/profiling/Profiler.h"
 #include "TextureResource.h"
+#include "DeferredOpenGLOperations.h"
 #include "engine/asset/texture/Mipmap.h"
 #include "engine/asset/texture/Format.h"
 
@@ -18,9 +19,21 @@ namespace se::render::opengl
 {
     void TextureResource::CreatePlatformResources()
     {
+        render::TextureResource::CreatePlatformResources();
+        // may be released again before the deferred operation runs.
+        DeferredOpenGLOperations::Get()->RunOrDefer([weak = weak_from_this()]()
+        {
+            if (const auto self = weak.lock())
+            {
+                self->CreateTexture();
+            }
+        });
+    }
+
+    void TextureResource::CreateTexture()
+    {
         SPARK_PROFILE_FUNCTION()
 
-        render::TextureResource::CreatePlatformResources();
         SPARK_PROFILE_BEGIN_BLOCK("glGenTextures")
         glGenTextures(1, &m_ID);
         GL_CHECK_ERROR()
@@ -129,7 +142,7 @@ namespace se::render::opengl
             case asset::texture::Format::BC7:
                 return GL_COMPRESSED_RGBA_BPTC_UNORM;
             case asset::texture::Format::BGRA8:
-                return GL_BGRA;
+                return GL_RGBA8;
             case asset::texture::Format::RGBA8:
                 return GL_RGBA;
             case asset::texture::Format::Depth16:
@@ -142,9 +155,10 @@ namespace se::render::opengl
         }
     }
 
-    void TextureResource::Bind(size_t)
+    void TextureResource::Bind(size_t i)
     {
-        glBindTexture(m_IsCube ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D, m_ID);
+        glBindTextureUnit(static_cast<GLuint>(i), m_ID);
+        GL_CHECK_ERROR()
     }
 
     GLuint TextureResource::TextureFormatToGLFormat(asset::texture::Format format)

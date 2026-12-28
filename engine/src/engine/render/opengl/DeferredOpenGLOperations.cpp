@@ -1,4 +1,7 @@
 #include "DeferredOpenGLOperations.h"
+#include "engine/render/render_fwd.h"
+
+#if OPENGL_RENDERER
 
 namespace se::render::opengl
 {
@@ -10,10 +13,30 @@ namespace se::render::opengl
 
     void DeferredOpenGLOperations::ExecuteDeferredOps()
     {
-        for (const auto& op : m_DeferredOps)
+        if (!HasCurrentContext())
+        {
+            return;
+        }
+
+        std::vector<std::function<void()>> ops;
+        {
+            auto guard = std::lock_guard(m_Mutex);
+            ops.swap(m_DeferredOps);
+        }
+        for (const auto& op : ops)
         {
             op();
         }
-        m_DeferredOps.clear();
+    }
+
+    bool DeferredOpenGLOperations::HasCurrentContext()
+    {
+#if SPARK_PLATFORM_WINDOWS
+        return wglGetCurrentContext() != nullptr;
+#else
+        return SDL_GL_GetCurrentContext() != nullptr;
+#endif
     }
 }
+
+#endif

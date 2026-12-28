@@ -1,5 +1,6 @@
 #pragma once
 #include "ToolWindow.h"
+#include "editor/ui/properties/PropertyEditor.h"
 #include "engine/ecs/ecs_fwd.h"
 #include "engine/geo/CollisionSettings.h"
 #include "engine/geo/singleton_components/CollisionComponent.h"

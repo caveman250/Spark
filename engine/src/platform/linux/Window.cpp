@@ -5,19 +5,22 @@
 
 namespace se
 {
-    IWindow* IWindow::CreatePlatformWindow(int resX, int resY)
+    IWindow* IWindow::CreatePlatformWindow(int posX, int posY, int resX, int resY)
     {
-        return new linux::Window(resX, resY);;
+        return new linux::Window(posX, posY, resX, resY);
     }
 }
 
 namespace se::linux
 {
-    Window::Window(int resX, int resY)
-        : IWindow(resX, resY)
+    Window::Window(int posX, int posY, int resX, int resY)
+        : IWindow(posX, posY, resX, resY)
     {
         uint32_t WindowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
-        m_Window = SDL_CreateWindow("Spark", 0, 0, m_SizeX, m_SizeY, WindowFlags);
+        // framebuffer attributes only take effect if set before the window is created.
+        SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+        SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+        m_Window = SDL_CreateWindow("Spark", m_PosX, m_PosY, m_SizeX, m_SizeY, WindowFlags);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 6);

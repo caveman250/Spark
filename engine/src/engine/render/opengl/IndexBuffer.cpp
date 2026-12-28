@@ -1,6 +1,5 @@
 #include "IndexBuffer.h"
 
-#include "engine/threads/util/ThreadUtil.h"
 #include "DeferredOpenGLOperations.h"
 #include "engine/profiling/Profiler.h"
 
@@ -27,23 +26,25 @@ namespace se::render::opengl
 
     void IndexBuffer::CreatePlatformResource()
     {
-        if (threads::util::IsMainThread())
+        // may be released again before the deferred operation runs.
+        DeferredOpenGLOperations::Get()->RunOrDefer([weak = weak_from_this()]()
         {
-            SPARK_PROFILE_FUNCTION();
-            glGenBuffers(1, &m_Resource);
-            GL_CHECK_ERROR()
-            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_Resource);
-            GL_CHECK_ERROR()
-            glBufferData(GL_ELEMENT_ARRAY_BUFFER, m_Indices.size() * sizeof(uint32_t), &m_Indices[0], GL_STATIC_DRAW);
-            GL_CHECK_ERROR()
-        }
-        else
-        {
-            DeferredOpenGLOperations::Get()->AddDeferredOp([this]()
+            if (const auto self = weak.lock())
             {
-                CreatePlatformResource();
-            });
-        }
+                self->CreateBuffers();
+            }
+        });
+    }
+
+    void IndexBuffer::CreateBuffers()
+    {
+        SPARK_PROFILE_FUNCTION();
+        glGenBuffers(1, &m_Resource);
+        GL_CHECK_ERROR()
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_Resource);
+        GL_CHECK_ERROR()
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, m_Indices.size() * sizeof(uint32_t), &m_Indices[0], GL_STATIC_DRAW);
+        GL_CHECK_ERROR()
     }
 
     void IndexBuffer::Bind()
@@ -54,17 +55,12 @@ namespace se::render::opengl
 
     void IndexBuffer::Cleanup()
     {
-        if (threads::util::IsMainThread())
+        // may run after this is destroyed.
+        DeferredOpenGLOperations::Get()->RunOrDefer([resource = m_Resource]()
         {
-            Cleanup(m_Resource);
-        }
-        else
-        {
-            DeferredOpenGLOperations::Get()->AddDeferredOp([this]()
-            {
-                Cleanup(m_Resource);
-            });
-        }
+            Cleanup(resource);
+        });
+        m_Resource = GL_INVALID_VALUE;
     }
 
     void IndexBuffer::Cleanup(GLuint resource)

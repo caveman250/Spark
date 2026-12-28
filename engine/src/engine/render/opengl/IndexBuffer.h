@@ -10,7 +10,7 @@
 
 namespace se::render::opengl
 {
-    class IndexBuffer : public render::IndexBuffer
+    class IndexBuffer : public render::IndexBuffer, public std::enable_shared_from_this<IndexBuffer>
     {
     public:
         IndexBuffer(const asset::StaticMesh& mesh);
@@ -19,8 +19,9 @@ namespace se::render::opengl
         void CreatePlatformResource() override;
         void Bind() override;
     private:
+        void CreateBuffers();
         void Cleanup();
-        void Cleanup(GLuint resource);
+        static void Cleanup(GLuint resource);
 
         GLuint m_Resource = GL_INVALID_VALUE;
     };
