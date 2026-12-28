@@ -26,6 +26,7 @@ namespace se::render
 namespace se::asset
 {
     class Asset;
+    class Shader;
 }
 
 template <typename T>
@@ -85,8 +86,19 @@ namespace se::asset
         {
             return nullptr;
         }
-        std::shared_ptr<T> asset = std::make_shared<T>();
-        reflect::DeserialiseType<T>(db, *asset);
+        std::shared_ptr<T> asset;
+        if constexpr (std::is_same_v<Shader, T>)
+        {
+            const auto* type = reflect::TypeFromString(db->GetRoot().GetStruct().GetName());
+            asset = std::shared_ptr<T>(static_cast<T*>(type->heap_constructor()));
+            auto root = db->GetRoot();
+            type->Deserialize(asset.get(), root, {});
+        }
+        else
+        {
+            asset = std::make_shared<T>();
+            reflect::DeserialiseType<T>(db, *asset);
+        }
         asset->m_Path = path;
         m_AssetCache.insert(std::make_pair(path,asset));
 

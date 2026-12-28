@@ -1,3 +1,6 @@
+#include "engine/asset/builder/AssetBuilder.h"
+#include "engine/asset/shader/graph/ShaderGraphNodes.h"
+#include "engine/asset/util/AssetUtil.h"
 #include "AssetBrowserWindow.h"
 
 #include "AssetBrowserUtil.h"
@@ -198,6 +201,28 @@ namespace se::editor::ui::asset_browser
                     SetActiveFolder(m_ActiveFolder, false);
                     SelectFile(fileName);
                 });
+                const auto createGraphShader = [this](const asset::ShaderType stage)
+                {
+                    auto& vfs = io::VFS::Get();
+                    std::string fileName;
+                    std::string sourcePath;
+                    int index = 1;
+                    do
+                    {
+                        const auto suffix = index == 1 ? std::string{} : std::to_string(index);
+                        fileName = std::format("{}/new_graph_shader{}.sass", m_ActiveFolder, suffix);
+                        sourcePath = asset::util::GetSourcePath(fileName, ".sgraph");
+                        index++;
+                    }
+                    while (vfs.Exists(sourcePath) || vfs.Exists(fileName));
+
+                    vfs.WriteText(sourcePath, asset::shader::graph::SerialiseShaderGraph(asset::shader::graph::CreateDefaultShaderGraph(stage)));
+                    asset::builder::AssetBuilder::ProcessAsset(sourcePath, fileName);
+                    SetActiveFolder(m_ActiveFolder, false);
+                    SelectFile(fileName);
+                };
+                params.AddOption("Create Vertex Graph Shader", [createGraphShader]() { createGraphShader(asset::ShaderType::Vertex); });
+                params.AddOption("Create Fragment Graph Shader", [createGraphShader]() { createGraphShader(asset::ShaderType::Fragment); });
                 params.AddOption("Create Prefab", [this]()
                 {
                     const std::string fileName = m_ActiveFolder + "/new_prefab.sass";

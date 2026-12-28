@@ -11,6 +11,7 @@
 #include "engine/asset/mesh/SkinnedModel.h"
 #include "engine/asset/shader/Shader.h"
 #include "engine/asset/texture/Texture.h"
+#include "engine/asset/util/AssetUtil.h"
 #include "engine/ecs/SceneSaveData.h"
 #include "engine/input/InputComponent.h"
 #include "engine/particles/ParticleSystem.h"
@@ -214,7 +215,7 @@ namespace se::editor::ui::properties
             auto* rootRect = world->GetComponent<RectTransformComponent>(m_Root);
             if (rootRect->rect.Contains(math::IntVec2(inputComp->mouseX, inputComp->mouseY)))
             {
-                bool isValid = dragDropState->dragDropAsset->GetReflectType() == T::GetReflection();
+                bool isValid = asset::util::IsAssetOfType(dragDropState->dragDropAsset->GetReflectType(), T::GetReflection());
                 if (!m_IsHighlighted)
                 {
                     m_IsHighlighted = true;

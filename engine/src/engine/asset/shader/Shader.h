@@ -158,7 +158,7 @@ namespace se::asset
         void SetType(ShaderType type) { m_Type = type; }
         ShaderType GetType() const { return m_Type; }
 
-    private:
+    protected:
         SPARK_MEMBER(Serialized)
         ShaderType m_Type = {};
 

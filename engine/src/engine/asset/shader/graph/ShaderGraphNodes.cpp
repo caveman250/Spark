@@ -1,0 +1,236 @@
+#include "ShaderGraphNodes.h"
+
+#include "engine/reflect/Util.h"
+
+namespace se::asset::shader::graph
+{
+    using ast::AstType;
+    using Kind = ShaderGraphNodeKind;
+
+    const std::vector<ShaderPortDef>& GetInputPortDefs(const ShaderType stage)
+    {
+        static const std::vector<ShaderPortDef> vertex = {
+            { "VertexPos", AstType::Vec3 },
+            { "VertexUV", AstType::Vec2 },
+            { "VertexNormal", AstType::Vec3 },
+            { "VertexBoneIndices", AstType::IVec4 },
+            { "VertexBoneWeights", AstType::Vec4 }
+        };
+        static const std::vector<ShaderPortDef> fragment = {
+            { "FragmentUV", AstType::Vec2 },
+            { "FragmentNormal", AstType::Vec3 },
+            { "FragmentWorldPos", AstType::Vec4 },
+            { "FragColor", AstType::Vec4 },
+            { "FragMetallic", AstType::Float },
+            { "FragSmoothness", AstType::Float },
+            { "FragOcclusion", AstType::Float },
+            { "FragEmission", AstType::Vec3 }
+        };
+        return stage == ShaderType::Vertex ? vertex : fragment;
+    }
+
+    const std::vector<ShaderPortDef>& GetOutputPortDefs(const ShaderType stage)
+    {
+        static const std::vector<ShaderPortDef> vertex = {
+            { "FinalVertexPos", AstType::Vec4 },
+            { "FragmentWorldPos", AstType::Vec4 },
+            { "FragmentNormal", AstType::Vec3 },
+            { "FragmentUV", AstType::Vec2 }
+        };
+        static const std::vector<ShaderPortDef> fragment = {
+            { "FragColor", AstType::Vec4 },
+            { "FragMetallic", AstType::Float },
+            { "FragSmoothness", AstType::Float },
+            { "FragOcclusion", AstType::Float },
+            { "FragEmission", AstType::Vec3 }
+        };
+        return stage == ShaderType::Vertex ? vertex : fragment;
+    }
+
+    const std::vector<ShaderFunctionDef>& GetFunctionDefs()
+    {
+        static const std::vector<ShaderFunctionDef> functions = {
+            { "abs", { "x" } },
+            { "normalize", { "x" }, FunctionRule::Vector },
+            { "fwidth", { "x" }, FunctionRule::ScalarOrVec2 },
+            { "mod", { "a", "b" } },
+            { "reflect", { "i", "n" }, FunctionRule::Vector },
+            { "smoothstep", { "min", "max", "x" } },
+            { "lerp", { "a", "b", "t" }, FunctionRule::Lerp },
+            { "length", { "x" }, FunctionRule::Length },
+            { "dot", { "a", "b" }, FunctionRule::Dot },
+            { "clamp", { "x", "min", "max" }, FunctionRule::AllFloat },
+            { "min", { "a", "b" }, FunctionRule::AllFloat },
+            { "max", { "a", "b" }, FunctionRule::AllFloat },
+            { "pow", { "x", "y" }, FunctionRule::AllFloat },
+            { "sqrt", { "x" }, FunctionRule::AllFloat },
+            { "fract", { "x" }, FunctionRule::AllFloat },
+            { "step", { "edge", "x" }, FunctionRule::AllFloat },
+            { "atan2", { "y", "x" }, FunctionRule::AllFloat },
+            { "dfdx", { "x" }, FunctionRule::AllFloat },
+            { "dfdy", { "x" }, FunctionRule::AllFloat }
+        };
+        return functions;
+    }
+
+    const ShaderFunctionDef* FindFunctionDef(const std::string& name)
+    {
+        const auto it = std::ranges::find(GetFunctionDefs(), name, &ShaderFunctionDef::name);
+        return it == GetFunctionDefs().end() ? nullptr : &*it;
+    }
+
+    std::vector<std::string> GetInputPins(const ShaderGraphNode& node)
+    {
+        switch (node.kind)
+        {
+            case Kind::Output: return node.ports;
+            case Kind::TextureSample: return { "uv" };
+            case Kind::Operator: return { "a", "b" };
+            case Kind::Split: return { "value" };
+            case Kind::Function:
+            {
+                const auto* function = FindFunctionDef(node.name);
+                return function ? function->inputs : std::vector<std::string>{};
+            }
+            case Kind::Combine:
+                if (node.name == "vec2") return { "x", "y" };
+                if (node.name == "vec3") return { "x", "y", "z" };
+                return { "x", "y", "z", "w" };
+            default: return {};
+        }
+    }
+
+    std::vector<std::string> GetOutputPins(const ShaderGraphNode& node)
+    {
+        switch (node.kind)
+        {
+            case Kind::Entry: return node.ports;
+            case Kind::Output: return {};
+            case Kind::TextureSample: return { "rgba", "rgb", "r", "g", "b", "a" };
+            case Kind::Split: return { "x", "y", "z", "w" };
+            case Kind::Operator:
+            case Kind::Function:
+            case Kind::Combine: return { "result" };
+            default: return { "value" };
+        }
+    }
+
+    std::string GetNodeTitle(const ShaderGraphNode& node)
+    {
+        switch (node.kind)
+        {
+            case Kind::Entry: return "Entry";
+            case Kind::Output: return "Output";
+            case Kind::Constant: return "Constant " + node.name;
+            case Kind::Uniform: return "Uniform";
+            case Kind::TextureSample: return "Texture Sample";
+            case Kind::Split: return "Split";
+            case Kind::Combine: return "Make " + node.name;
+            case Kind::Matrix: return "Matrix " + node.name;
+            default: return node.name;
+        }
+    }
+
+    int AddShaderGraphNode(ShaderGraph& graph, const Kind kind, const std::string& name, const math::Vec2& position)
+    {
+        ShaderGraphNode node = {};
+        for (const auto& other : graph.nodes)
+        {
+            node.id = std::max(node.id, other.id);
+        }
+        node.id++;
+        node.kind = kind;
+        node.name = name;
+        node.position = position;
+        if (kind == Kind::Uniform)
+        {
+            node.ports = { "float" };
+        }
+        graph.nodes.push_back(node);
+        return node.id;
+    }
+
+    ShaderGraphNode* FindShaderGraphNode(ShaderGraph& graph, const int id)
+    {
+        const auto it = std::ranges::find(graph.nodes, id, &ShaderGraphNode::id);
+        return it == graph.nodes.end() ? nullptr : &*it;
+    }
+
+    static void Link(ShaderGraph& graph, const int fromNode, const std::string& fromPin, const int toNode, const std::string& toPin)
+    {
+        ShaderGraphLink link = {};
+        link.fromNode = fromNode;
+        link.fromPin = fromPin;
+        link.toNode = toNode;
+        link.toPin = toPin;
+        graph.links.push_back(link);
+    }
+
+    ShaderGraph CreateDefaultShaderGraph(const ShaderType stage)
+    {
+        ShaderGraph graph = {};
+        graph.stage = stage;
+        const int entry = AddShaderGraphNode(graph, Kind::Entry, "", { 20.f, 30.f });
+        const int output = AddShaderGraphNode(graph, Kind::Output, "", { stage == ShaderType::Vertex ? 620.f : 420.f, 30.f });
+
+        if (stage == ShaderType::Fragment)
+        {
+            FindShaderGraphNode(graph, entry)->ports = { "FragmentUV" };
+            FindShaderGraphNode(graph, output)->ports = { "FragColor" };
+            const int colour = AddShaderGraphNode(graph, Kind::Constant, "vec4", { 210.f, 30.f });
+            FindShaderGraphNode(graph, colour)->value = { 0.8f, 0.8f, 0.8f, 1.f };
+            Link(graph, colour, "value", output, "FragColor");
+            return graph;
+        }
+
+        FindShaderGraphNode(graph, entry)->ports = { "VertexPos", "VertexUV", "VertexNormal" };
+        FindShaderGraphNode(graph, output)->ports = { "FinalVertexPos", "FragmentUV", "FragmentNormal", "FragmentWorldPos" };
+        const int proj = AddShaderGraphNode(graph, Kind::Matrix, "proj", { 20.f, 170.f });
+        const int view = AddShaderGraphNode(graph, Kind::Matrix, "view", { 20.f, 240.f });
+        const int model = AddShaderGraphNode(graph, Kind::Matrix, "model", { 20.f, 310.f });
+        const int projView = AddShaderGraphNode(graph, Kind::Operator, "*", { 170.f, 170.f });
+        const int mvp = AddShaderGraphNode(graph, Kind::Operator, "*", { 320.f, 200.f });
+        const int position = AddShaderGraphNode(graph, Kind::Operator, "*", { 470.f, 70.f });
+        const int worldPosition = AddShaderGraphNode(graph, Kind::Operator, "*", { 320.f, 300.f });
+        const int split = AddShaderGraphNode(graph, Kind::Split, "", { 20.f, 390.f });
+        const int direction = AddShaderGraphNode(graph, Kind::Combine, "vec4", { 170.f, 390.f });
+        const int normal = AddShaderGraphNode(graph, Kind::Operator, "*", { 320.f, 400.f });
+        Link(graph, proj, "value", projView, "a");
+        Link(graph, view, "value", projView, "b");
+        Link(graph, projView, "result", mvp, "a");
+        Link(graph, model, "value", mvp, "b");
+        Link(graph, mvp, "result", position, "a");
+        Link(graph, entry, "VertexPos", position, "b");
+        Link(graph, model, "value", worldPosition, "a");
+        Link(graph, entry, "VertexPos", worldPosition, "b");
+        Link(graph, entry, "VertexNormal", split, "value");
+        Link(graph, split, "x", direction, "x");
+        Link(graph, split, "y", direction, "y");
+        Link(graph, split, "z", direction, "z");
+        Link(graph, model, "value", normal, "a");
+        Link(graph, direction, "result", normal, "b");
+        Link(graph, position, "result", output, "FinalVertexPos");
+        Link(graph, entry, "VertexUV", output, "FragmentUV");
+        Link(graph, normal, "result", output, "FragmentNormal");
+        Link(graph, worldPosition, "result", output, "FragmentWorldPos");
+        return graph;
+    }
+
+    std::string SerialiseShaderGraph(const ShaderGraph& graph)
+    {
+        return reflect::SerialiseType<ShaderGraph>(&graph)->ToJson().dump(4);
+    }
+
+    std::optional<ShaderGraph> ParseShaderGraph(const std::string& text)
+    {
+        const auto json = nlohmann::json::parse(text, nullptr, false);
+        if (json.is_discarded() || !json.contains("root"))
+        {
+            return std::nullopt;
+        }
+
+        ShaderGraph graph = {};
+        reflect::DeserialiseType<ShaderGraph>(binary::Database::FromJson(json), graph);
+        return graph;
+    }
+}

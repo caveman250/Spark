@@ -2,6 +2,7 @@
 #include "Blueprint.h"
 #include "FBXBlueprint.h"
 #include "FontBlueprint.h"
+#include "GraphShaderBlueprint.h"
 #include "JsonBlueprint.h"
 #include "ShaderBlueprint.h"
 #include "TextureBlueprint.h"
@@ -10,14 +11,21 @@
 
 namespace se::asset::builder
 {
-    std::array<std::unique_ptr<Blueprint>, 5> s_AssetBlueprints =
+    static std::vector<std::unique_ptr<Blueprint>> CreateBlueprints()
     {
-        std::make_unique<TextureBlueprint>(),
-        std::make_unique<FBXBlueprint>(),
-        std::make_unique<ShaderBlueprint>(),
-        std::make_unique<FontBlueprint>(),
-        std::make_unique<JsonBlueprint>()
-    };
+        std::vector<std::unique_ptr<Blueprint>> blueprints;
+        blueprints.push_back(std::make_unique<TextureBlueprint>());
+        blueprints.push_back(std::make_unique<FBXBlueprint>());
+        blueprints.push_back(std::make_unique<ShaderBlueprint>());
+        blueprints.push_back(std::make_unique<FontBlueprint>());
+        blueprints.push_back(std::make_unique<JsonBlueprint>());
+#if SPARK_EDITOR
+        blueprints.push_back(std::make_unique<GraphShaderBlueprint>());
+#endif
+        return blueprints;
+    }
+
+    std::vector<std::unique_ptr<Blueprint>> s_AssetBlueprints = CreateBlueprints();
 
     bool AssetBuilder::IsRelevantFile(const std::string &assetPath)
     {

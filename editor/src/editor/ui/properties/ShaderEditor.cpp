@@ -3,12 +3,14 @@
 #include <engine/Application.h>
 #include <engine/ui/components/RectTransformComponent.h>
 
+#include "engine/asset/shader/GraphShader.h"
 #include "engine/asset/shader/ast/TypeUtil.h"
 #include "engine/ui/components/TextComponent.h"
 
 namespace se::editor::ui::properties
 {
     DEFINE_PROPERTY_EDITOR(se::asset::Shader, ShaderEditor, Shader);
+    DEFINE_PROPERTY_EDITOR(se::asset::GraphShader, ShaderEditor, GraphShader);
 
     void ShaderEditor::SetValue(void* value, const reflect::Type*)
     {

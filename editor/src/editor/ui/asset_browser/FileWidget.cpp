@@ -97,7 +97,9 @@ namespace se::editor::ui::asset_browser
             },
             [weakFileWidget, file = fileWidget->m_File, oldName, newName]()
             {
-                const std::string newPath = std::format("{}/{}.sass", file.dir, newName);
+                const std::string newPath = file.isDirectory
+                    ? std::format("{}/{}", file.dir, newName)
+                    : std::format("{}/{}.sass", file.dir, newName);
                 io::VFSFile newFile = file;
                 newFile.fileName = newName;
                 newFile.fullPath = newPath;
@@ -366,7 +368,9 @@ namespace se::editor::ui::asset_browser
             text->text = text->text.substr(0, 18) + "...";
         }
 
-        const std::string newPath = std::format("{}/{}.sass", m_File.dir, newName);
+        const std::string newPath = m_File.isDirectory
+            ? std::format("{}/{}", m_File.dir, newName)
+            : std::format("{}/{}.sass", m_File.dir, newName);
         m_File.fileName = newName;
         m_File.fullPath = newPath;
     }

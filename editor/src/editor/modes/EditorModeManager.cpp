@@ -8,6 +8,7 @@
 #include "TextureEditorMode.h"
 #include "engine/Application.h"
 #include "engine/asset/mesh/Model.h"
+#include "engine/asset/shader/GraphShader.h"
 #include "engine/asset/mesh/SkinnedModel.h"
 #include "engine/ecs/Prefab.h"
 #include "engine/render/Material.h"
@@ -52,7 +53,8 @@ namespace se::editor::modes
             SetMode(std::make_unique<MeshEditorMode>(m_Editor, asset));
         }
         else if (asset->GetReflectType() == render::Material::GetReflection() ||
-            asset->GetReflectType() == render::MaterialInstance::GetReflection())
+            asset->GetReflectType() == render::MaterialInstance::GetReflection() ||
+            asset->GetReflectType() == asset::GraphShader::GetReflection())
         {
             SetMode(std::make_unique<MaterialEditorMode>(m_Editor, asset));
         }

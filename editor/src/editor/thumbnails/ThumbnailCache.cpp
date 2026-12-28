@@ -2,6 +2,7 @@
 
 #include "engine/asset/AssetManager.h"
 #include "engine/asset/binary/Database.h"
+#include "engine/asset/shader/GraphShader.h"
 #include "engine/ecs/SceneSaveData.h"
 #include "engine/io/VFS.h"
 #include "engine/profiling/Profiler.h"
@@ -180,6 +181,10 @@ namespace se::editor::thumbnails
         if (type == asset::SkinnedModel::GetReflection())
         {
             return render::preview::CreateSkinnedModelPreviewScene(*assetManager->GetAsset<asset::SkinnedModel>(path));
+        }
+        if (type == asset::GraphShader::GetReflection())
+        {
+            return render::preview::CreateMaterialPreviewScene(render::preview::CreateShaderPreviewInstance(assetManager->GetAsset<asset::Shader>(path)));
         }
         if (type == render::Material::GetReflection())
         {

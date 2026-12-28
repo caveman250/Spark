@@ -595,6 +595,64 @@ namespace se::render::preview
         return scene;
     }
 
+    bool IsShaderPreviewLit(const asset::Shader& shader)
+    {
+        if (shader.GetType() != asset::ShaderType::Vertex)
+        {
+            return true;
+        }
+
+        std::set<std::string> outputs = {};
+        for (const auto& port : shader.GetOutputPorts() | std::views::values)
+        {
+            outputs.insert(port->GetPortName());
+        }
+        return outputs.contains("FragmentUV") && outputs.contains("FragmentNormal") && outputs.contains("FragmentWorldPos");
+    }
+
+    std::shared_ptr<MaterialInstance> CreateShaderPreviewInstance(const std::shared_ptr<asset::Shader>& shader)
+    {
+        using ShaderList = std::vector<asset::AssetReference<asset::Shader>>;
+        const auto base = asset::AssetManager::Get()->GetAsset<Material>(GreyMaterial);
+        const asset::AssetReference<asset::Shader> reference(shader->m_Path);
+        const asset::AssetReference<asset::Shader> flatColour("/engine_assets/shaders/runtime_flat_color.sass");
+        const asset::AssetReference<asset::Shader> surface("/engine_assets/shaders/pbr_default.sass");
+        const asset::AssetReference<asset::Shader> lighting("/engine_assets/shaders/lighting.sass");
+
+        const bool isVertex = shader->GetType() == asset::ShaderType::Vertex;
+        const ShaderList vertShaders = { isVertex ? reference : asset::AssetReference<asset::Shader>("/engine_assets/shaders/uber_vertex.sass") };
+        ShaderList fragShaders = { flatColour };
+        if (IsShaderPreviewLit(*shader))
+        {
+            fragShaders.push_back(surface);
+            if (!isVertex)
+            {
+                fragShaders.push_back(reference);
+            }
+            fragShaders.push_back(lighting);
+        }
+
+        const auto material = std::make_shared<Material>(vertShaders, fragShaders);
+        material->SetRenderState(base->GetRenderState());
+        material->GetShaderSettings() = base->GetShaderSettings();
+
+        auto& defaults = material->GetUniformDefaults();
+        const math::Vec4 colour = { 0.5f, 0.5f, 0.5f, 1.f };
+        defaults.SetValue("uniform_color", 1, &colour, false);
+        const asset::AssetReference<asset::Texture> texture("/engine_assets/textures/default_texture.sass");
+        for (const auto& [name, uniform] : shader->GetUniformVariables())
+        {
+            if (uniform.var.type == asset::shader::ast::AstType::Sampler2D)
+            {
+                defaults.SetValue(name, 1, &texture, false);
+            }
+        }
+
+        auto instance = std::make_shared<MaterialInstance>(material);
+        defaults.ApplyTo(instance->GetUniforms());
+        return instance;
+    }
+
     PreviewScene CreateTexturePreviewScene(const std::shared_ptr<asset::Texture>& texture)
     {
         const float width = static_cast<float>(texture->GetWidth());

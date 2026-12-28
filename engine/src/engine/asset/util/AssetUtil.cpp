@@ -51,6 +51,11 @@ namespace se::asset::util
         return assetPath;
     }
 
+    bool IsAssetOfType(const reflect::Type* type, const reflect::Type* requested)
+    {
+        return type == requested || (requested->get_derived_types && std::ranges::contains(requested->GetDerivedTypes(), type));
+    }
+
     std::vector<std::string> GetAssetPathsOfType(const reflect::Type* assetType)
     {
         std::vector<std::string> ret = {};
@@ -64,7 +69,7 @@ namespace se::asset::util
                 }
 
                 const auto db = binary::Database::Load(file.fullPath, true);
-                if (reflect::TypeFromString(db->GetRoot().GetStruct().GetName()) == assetType)
+                if (IsAssetOfType(reflect::TypeFromString(db->GetRoot().GetStruct().GetName()), assetType))
                 {
                     ret.push_back(file.fullPath);
                 }
