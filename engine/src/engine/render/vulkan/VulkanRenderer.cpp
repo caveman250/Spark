@@ -469,7 +469,7 @@ namespace se::render::vulkan
         vkCmdClearAttachments(m_CommandBuffer, static_cast<uint32_t>(attachments.size()), attachments.data(), 1, &rect);
     }
 
-    void VulkanRenderer::Draw(MaterialState& material, const VertexBuffer& vertexBuffer, const uint32_t count, const bool indexed)
+    void VulkanRenderer::Draw(MaterialState& material, const VertexBuffer& vertexBuffer, const uint32_t count, const bool indexed, const uint32_t firstIndex)
     {
         const auto resources = std::static_pointer_cast<MaterialPlatformResources>(material.GetPlatformResources());
         if (count == 0 || !resources->IsValid() || !m_InstanceUniforms)
@@ -541,7 +541,7 @@ namespace se::render::vulkan
 
         if (indexed)
         {
-            vkCmdDrawIndexed(m_CommandBuffer, count, 1, 0, 0, 0);
+            vkCmdDrawIndexed(m_CommandBuffer, count, 1, firstIndex, 0, 0);
         }
         else
         {

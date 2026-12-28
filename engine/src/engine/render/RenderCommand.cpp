@@ -23,12 +23,13 @@ namespace se::render::commands
         return renderState;
     }
 
-    SubmitGeo::SubmitGeo(const std::shared_ptr<MaterialInstance>& materialInstance, const VertexBufferHandle& vertBuffer, const IndexBufferHandle& indexBuffer, const math::Vec3& pos)
+    SubmitGeo::SubmitGeo(const std::shared_ptr<MaterialInstance>& materialInstance, const VertexBufferHandle& vertBuffer, const IndexBufferHandle& indexBuffer, const math::Vec3& pos, const IndexRange& range)
         : m_Material(materialInstance->GetMaterial()->GetStateHandle())
         , m_Uniforms(materialInstance->GetUniformsHandle())
         , m_VertBuffer(vertBuffer)
         , m_IndexBuffer(indexBuffer)
         , m_Pos(pos)
+        , m_Range(range)
     {
     }
 

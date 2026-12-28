@@ -1,4 +1,5 @@
 #pragma once
+#include "IndexRange.h"
 #include "spark.h"
 #include "ResourceHandle.h"
 #include "engine/ui/Rect.h"
@@ -60,7 +61,7 @@ namespace se::render::commands
     class SubmitGeo : public RenderCommand
     {
     public:
-        SubmitGeo(const std::shared_ptr<MaterialInstance>& materialInstance, const VertexBufferHandle& vertBuffer, const IndexBufferHandle& indexBuffer, const math::Vec3& pos);
+        SubmitGeo(const std::shared_ptr<MaterialInstance>& materialInstance, const VertexBufferHandle& vertBuffer, const IndexBufferHandle& indexBuffer, const math::Vec3& pos, const IndexRange& range = {});
         void Execute() override;
         RenderStage GetRenderStage() const override { return RenderStage::Scene; }
         const RenderState& GetRenderState() const override;
@@ -75,6 +76,7 @@ namespace se::render::commands
         VertexBufferHandle m_VertBuffer = {};
         IndexBufferHandle m_IndexBuffer = {};
         math::Vec3 m_Pos = {};
+        IndexRange m_Range = {};
     };
 
     class SubmitUI : public RenderCommand

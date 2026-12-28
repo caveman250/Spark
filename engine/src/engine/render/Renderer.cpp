@@ -210,8 +210,8 @@ namespace se::render
 
                 const auto& lrs = lhs->GetRenderState();
                 const auto& rrs = rhs->GetRenderState();
-                if (lrs.srcBlend != BlendMode::One && lrs.dstBlend != BlendMode::Zero &&
-                    rrs.srcBlend != BlendMode::One && rrs.dstBlend != BlendMode::Zero)
+                if (lrs.dstBlend != BlendMode::Zero &&
+                    rrs.dstBlend != BlendMode::Zero)
                 {
                     return math::MagnitudeSquared(lhs->GetPos() - frame.cameraPos) > math::MagnitudeSquared(rhs->GetPos() - frame.cameraPos);
                 }

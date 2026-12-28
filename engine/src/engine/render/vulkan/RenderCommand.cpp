@@ -19,7 +19,8 @@ namespace se::render::commands
 
     static void Draw(MaterialState& material, UniformState& uniforms,
                      const std::shared_ptr<render::VertexBuffer>& vertexBuffer,
-                     const std::shared_ptr<render::IndexBuffer>& indexBuffer)
+                     const std::shared_ptr<render::IndexBuffer>& indexBuffer,
+                     const IndexRange& range = {})
     {
         uniforms.Bind(material, *vertexBuffer);
         vertexBuffer->Bind();
@@ -28,17 +29,17 @@ namespace se::render::commands
         if (indexBuffer)
         {
             indexBuffer->Bind();
-            count = static_cast<uint32_t>(indexBuffer->GetIndices().size());
+            count = range.count ? range.count : static_cast<uint32_t>(indexBuffer->GetIndices().size());
         }
         Renderer::Get<vulkan::VulkanRenderer>()->Draw(material, static_cast<const vulkan::VertexBuffer&>(*vertexBuffer),
-                                                      count, indexBuffer != nullptr);
+                                                      count, indexBuffer != nullptr, range.first);
     }
 
     void SubmitGeo::Execute()
     {
         SPARK_PROFILE_BEGIN_BLOCK("SubmitGeo");
         auto* renderer = Renderer::Get<Renderer>();
-        Draw(*m_MaterialState, *m_UniformState, renderer->Resolve(m_VertBuffer), renderer->Resolve(m_IndexBuffer));
+        Draw(*m_MaterialState, *m_UniformState, renderer->Resolve(m_VertBuffer), renderer->Resolve(m_IndexBuffer), m_Range);
     }
 
     void SubmitUI::Execute()

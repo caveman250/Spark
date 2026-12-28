@@ -9,5 +9,6 @@ uniform sampler2D Texture;
 
 void main()
 {
-    color = texture(Texture, inUV) * inColour;
+    vec4 texel = texture(Texture, inUV);
+    color = vec4(texel.x * texel.w * inColour.x, texel.y * texel.w * inColour.y, texel.z * texel.w * inColour.z, texel.w * inColour.w);
 }

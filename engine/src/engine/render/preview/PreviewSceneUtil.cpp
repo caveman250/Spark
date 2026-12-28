@@ -11,6 +11,8 @@
 #include "engine/ecs/components/SkinnedMeshComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/ecs/util/TransformUtil.h"
+#include "engine/particles/components/ParticleSystemComponent.h"
+#include "engine/particles/util/ParticleUtil.h"
 #include "engine/reflect/Util.h"
 #include "engine/render/Material.h"
 #include "engine/render/MaterialInstance.h"
@@ -441,6 +443,94 @@ namespace se::render::preview
         builder.scene.clearColour = { 0.1f, 0.1f, 0.1f, 1.f };
 
         return builder.scene;
+    }
+
+    static float GetParticleSnapshotTime(const particles::ParticleSystem& system)
+    {
+        float longest = 0.f;
+        bool looping = false;
+        for (const auto& emitter : system.m_Emitters)
+        {
+            if (emitter.enabled)
+            {
+                longest = std::max(longest, emitter.startDelay + emitter.lifetimeMax);
+                looping |= emitter.looping;
+            }
+        }
+        return std::clamp(looping ? longest : longest * 0.15f, 0.1f, 3.f);
+    }
+
+    PreviewScene CreateParticlePreviewScene(const particles::ParticleSystem& system, std::vector<std::string>& outDependencies)
+    {
+        constexpr float timeStep = 1.f / 60.f;
+        const int steps = static_cast<int>(std::ceil(GetParticleSnapshotTime(system) / timeStep));
+
+        std::vector<particles::EmitterState> states(system.m_Emitters.size());
+        std::vector<std::pair<math::Vec3, float>> bounds = {};
+        math::Vec3 centre = {};
+        for (size_t i = 0; i < system.m_Emitters.size(); ++i)
+        {
+            const auto& emitter = system.m_Emitters[i];
+            if (!emitter.enabled)
+            {
+                continue;
+            }
+
+            outDependencies.push_back(particles::util::GetTexturePath(emitter));
+            for (int step = 0; step < steps; ++step)
+            {
+                particles::util::SimulateEmitter(emitter, states[i], math::Mat4(1.f), timeStep);
+            }
+
+            for (const auto& particle : states[i].particles)
+            {
+                const float size = std::lerp(emitter.startSize, emitter.endSize, particle.age / particle.lifetime);
+                bounds.emplace_back(particle.pos, size * particle.sizeScale / 2.f);
+                centre += particle.pos;
+            }
+        }
+
+        PreviewScene scene = {};
+        if (bounds.empty())
+        {
+            return scene;
+        }
+        centre /= static_cast<float>(bounds.size());
+
+        std::vector<float> extents = {};
+        extents.reserve(bounds.size());
+        for (const auto& [pos, halfSize] : bounds)
+        {
+            extents.push_back(math::Magnitude(pos - centre) + halfSize);
+        }
+        std::ranges::sort(extents);
+        const float radius = std::max(extents[(extents.size() - 1) * 9 / 10], 0.05f);
+        FrameCamera(scene, centre, radius, math::Vec3(1.f, 0.7f, 1.f));
+
+        std::vector<particles::util::ParticleRef> particleRefs = {};
+        for (size_t i = 0; i < system.m_Emitters.size(); ++i)
+        {
+            for (const auto& particle : states[i].particles)
+            {
+                particleRefs.push_back({ .emitter = &system.m_Emitters[i], .particle = &particle });
+            }
+        }
+
+        auto* renderer = Renderer::Get<Renderer>();
+        const auto batch = particles::util::BuildParticleBatch(particleRefs, scene.camera.view);
+        const auto vertexBuffer = renderer->CreateVertexBuffer(batch.mesh);
+        const auto indexBuffer = renderer->CreateIndexBuffer(batch.mesh);
+        for (const auto& run : batch.runs)
+        {
+            PreviewMesh previewMesh = {};
+            previewMesh.vertexBuffer = vertexBuffer;
+            previewMesh.indexBuffer = indexBuffer;
+            previewMesh.indexRange = run.range;
+            previewMesh.materialInstance = particles::util::CreateParticleMaterial(particles::util::GetTexturePath(*run.emitter));
+            scene.meshes.push_back(previewMesh);
+        }
+
+        return scene;
     }
 
     PreviewScene CreateModelPreviewScene(asset::Model& model)

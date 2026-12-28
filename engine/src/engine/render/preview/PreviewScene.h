@@ -2,6 +2,7 @@
 
 #include "spark.h"
 #include "engine/math/math.h"
+#include "engine/render/IndexRange.h"
 #include "engine/render/LightSetup.h"
 #include "engine/render/PointLightShadow.h"
 #include "engine/render/ResourceHandle.h"
@@ -28,6 +29,7 @@ namespace se::render::preview
         IndexBufferHandle indexBuffer = {};
         std::shared_ptr<MaterialInstance> materialInstance = nullptr;
         math::Mat4 transform = math::Mat4(1.f);
+        IndexRange indexRange = {};
         std::vector<math::Mat4> boneMatrices = {};
         std::vector<std::shared_ptr<MaterialInstance>> shadowMaterialInstances = {};
     };

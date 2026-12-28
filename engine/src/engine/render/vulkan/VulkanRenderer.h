@@ -48,7 +48,7 @@ namespace se::render::vulkan
         void SetScissor(const std::optional<ui::Rect>& scissor) { m_Scissor = scissor; }
         void SetInstanceUniforms(MaterialInstancePlatformResources* uniforms) { m_InstanceUniforms = uniforms; }
         void SetSharedUniforms(MaterialInstancePlatformResources* uniforms) { m_SharedUniforms = uniforms; }
-        void Draw(MaterialState& material, const VertexBuffer& vertexBuffer, uint32_t count, bool indexed);
+        void Draw(MaterialState& material, const VertexBuffer& vertexBuffer, uint32_t count, bool indexed, uint32_t firstIndex = 0);
 
     protected:
         void ResetRenderState() override;

@@ -160,6 +160,10 @@ namespace se::editor::thumbnails
         {
             return render::preview::CreatePrefabPreviewScene(*assetManager->GetAsset<ecs::Prefab>(path), dependencies);
         }
+        if (type == particles::ParticleSystem::GetReflection())
+        {
+            return render::preview::CreateParticlePreviewScene(*assetManager->GetAsset<particles::ParticleSystem>(path), dependencies);
+        }
         if (type == asset::Texture::GetReflection())
         {
             const auto texture = assetManager->GetAsset<asset::Texture>(path);

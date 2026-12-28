@@ -71,8 +71,8 @@
                 "RenderState": {
                     "depthComp": "Less",
                     "depthWrite": false,
-                    "srcBlend": "SrcAlpha",
-                    "dstBlend": "One",
+                    "srcBlend": "One",
+                    "dstBlend": "OneMinusSrcAlpha",
                     "stencilWriteMask": 0,
                     "stencilFunc": "None",
                     "stencilReadMask": 0,
@@ -96,7 +96,7 @@
                     }
                 }
             },
-            "m_SourcePath": "/engine_source_assets/materials/M_ParticleAdditive.json"
+            "m_SourcePath": "/engine_source_assets/materials/M_Particle.json"
         }
     }
 }

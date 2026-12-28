@@ -49,10 +49,10 @@ namespace se::render::commands
         {
             auto* mtlBuffer = static_cast<metal::IndexBuffer*>(indexBuffer.get());
             [commandEncoder drawIndexedPrimitives:DrawModeToMTLPrimitiveType(m_MaterialState->GetRenderState().drawMode)
-                                       indexCount:indexBuffer->GetIndices().size()
+                                       indexCount:m_Range.count ? m_Range.count : indexBuffer->GetIndices().size()
                                        indexType:MTLIndexTypeUInt32
                                        indexBuffer:(id<MTLBuffer>)mtlBuffer->GetMTLBuffer()
-                                       indexBufferOffset:0
+                                       indexBufferOffset:m_Range.first * sizeof(uint32_t)
                                        instanceCount:1];
         }
         else

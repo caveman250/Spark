@@ -57,7 +57,8 @@ namespace se::render::commands
         if (indexBuffer)
         {
             indexBuffer->Bind();
-            glDrawElements(drawMode, static_cast<int>(indexBuffer->GetIndices().size()), GL_UNSIGNED_INT, (void*)0);
+            const size_t count = m_Range.count ? m_Range.count : indexBuffer->GetIndices().size();
+            glDrawElements(drawMode, static_cast<int>(count), GL_UNSIGNED_INT, reinterpret_cast<void*>(m_Range.first * sizeof(uint32_t)));
         }
         else
         {

@@ -118,7 +118,7 @@ namespace se::render::preview
                 material->SetUniform("boneMatrices", static_cast<int>(mesh.boneMatrices.size()), mesh.boneMatrices.data(), true);
             }
 
-            renderer->Submit<commands::SubmitGeo>(group, material, mesh.vertexBuffer, mesh.indexBuffer, math::Vec3(0.f, 0.f, 0.f));
+            renderer->Submit<commands::SubmitGeo>(group, material, mesh.vertexBuffer, mesh.indexBuffer, math::Vec3(0.f, 0.f, 0.f), mesh.indexRange);
         }
     }
 }
