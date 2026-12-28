@@ -7,6 +7,7 @@
 #include "engine/camera/ActiveCameraComponent.h"
 #include "opengl/OpenGLRenderer.h"
 #include "metal/MetalRenderer.h"
+#include "vulkan/VulkanRenderer.h"
 #include "VertexBuffer.h"
 #include "IndexBuffer.h"
 #include "platform/IWindow.h"
@@ -17,7 +18,9 @@ namespace se::render
 
     Renderer *Renderer::Create()
     {
-#if SPARK_PLATFORM_WINDOWS || SPARK_PLATFORM_LINUX
+#if VULKAN_RENDERER
+        s_Renderer = new vulkan::VulkanRenderer();
+#elif OPENGL_RENDERER
         s_Renderer = new opengl::OpenGLRenderer();
 #elif SPARK_PLATFORM_MAC
         s_Renderer = new metal::MetalRenderer();

@@ -58,8 +58,15 @@ namespace se::render
     enum class RenderAPI
     {
         OpenGL,
-        Metal
+        Metal,
+        Vulkan
     };
+
+    namespace vulkan
+    {
+        class FrameBuffer;
+        class MaterialInstancePlatformResources;
+    }
 
     class Renderer
     {
@@ -209,6 +216,8 @@ namespace se::render
         friend class metal::MaterialInstancePlatformResources;
         friend class opengl::FrameBuffer;
         friend class opengl::MaterialInstancePlatformResources;
+        friend class vulkan::FrameBuffer;
+        friend class vulkan::MaterialInstancePlatformResources;
     };
 
     template <typename T>

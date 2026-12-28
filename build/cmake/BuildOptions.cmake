@@ -3,6 +3,12 @@ function(setup_compile_options target)
         target_compile_options(${target} PRIVATE /W4)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+
+        include(CheckCXXCompilerFlag)
+        check_cxx_compiler_flag(-Wc2y-extensions HAS_C2Y_EXTENSIONS_WARNING)
+        if (HAS_C2Y_EXTENSIONS_WARNING)
+            target_compile_options(${target} PRIVATE -Wno-c2y-extensions)
+        endif()
     endif()
 
     if (WIN32)

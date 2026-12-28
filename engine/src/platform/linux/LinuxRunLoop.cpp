@@ -24,6 +24,7 @@ namespace se::linux
     {
     }
 
+#if OPENGL_RENDERER
     static void MakeContextCurrent(SDL_Window* window, SDL_GLContext context)
     {
         if (SDL_GL_GetCurrentContext() != context && SDL_GL_MakeCurrent(window, context) != 0)
@@ -58,6 +59,7 @@ namespace se::linux
 
         MakeContextCurrent(window->GetSDLWindow(), window->GetGLContext());
     }
+#endif
 
     void LinuxRunLoop::Run()
     {
@@ -178,7 +180,11 @@ namespace se::linux
 
         if (m_Window->ShouldClose())
         {
+#if OPENGL_RENDERER
             MoveRenderContextToMain();
+#else
+            WaitForRender();
+#endif
             m_Window->Cleanup();
             delete m_Window;
             m_ShouldExit = true;
@@ -190,11 +196,15 @@ namespace se::linux
         }
 
         PlatformRunLoop::Update();
+#if OPENGL_RENDERER
         auto* window = static_cast<Window*>(m_Window)->GetSDLWindow();
         SubmitRender([window]
         {
             SDL_GL_SwapWindow(window);
         });
+#else
+        SubmitRender();
+#endif
     }
 
     bool LinuxRunLoop::ShouldExit()

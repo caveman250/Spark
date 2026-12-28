@@ -18,7 +18,7 @@ namespace se::threads
             func(*it);
         });
 #else
-        std::for_each(std::execution::par_unseq,
+        std::for_each(std::execution::par,
                               items.begin(),
                               items.end(),
                               func);

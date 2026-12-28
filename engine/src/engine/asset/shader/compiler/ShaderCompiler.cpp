@@ -11,6 +11,7 @@
 #include "engine/asset/shader/ast/TypeUtil.h"
 #include "engine/memory/Arena.h"
 #include "engine/render/Renderer.h"
+#include "engine/render/vulkan/ShaderLayout.h"
 
 namespace se::asset::shader
 {
@@ -99,6 +100,12 @@ namespace se::asset::shader
         {
             return AstToMtl(newShader.value(), context);
         }
+#if VULKAN_RENDERER
+        else if (renderApiType == render::RenderAPI::Vulkan)
+        {
+            return AstToVulkanGlsl(newShader.value(), context);
+        }
+#endif
         else
         {
             SPARK_ASSERT(false, "ShaderCompiler::GeneratePlatformShader - Unhandled RenderAPI");
@@ -243,6 +250,126 @@ namespace se::asset::shader
 
         return shader.c_str();
     }
+
+#if VULKAN_RENDERER
+    std::string ShaderCompiler::AstToVulkanGlsl(const Shader& ast, ast::ShaderCompileContext& context)
+    {
+        namespace vulkan = render::vulkan;
+
+        memory::Arena arena;
+        const memory::ArenaAllocator<char> alloc(arena);
+        string::ArenaString shader(alloc);
+
+        shader.append("#version 450\n");
+
+        const auto locationCount = [](const ast::Variable& var)
+        {
+            const int columns = var.type == ast::AstType::Mat4 ? 4 : var.type == ast::AstType::Mat3 ? 3 : 1;
+            return columns * std::max(var.arraySizeConstant, 1);
+        };
+        const auto appendLocation = [&shader](const int location)
+        {
+            shader.append(std::format("layout(location = {}) ", location).c_str());
+        };
+
+        const bool isVertex = ast.GetType() == ShaderType::Vertex;
+        if (isVertex)
+        {
+            for (const auto& node : ast.GetInputs() | std::views::values)
+            {
+                node->ToGlsl(context, shader);
+            }
+        }
+        else
+        {
+            // has to match the location the vertex shader writes the output of the same name to.
+            std::map<std::string, int> locations;
+            int location = 0;
+            for (const auto& [name, node] : context.vertShader->GetOutputs())
+            {
+                locations[name] = location;
+                location += locationCount(node->GetVar());
+            }
+
+            for (const auto& [name, node] : ast.GetInputs())
+            {
+                const auto it = locations.find(name);
+                appendLocation(it != locations.end() ? it->second : location++);
+                node->ToGlsl(context, shader);
+            }
+        }
+
+        int location = 0;
+        for (const auto& node : ast.GetOutputs() | std::views::values)
+        {
+            appendLocation(location);
+            location += locationCount(node->GetVar());
+            node->ToGlsl(context, shader);
+        }
+
+        const auto appendBlock = [&shader, &ast](const vulkan::BlockLayout& layout, const uint32_t set,
+                                                 const uint32_t binding, const char* name)
+        {
+            if (layout.members.empty())
+            {
+                return;
+            }
+
+            // members have to be declared in offset order, which is the order they were laid out in.
+            std::string block = std::format("layout(set = {}, binding = {}, std140) uniform {}\n{{\n", set, binding, name);
+            for (const auto& [memberName, variable] : ast.GetUniformVariables())
+            {
+                const auto member = layout.members.find(memberName);
+                if (member == layout.members.end())
+                {
+                    continue;
+                }
+                const std::string arrayText = variable.var.arraySizeConstant > 0
+                    ? std::format("[{}]", variable.var.arraySizeConstant) : "";
+                block += std::format("layout(offset = {}) {} {}{};\n", member->second.offset,
+                                     ast::TypeUtil::TypeToGlsl(variable.var.type), memberName, arrayText);
+            }
+            block += "};\n";
+            shader.append(block.c_str());
+        };
+
+        const auto appendSamplers = [&shader, &ast](const bool shared, const uint32_t set)
+        {
+            for (const auto& [name, sampler] : vulkan::BuildSamplerBindings(ast.GetUniformVariables(), shared))
+            {
+                const auto& var = ast.GetUniformVariables().at(name).var;
+                const std::string arrayText = var.arraySizeConstant > 0 ? std::format("[{}]", var.arraySizeConstant) : "";
+                shader.append(std::format("layout(set = {}, binding = {}) uniform {} {}{};\n", set, sampler.binding,
+                                          ast::TypeUtil::TypeToGlsl(var.type), name, arrayText).c_str());
+            }
+        };
+
+        appendBlock(vulkan::BuildBlockLayout(ast.GetUniformVariables(), false), vulkan::InstanceSet,
+                    isVertex ? vulkan::VertexBlockBinding : vulkan::FragmentBlockBinding, "InstanceData");
+        if (isVertex)
+        {
+            for (const auto& uniform : ast.GetUniformVariables() | std::views::values)
+            {
+                SPARK_ASSERT(!uniform.shared && !ast::TypeUtil::IsSamplerType(uniform.var.type),
+                             "Shared uniforms and textures aren't supported in vertex shaders.");
+            }
+        }
+        else
+        {
+            appendBlock(vulkan::BuildBlockLayout(ast.GetUniformVariables(), true), vulkan::SharedSet,
+                        vulkan::SharedBlockBinding, "SharedData");
+            appendSamplers(false, vulkan::InstanceSet);
+            appendSamplers(true, vulkan::SharedSet);
+        }
+
+        for (const auto& node: ast.GetNodes())
+        {
+            node->ToGlsl(context, shader);
+        }
+
+        return shader.c_str();
+    }
+#endif
 
     std::string ShaderCompiler::AstToMtl(const Shader& ast, ast::ShaderCompileContext& context)
     {

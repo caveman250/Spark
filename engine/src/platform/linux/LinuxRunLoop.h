@@ -1,6 +1,7 @@
 #pragma once
 
 #include "platform/PlatformRunLoop.h"
+#include "engine/render/render_fwd.h"
 
 #undef linux
 
@@ -15,12 +16,16 @@ namespace se::linux
         void Run() override;
         bool ShouldExit() override;
 
+#if OPENGL_RENDERER
     protected:
         void ReleaseRenderContextOnMain() override;
         void BeginRenderOnWorker() override;
+#endif
 
     private:
+#if OPENGL_RENDERER
         void MoveRenderContextToMain();
+#endif
 
         bool m_ShouldExit = false;
     };

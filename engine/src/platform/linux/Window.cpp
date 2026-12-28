@@ -2,6 +2,8 @@
 #include "Window.h"
 
 #include "engine/Application.h"
+#include "engine/render/render_fwd.h"
+#include "engine/render/vulkan/VulkanRenderer.h"
 
 namespace se
 {
@@ -16,6 +18,9 @@ namespace se::linux
     Window::Window(int posX, int posY, int resX, int resY)
         : IWindow(posX, posY, resX, resY)
     {
+#if VULKAN_RENDERER
+        m_Window = SDL_CreateWindow("Spark", m_PosX, m_PosY, m_SizeX, m_SizeY, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
+#else
         uint32_t WindowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
         // framebuffer attributes only take effect if set before the window is created.
         SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
@@ -29,6 +34,7 @@ namespace se::linux
 #endif
         m_Context = SDL_GL_CreateContext(m_Window);
         SDL_GL_SetSwapInterval(0);
+#endif
     }
 
     Window::~Window()
@@ -38,5 +44,8 @@ namespace se::linux
 
     void Window::Cleanup()
     {
+#if VULKAN_RENDERER
+        render::Renderer::Get<render::vulkan::VulkanRenderer>()->ReleaseSurface();
+#endif
     }
 }

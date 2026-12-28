@@ -46,8 +46,8 @@ namespace se::editor::ui
     private:
         struct OutlineNode
         {
-            ecs::Id node;
-            ecs::Id textEntity;
+            ecs::Id node = {};
+            ecs::Id textEntity = {};
             uint64_t container = OutlineRoot;
             std::string name;
             bool isPrefabReference = false;

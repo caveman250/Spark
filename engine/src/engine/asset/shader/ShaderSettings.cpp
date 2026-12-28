@@ -56,6 +56,9 @@ namespace se
             case asset::shader::ast::AstType::Bool:
                 m_Settings[setting] = std::make_shared<ShaderSettingDefinition<bool>>();
                 break;
+            case asset::shader::ast::AstType::IVec2:
+            case asset::shader::ast::AstType::IVec3:
+            case asset::shader::ast::AstType::IVec4:
             case asset::shader::ast::AstType::None:
             case asset::shader::ast::AstType::Void:
             case asset::shader::ast::AstType::Sampler2D:

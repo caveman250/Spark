@@ -267,7 +267,7 @@ namespace se::math
         ret[1][1] = 1.f / (tanHalfFovY);
 
         const auto renderer = render::Renderer::Get<render::Renderer>();
-        if (renderer->GetRenderAPIType() == render::RenderAPI::Metal)
+        if (renderer->GetRenderAPIType() != render::RenderAPI::OpenGL)
         {
             ret[2][2] = zFar / (zNear - zFar);
             ret[2][3] = -1.f;
@@ -420,7 +420,7 @@ namespace se::math
         ret[3][1] = -(top + bottom) / (top - bottom);
 
         const auto renderer = render::Renderer::Get<render::Renderer>();
-        if (renderer->GetRenderAPIType() == render::RenderAPI::Metal)
+        if (renderer->GetRenderAPIType() != render::RenderAPI::OpenGL)
         {
             ret[2][2] = -1.f / (zFar - zNear);
             ret[3][2] = -zNear / (zFar - zNear);

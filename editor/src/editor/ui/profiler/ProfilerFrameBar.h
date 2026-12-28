@@ -32,7 +32,7 @@ namespace se::editor::ui::profiler
         struct FrameBar
         {
             ecs::Id entity = ecs::InvalidEntity;
-            std::optional<size_t> frameIndex;
+            std::optional<size_t> frameIndex = std::nullopt;
             bool highlighted = false;
         };
 
