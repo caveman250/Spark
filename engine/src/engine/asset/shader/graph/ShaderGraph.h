@@ -19,7 +19,21 @@ namespace se::asset::shader::graph
         Function,
         Split,
         Combine,
-        Matrix
+        Matrix,
+        Setting,
+        TextureCompare,
+        FunctionEntry,
+        Declare,
+        Assign,
+        If,
+        For,
+        Return,
+        Scope,
+        Evaluate,
+        Variable,
+        Member,
+        Index,
+        Call
     };
 
     struct ShaderGraphNode : reflect::ObjectBase
@@ -43,6 +57,26 @@ namespace se::asset::shader::graph
 
         SPARK_MEMBER(Serialized)
         std::vector<std::string> ports = {};
+
+        SPARK_MEMBER(Serialized)
+        std::vector<std::string> types = {};
+
+        SPARK_MEMBER(Serialized)
+        std::string function = {};
+    };
+
+    struct ShaderGraphConstant : reflect::ObjectBase
+    {
+        SPARK_CLASS()
+
+        SPARK_MEMBER(Serialized)
+        std::string type = {};
+
+        SPARK_MEMBER(Serialized)
+        std::string name = {};
+
+        SPARK_MEMBER(Serialized)
+        std::string value = {};
     };
 
     struct ShaderGraphLink : reflect::ObjectBase
@@ -74,5 +108,8 @@ namespace se::asset::shader::graph
 
         SPARK_MEMBER(Serialized)
         std::vector<ShaderGraphLink> links = {};
+
+        SPARK_MEMBER(Serialized)
+        std::vector<ShaderGraphConstant> constants = {};
     };
 }

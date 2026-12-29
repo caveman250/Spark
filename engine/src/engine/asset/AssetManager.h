@@ -55,6 +55,7 @@ namespace se::asset
 
 #if SPARK_EDITOR
         void ForceReloadAsset(const std::string& path, reflect::Type* type);
+        std::vector<std::shared_ptr<render::Material>> GetCachedMaterialsUsing(const std::string& shaderPath);
 #endif
 
     private:

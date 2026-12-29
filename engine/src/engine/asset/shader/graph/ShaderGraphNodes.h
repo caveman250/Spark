@@ -34,9 +34,21 @@ namespace se::asset::shader::graph
     const std::vector<ShaderFunctionDef>& GetFunctionDefs();
     const ShaderFunctionDef* FindFunctionDef(const std::string& name);
 
-    std::vector<std::string> GetInputPins(const ShaderGraphNode& node);
-    std::vector<std::string> GetOutputPins(const ShaderGraphNode& node);
+    struct ShaderParameter
+    {
+        std::string type = {};
+        std::string name = {};
+    };
+
+    std::vector<ShaderParameter> GetParameters(const ShaderGraphNode& node);
+    std::vector<std::string> GetInputPins(const ShaderGraphNode& node, bool hasStatements = false);
+    std::vector<std::string> GetOutputPins(const ShaderGraphNode& node, bool hasStatements = false);
     std::string GetNodeTitle(const ShaderGraphNode& node);
+    std::vector<std::pair<std::string, std::string>> GetNodeFields(const ShaderGraphNode& node);
+    void SetNodeField(ShaderGraphNode& node, int field, const std::string& text);
+    bool HasStatements(const ShaderGraph& graph);
+    std::string GetNodePort(const ShaderGraphNode& node, size_t index);
+    std::string GetPortType(const ShaderGraph& graph, const ShaderGraphNode& node, const std::string& port);
 
     int AddShaderGraphNode(ShaderGraph& graph, ShaderGraphNodeKind kind, const std::string& name, const math::Vec2& position);
     ShaderGraphNode* FindShaderGraphNode(ShaderGraph& graph, int id);

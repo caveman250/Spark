@@ -2,6 +2,7 @@
 
 #include "AssetEditorMode.h"
 #include "editor/ui/AssetOutlineWindow.h"
+#include "editor/ui/ShaderOutlineWindow.h"
 #include "engine/render/preview/PreviewScene.h"
 
 namespace se::editor::modes
@@ -36,12 +37,15 @@ namespace se::editor::modes
         void RequestExit() { m_ExitRequested = true; }
         void RequestRebuild() { m_RebuildRequested = true; }
         void RefreshOutline();
+        void ShowShaderOutline(std::unique_ptr<ui::ShaderOutlineWindow> outline);
+        void HideShaderOutline();
 
     private:
         void Rebuild();
 
         std::optional<render::preview::PreviewScene> m_Scene = {};
         std::unique_ptr<ui::AssetOutlineWindow> m_OutlineWindow = nullptr;
+        std::unique_ptr<ui::ShaderOutlineWindow> m_ShaderOutline = nullptr;
         bool m_RebuildRequested = true;
         bool m_ExitRequested = false;
     };

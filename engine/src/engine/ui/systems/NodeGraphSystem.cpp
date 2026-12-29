@@ -53,8 +53,11 @@ namespace se::ui::systems
             if (mouse.x >= position.x && mouse.x < position.x + size.x && mouse.y >= position.y && mouse.y < position.y + size.y)
             {
                 const float row = (mouse.y - position.y - metrics.headerHeight) / metrics.rowHeight;
-                const int field = row >= 0.f && row < static_cast<float>(node->fields.size()) ? static_cast<int>(row) : -1;
-                return { node->id, field };
+                const int index = row >= 0.f ? static_cast<int>(row) : -1;
+                const int fields = static_cast<int>(node->fields.size());
+                const bool editableOutput = node->editableOutput >= 0 && index >= fields + node->editableOutput &&
+                    index < fields + static_cast<int>(node->outputs.size()) && mouse.x >= position.x + size.x * 0.5f;
+                return { node->id, index < fields || editableOutput ? index : -1 };
             }
         }
         return {};
@@ -71,7 +74,13 @@ namespace se::ui::systems
         {
             return;
         }
-        graph.events.push_back({ NodeGraphEventKind::FieldCommitted, graph.editNode, graph.editField, graph.editText });
+        std::string pin = {};
+        const auto node = std::ranges::find(graph.nodes, graph.editNode, &NodeGraphNode::id);
+        if (node != graph.nodes.end() && graph.editField >= static_cast<int>(node->fields.size()))
+        {
+            pin = node->outputs[graph.editField - node->fields.size()];
+        }
+        graph.events.push_back({ NodeGraphEventKind::FieldCommitted, graph.editNode, graph.editField, graph.editText, {}, pin });
         graph.editNode = -1;
         graph.meshDirty = true;
     }
@@ -137,6 +146,14 @@ namespace se::ui::systems
         }
 
         const auto node = std::ranges::find(graph.nodes, hit.node, &NodeGraphNode::id);
+        if (hit.field >= static_cast<int>(node->fields.size()))
+        {
+            const size_t output = hit.field - node->fields.size();
+            graph.editNode = hit.node;
+            graph.editField = hit.field;
+            graph.editText = output < node->outputLabels.size() ? node->outputLabels[output] : node->outputs[output];
+            return;
+        }
         if (hit.field >= 0)
         {
             if (node->fields[hit.field].editable)

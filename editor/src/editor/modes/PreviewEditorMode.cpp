@@ -33,9 +33,37 @@ namespace se::editor::modes
         }
     }
 
+    void PreviewEditorMode::ShowShaderOutline(std::unique_ptr<ui::ShaderOutlineWindow> outline)
+    {
+        HideShaderOutline();
+        m_ShaderOutline = std::move(outline);
+        m_ShaderOutline->ConstructUI();
+        if (m_OutlineWindow && m_Editor->SplitLeftPanel(m_ShaderOutline->GetWindow()))
+        {
+            return;
+        }
+        if (m_OutlineWindow)
+        {
+            m_OutlineWindow->DestroyUI();
+            m_OutlineWindow = nullptr;
+        }
+        m_Editor->ShowLeftPanel(m_ShaderOutline->GetWindow());
+    }
+
+    void PreviewEditorMode::HideShaderOutline()
+    {
+        if (m_ShaderOutline)
+        {
+            m_Editor->UnsplitLeftPanel();
+            m_ShaderOutline->DestroyUI();
+            m_ShaderOutline = nullptr;
+        }
+    }
+
     void PreviewEditorMode::Exit()
     {
         m_Editor->ShowOutline();
+        HideShaderOutline();
         if (m_OutlineWindow)
         {
             m_OutlineWindow->DestroyUI();
@@ -66,6 +94,10 @@ namespace se::editor::modes
         if (m_OutlineWindow)
         {
             m_OutlineWindow->Update();
+        }
+        if (m_ShaderOutline)
+        {
+            m_ShaderOutline->Update();
         }
     }
 

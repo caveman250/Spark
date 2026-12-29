@@ -61,6 +61,31 @@ namespace se::asset
     }
 
 #if SPARK_EDITOR
+    std::vector<std::shared_ptr<render::Material>> AssetManager::GetCachedMaterialsUsing(const std::string& shaderPath)
+    {
+        std::lock_guard guard(m_Mutex);
+
+        const auto uses = [&shaderPath](const auto& shaders)
+        {
+            return std::ranges::any_of(shaders, [&shaderPath](const auto& shader) { return shader.GetAssetPath() == shaderPath; });
+        };
+
+        std::vector<std::shared_ptr<render::Material>> ret = {};
+        for (const auto& asset : m_AssetCache | std::views::values)
+        {
+            if (asset->GetReflectType() != reflect::TypeResolver<render::Material>::Get())
+            {
+                continue;
+            }
+            const auto material = std::static_pointer_cast<render::Material>(asset);
+            if (uses(material->GetVertShaders()) || uses(material->GetFragShaders()))
+            {
+                ret.push_back(material);
+            }
+        }
+        return ret;
+    }
+
     void AssetManager::ForceReloadAsset(const std::string& path, reflect::Type* type)
     {
         render::Renderer::Get<render::Renderer>()->WaitForIdle();

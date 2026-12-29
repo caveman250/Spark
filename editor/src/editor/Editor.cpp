@@ -302,6 +302,49 @@ namespace se::editor
         world->GetComponent<se::ui::components::RectTransformComponent>(m_LeftSplitView)->needsLayout = true;
     }
 
+    bool Editor::SplitLeftPanel(const ecs::Id& window)
+    {
+        if (m_ViewportSplitView == ecs::InvalidEntity || m_PanelSplitView != ecs::InvalidEntity)
+        {
+            return false;
+        }
+
+        auto* world = Application::Get()->GetWorld();
+        world->RemoveChild(m_ViewportSplitView, m_DocumentLeftPanel);
+        m_PanelSplitView = se::ui::util::AddSplitView(m_EditorScene,
+            m_DocumentLeftPanel,
+            window,
+            se::ui::components::SplitViewDirection::Vertical,
+            m_PanelSliderPos,
+            [this](float val)
+            {
+                m_PanelSliderPos = val;
+            });
+        world->AddChild(m_ViewportSplitView, m_PanelSplitView);
+        world->GetComponent<se::ui::components::SplitViewComponent>(m_ViewportSplitView)->entity2 = m_PanelSplitView;
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_ViewportSplitView)->needsLayout = true;
+        return true;
+    }
+
+    void Editor::UnsplitLeftPanel()
+    {
+        if (m_PanelSplitView == ecs::InvalidEntity)
+        {
+            return;
+        }
+
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id window = world->GetComponent<se::ui::components::SplitViewComponent>(m_PanelSplitView)->entity2;
+        world->RemoveChild(m_PanelSplitView, m_DocumentLeftPanel);
+        world->RemoveChild(m_PanelSplitView, window);
+        world->RemoveChild(m_ViewportSplitView, m_PanelSplitView);
+        world->DestroyEntity(m_PanelSplitView);
+        m_PanelSplitView = ecs::InvalidEntity;
+        world->AddChild(m_ViewportSplitView, m_DocumentLeftPanel);
+        world->GetComponent<se::ui::components::SplitViewComponent>(m_ViewportSplitView)->entity2 = m_DocumentLeftPanel;
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_ViewportSplitView)->needsLayout = true;
+    }
+
     void Editor::HideLeftPanel()
     {
         if (m_LeftPanelHidden)

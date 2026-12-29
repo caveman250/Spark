@@ -4,6 +4,9 @@
 #include "editor/Transactions.h"
 #include "editor/components/DragDropComponent.h"
 #include "editor/singleton_components/DragDropStateComponent.h"
+#include "editor/ui/util/ShaderConvertUtil.h"
+#include "engine/asset/binary/Database.h"
+#include "engine/asset/shader/GraphShader.h"
 #include "engine/Application.h"
 #include "engine/asset/AssetManager.h"
 #include "engine/asset/meta/MetaDataManager.h"
@@ -22,6 +25,45 @@
 
 namespace se::editor::ui::asset_browser
 {
+    static void AddConvertOption(se::ui::util::ContextMenuParams& params, const std::string& path)
+    {
+        if (!path.ends_with(".sass"))
+        {
+            return;
+        }
+        const auto db = asset::binary::Database::Load(path, true);
+        if (!db)
+        {
+            return;
+        }
+        const auto* type = reflect::TypeFromString(db->GetRoot().GetStruct().GetName());
+        if (type != asset::Shader::GetReflection() && type != asset::GraphShader::GetReflection())
+        {
+            return;
+        }
+
+        const char* label = type == asset::Shader::GetReflection() ? "Convert to Graph Shader" : "Convert to Text Shader";
+        params.AddOption(label, [path]()
+        {
+            std::string error = {};
+            if (util::ConvertShader(path, error))
+            {
+                SelectFile(path);
+                return;
+            }
+
+            debug::Log::Error("Could not convert {}: {}", path, error);
+            const auto* input = Application::Get()->GetWorld()->GetSingletonComponent<input::InputComponent>();
+            se::ui::util::ContextMenuParams message = {
+                .fontSize = 14,
+                .mousePos = { input->mouseX, input->mouseY },
+                .scene = Application::Get()->GetEditor()->GetEditorScene()
+            };
+            message.AddOption("Not converted: " + error.substr(0, error.find('\n')), []() {});
+            se::ui::util::CreateContextMenu(message);
+        });
+    }
+
     static constexpr float ListRowHeight = 22.f;
     static constexpr float ListIconSize = 18.f;
     static constexpr float ListIconMargin = 4.f;
@@ -222,6 +264,7 @@ namespace se::editor::ui::asset_browser
                         BeginRename(labelEntity, fileName);
                     });
                     std::weak_ptr weakAssetBrowser = assetBrowser;
+                    AddConvertOption(params, file.fullPath);
                     params.AddOption("Duplicate", [file, weakAssetBrowser]()
                     {
                         DuplicateFile(file, weakAssetBrowser);

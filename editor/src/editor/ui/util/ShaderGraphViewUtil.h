@@ -5,5 +5,6 @@
 
 namespace se::editor::ui::util
 {
-    void BuildShaderGraphView(const asset::shader::graph::ShaderGraph& shaderGraph, se::ui::components::NodeGraphComponent& view);
+    void BuildShaderGraphView(const asset::shader::graph::ShaderGraph& shaderGraph, se::ui::components::NodeGraphComponent& view,
+                              const std::string& function = {});
 }

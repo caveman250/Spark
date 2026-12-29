@@ -143,6 +143,14 @@ namespace se::ui::util
             AddRect(canvas, background, position.x + 5.f * metrics.unit, rowCentre(i) - half, right - 5.f * metrics.unit, rowCentre(i) + half);
         }
 
+        const int editedOutput = graph.editNode == node.id ? graph.editField - static_cast<int>(node.fields.size()) : -1;
+        if (editedOutput >= 0)
+        {
+            const float half = metrics.rowHeight * 0.5f - 2.f * metrics.unit;
+            const float centre = rowCentre(node.fields.size() + editedOutput);
+            AddRect(canvas, { 0.15f, 0.31f, 0.47f, 1.f }, position.x + 5.f * metrics.unit, centre - half, right - 5.f * metrics.unit, centre + half);
+        }
+
         const math::Vec4 pinColour = { 0.55f, 0.8f, 0.55f, 1.f };
         for (const bool output : { false, true })
         {
@@ -167,8 +175,10 @@ namespace se::ui::util
         }
         for (size_t i = 0; i < node.outputs.size(); ++i)
         {
-            const float width = static_cast<float>(node.outputs[i].size()) * metrics.advance;
-            AddText(canvas, graph, metrics, dim, node.outputs[i], right - padding - width, rowCentre(node.fields.size() + i));
+            const bool editing = editedOutput == static_cast<int>(i);
+            const auto label = editing ? graph.editText + "_" : i < node.outputLabels.size() ? node.outputLabels[i] : node.outputs[i];
+            const float width = static_cast<float>(label.size()) * metrics.advance;
+            AddText(canvas, graph, metrics, editing ? text : dim, label, right - padding - width, rowCentre(node.fields.size() + i));
         }
     }
 

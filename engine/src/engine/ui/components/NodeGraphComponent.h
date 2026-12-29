@@ -26,6 +26,8 @@ namespace se::ui::components
         std::vector<std::string> outputs = {};
         std::vector<NodeGraphField> fields = {};
         bool deletable = true;
+        std::vector<std::string> outputLabels = {};
+        int editableOutput = -1;
     };
 
     struct NodeGraphLink
@@ -54,6 +56,7 @@ namespace se::ui::components
         int field = -1;
         std::string text = {};
         math::Vec2 position = {};
+        std::string pin = {};
     };
 
     enum class NodeGraphDrag

@@ -54,7 +54,7 @@ namespace se::ui::util
         for (size_t i = 0; i < pinRows; ++i)
         {
             const size_t input = i < node.inputs.size() ? node.inputs[i].size() : 0;
-            const size_t output = i < node.outputs.size() ? node.outputs[i].size() : 0;
+            const size_t output = i >= node.outputs.size() ? 0 : i < node.outputLabels.size() ? node.outputLabels[i].size() : node.outputs[i].size();
             characters = std::max(characters, input + output + 4);
         }
 

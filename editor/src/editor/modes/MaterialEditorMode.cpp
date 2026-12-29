@@ -418,6 +418,11 @@ namespace se::editor::modes
             }
             m_WindowIsGraph = isGraph;
             m_ShaderWindow->ConstructUI();
+            if (isGraph)
+            {
+                auto* graphWindow = static_cast<ui::GraphShaderEditorWindow*>(m_ShaderWindow.get());
+                ShowShaderOutline(std::make_unique<ui::ShaderOutlineWindow>(m_Editor, graphWindow, onClose));
+            }
             m_Editor->ShowViewportDocument(m_ShaderWindow->GetWindow(), !IsShaderAsset());
             DestroyEmptyDocument();
         }
@@ -434,6 +439,7 @@ namespace se::editor::modes
         }
 
         StoreShaderText();
+        HideShaderOutline();
         if (IsShaderAsset())
         {
             m_Editor->HideViewportDocument();

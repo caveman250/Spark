@@ -7,515 +7,996 @@
 #include "engine/asset/shader/compiler/Builtins.h"
 #include "engine/asset/shader/compiler/ShaderCompiler.h"
 
+#include <charconv>
+
 namespace se::asset::shader::graph
 {
-    using ast::AstType;
     using ast::TypeUtil;
     using Kind = ShaderGraphNodeKind;
 
+    static constexpr int AtomPrecedence = 100;
+    static constexpr int UnaryPrecedence = 7;
+
     struct GraphValue
     {
-        std::string expression = {};
-        AstType type = AstType::Float;
+        std::string text = {};
+        std::string type = {};
+        int precedence = AtomPrecedence;
+        bool intLiteral = false;
     };
 
     struct GraphContext
     {
         const ShaderGraph& graph;
-        std::map<int, std::map<std::string, GraphValue>> values = {};
+        std::map<int, const ShaderGraphNode*> nodes = {};
+        std::map<std::pair<int, std::string>, const ShaderGraphLink*> inputs = {};
+        std::map<std::pair<int, std::string>, int> next = {};
+        std::map<int, int> consumers = {};
+        std::map<std::string, std::string> settings = {};
+        std::map<std::string, std::string> uniforms = {};
+        std::map<std::string, std::string> ports = {};
+        std::map<std::string, std::string> variables = {};
+        std::set<std::string> usedNames = {};
+        std::map<int, GraphValue> temps = {};
+        std::string pending = {};
+        std::string indent = {};
         std::set<int> visiting = {};
-        std::map<std::string, std::string> declarations = {};
-        std::string body = {};
         std::string error = {};
+        const ShaderGraphNode* entry = nullptr;
+        const ShaderGraphNode* output = nullptr;
         int temporaries = 0;
+        bool allowTemps = false;
+        bool inMain = false;
     };
 
-    static int ComponentCount(const AstType type)
+    static int ComponentCount(const std::string& type)
     {
-        switch (type)
+        if (type == "float" || type == "int") return 1;
+        if (type == "vec2" || type == "ivec2") return 2;
+        if (type == "vec3" || type == "ivec3") return 3;
+        if (type == "vec4" || type == "ivec4") return 4;
+        return 0;
+    }
+
+    static bool IsFloatVector(const std::string& type)
+    {
+        return type.starts_with("vec");
+    }
+
+    static std::string VectorType(const int components)
+    {
+        return components > 1 ? std::format("vec{}", components) : "float";
+    }
+
+    static std::string FormatFloat(const float value)
+    {
+        std::array<char, 64> buffer = {};
+        const auto result = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, std::chars_format::fixed);
+        std::string text(buffer.data(), result.ptr);
+        if (!text.contains('.'))
         {
-            case AstType::Int:
-            case AstType::Float: return 1;
-            case AstType::Vec2: return 2;
-            case AstType::Vec3: return 3;
-            case AstType::Vec4:
-            case AstType::IVec4: return 4;
-            default: return 0;
+            text += ".0";
         }
+        return text;
     }
 
-    static AstType VectorType(const int components)
+    static std::string FormatSigned(const float value)
     {
-        switch (components)
+        return value < 0.f ? "(-" + FormatFloat(-value) + ")" : FormatFloat(value);
+    }
+
+    static std::string Wrap(const GraphValue& value, const int minimum)
+    {
+        return value.precedence < minimum ? "(" + value.text + ")" : value.text;
+    }
+
+    static bool IsIdentifier(const std::string& text)
+    {
+        return !text.empty() && !std::isdigit(static_cast<unsigned char>(text.front())) &&
+            std::ranges::all_of(text, [](const unsigned char c) { return std::isalnum(c) || c == '_'; });
+    }
+
+    static bool IsSimpleIndex(const std::string& text)
+    {
+        return !text.empty() && std::ranges::all_of(text, [](const unsigned char c) { return std::isalnum(c) || c == '_'; });
+    }
+
+    static std::nullopt_t Fail(GraphContext& context, const std::string& error)
+    {
+        if (context.error.empty())
         {
-            case 2: return AstType::Vec2;
-            case 3: return AstType::Vec3;
-            case 4: return AstType::Vec4;
-            default: return AstType::Float;
+            context.error = error;
         }
+        return std::nullopt;
     }
 
-    static GraphValue Declare(GraphContext& context, const AstType type, const std::string& expression)
+    static std::optional<GraphValue> MakeTemp(GraphContext& context, const GraphValue& value)
     {
-        const auto name = std::format("g{}", context.temporaries++);
-        context.body += std::format("    {} {} = {};\n", TypeUtil::TypeToGlsl(type), name, expression);
-        return { name, type };
-    }
-
-    static GraphValue Literal(GraphContext& context, const float value)
-    {
-        if (value < 0.f)
+        if (!context.allowTemps || value.type.empty())
         {
-            return Declare(context, AstType::Float, std::format("0.0 - {:.6f}", -value));
+            return Fail(context, std::format("Store '{}' in a local variable first", value.text));
         }
-        return { std::format("{:.6f}", value), AstType::Float };
+        std::string name = {};
+        do
+        {
+            name = std::format("g{}", context.temporaries++);
+        } while (context.usedNames.contains(name));
+        context.pending += std::format("{}{} {} = {};\n", context.indent, value.type, name, value.text);
+        return GraphValue{ name, value.type };
     }
 
-    static std::optional<GraphValue> Coerce(GraphContext& context, const GraphValue& value, const AstType target)
+    static std::optional<GraphValue> Identifier(GraphContext& context, const GraphValue& value)
     {
-        if (value.type == target)
+        return IsIdentifier(value.text) ? std::optional(value) : MakeTemp(context, value);
+    }
+
+    static std::optional<GraphValue> Coerce(GraphContext& context, const GraphValue& value, const std::string& target)
+    {
+        if (value.type.empty() || target.empty() || value.type == target)
         {
             return value;
         }
 
         const int from = ComponentCount(value.type);
         const int to = ComponentCount(target);
-        const bool fromFloatVector = from > 1 && value.type != AstType::IVec4;
-        if (to == 1 && target == AstType::Float && fromFloatVector)
+        if (value.intLiteral && target != "int")
         {
-            return Declare(context, target, value.expression + ".x");
+            return Coerce(context, { value.text + ".0", "float" }, target);
         }
-        if (value.type == AstType::Float && to > 1 && target != AstType::IVec4)
+        if (value.type == "int" && target == "float")
         {
-            std::string expression = std::format("{}({}", TypeUtil::TypeToGlsl(target), value.expression);
-            for (int i = 1; i < to; ++i)
-            {
-                expression += ", " + value.expression;
-            }
-            return Declare(context, target, expression + ")");
-        }
-        if (fromFloatVector && to > 1 && from > to)
-        {
-            return Declare(context, target, value.expression + (to == 2 ? ".xy" : ".xyz"));
-        }
-        if (value.type == AstType::Vec3 && target == AstType::Vec4)
-        {
-            return Declare(context, target, std::format("vec4({}, 1.0)", value.expression));
+            return value;
         }
 
-        context.error = std::format("Cannot convert {} to {}", TypeUtil::TypeToGlsl(value.type), TypeUtil::TypeToGlsl(target));
+        std::optional<GraphValue> source = value;
+        const bool swizzled = IsFloatVector(value.type) && to > 0 && from > to;
+        const bool splatted = value.type == "float" && IsFloatVector(target);
+        if ((swizzled && value.precedence < AtomPrecedence) || (splatted && !IsSimpleIndex(value.text)))
+        {
+            source = MakeTemp(context, value);
+            if (!source)
+            {
+                return std::nullopt;
+            }
+        }
+        if (swizzled)
+        {
+            return GraphValue{ source->text + (to == 1 ? ".x" : to == 2 ? ".xy" : ".xyz"), target };
+        }
+        if (splatted)
+        {
+            std::string text = target + "(" + source->text;
+            for (int i = 1; i < to; ++i)
+            {
+                text += ", " + source->text;
+            }
+            return GraphValue{ text + ")", target };
+        }
+        if (value.type == "vec3" && target == "vec4")
+        {
+            return GraphValue{ std::format("vec4({}, 1.0)", value.text), target };
+        }
+        return Fail(context, std::format("Cannot convert {} to {}", value.type, target));
+    }
+
+    static std::optional<GraphValue> Emit(GraphContext& context, const ShaderGraphNode& node, const std::string& pin);
+
+    static std::optional<GraphValue> Input(GraphContext& context, const ShaderGraphNode& node, const std::string& pin,
+                                           const bool required = true)
+    {
+        const auto link = context.inputs.find({ node.id, pin });
+        if (link != context.inputs.end())
+        {
+            if (const auto source = context.nodes.find(link->second->fromNode); source != context.nodes.end())
+            {
+                return Emit(context, *source->second, link->second->fromPin);
+            }
+        }
+        if (required)
+        {
+            return Fail(context, std::format("{}: connect the {} input", GetNodeTitle(node), pin));
+        }
         return std::nullopt;
     }
 
-    static std::optional<AstType> CommonType(GraphContext& context, const std::vector<std::optional<GraphValue>>& values)
+    static bool DeclarePort(GraphContext& context, const ShaderGraphNode& node, const std::string& port)
     {
-        AstType result = AstType::Float;
-        for (const auto& value : values)
+        const bool isEntry = node.kind == Kind::Entry;
+        const auto type = GetPortType(context.graph, node, port);
+        if (type.empty())
         {
-            if (!value || ComponentCount(value->type) <= 1)
-            {
-                continue;
-            }
-            if (result != AstType::Float && result != value->type)
-            {
-                context.error = std::format("Cannot mix {} and {}", TypeUtil::TypeToGlsl(result), TypeUtil::TypeToGlsl(value->type));
-                return std::nullopt;
-            }
-            result = value->type;
+            Fail(context, std::format("{}: unknown port {}", GetNodeTitle(node), port));
+            return false;
         }
-        return result;
-    }
-
-    static bool Emit(GraphContext& context, const ShaderGraphNode& node);
-
-    static bool GetInput(GraphContext& context, const ShaderGraphNode& node, const std::string& pin, std::optional<GraphValue>& outValue)
-    {
-        outValue.reset();
-        for (const auto& link : context.graph.links)
-        {
-            if (link.toNode != node.id || link.toPin != pin)
-            {
-                continue;
-            }
-
-            const auto source = std::ranges::find(context.graph.nodes, link.fromNode, &ShaderGraphNode::id);
-            if (source == context.graph.nodes.end())
-            {
-                continue;
-            }
-            if (!Emit(context, *source))
-            {
-                return false;
-            }
-
-            const auto& outputs = context.values[source->id];
-            if (const auto it = outputs.find(link.fromPin); it != outputs.end())
-            {
-                outValue = it->second;
-            }
-            return true;
-        }
+        const auto name = (isEntry ? "in_" : "out_") + port;
+        context.ports[name] = std::format("port({}) {} {} {};", port, isEntry ? "in" : "out", type, name);
         return true;
     }
 
-    static bool IsValidUniformName(const std::string& name)
+    static bool Declare(GraphContext& context, std::map<std::string, std::string>& declarations,
+                        const std::string& name, const std::string& declaration)
     {
-        const bool identifier = !name.empty() && !std::isdigit(static_cast<unsigned char>(name.front())) &&
-            std::ranges::all_of(name, [](const unsigned char c) { return std::isalnum(c) || c == '_'; });
-        const bool reserved = name.starts_with("in_") || name.starts_with("out_") ||
-            (name.size() > 1 && name[0] == 'g' && std::isdigit(static_cast<unsigned char>(name[1])));
-        return identifier && !reserved && !compiler::Builtins::IsBuiltin(name);
-    }
-
-    static bool DeclareUniform(GraphContext& context, const std::string& name, const std::string& declaration)
-    {
-        const auto [it, inserted] = context.declarations.insert({ name, declaration });
+        const auto [it, inserted] = declarations.insert({ name, declaration });
         if (!inserted && it->second != declaration)
         {
-            context.error = std::format("'{}' is declared with two different types", name);
+            Fail(context, std::format("'{}' is declared in two different ways", name));
             return false;
         }
         return true;
     }
 
-    static bool EmitOperator(GraphContext& context, const ShaderGraphNode& node)
+    static bool DeclareUniform(GraphContext& context, const std::string& name, const std::string& type,
+                               const std::string& flags, const std::string& size)
     {
-        std::optional<GraphValue> a, b;
-        if (!GetInput(context, node, "a", a) || !GetInput(context, node, "b", b))
+        if (!IsIdentifier(name) || name.starts_with("in_") || name.starts_with("out_") || compiler::Builtins::IsBuiltin(name))
         {
+            Fail(context, std::format("'{}' is not a valid uniform name", name));
             return false;
         }
 
-        const float fallback = node.name == "*" || node.name == "/" ? 1.f : 0.f;
-        if ((a && a->type == AstType::Mat4) || (b && b->type == AstType::Mat4))
+        std::string declaration = "uniform " + (flags.empty() ? "" : flags + " ") + type + " " + name;
+        if (!size.empty())
         {
-            if (node.name != "*" || !a || !b)
+            declaration += "[" + size + "]";
+            const bool constant = std::ranges::contains(context.graph.constants, size, &ShaderGraphConstant::name);
+            if (IsIdentifier(size) && !constant && !context.settings.contains(size))
             {
-                context.error = "Matrices can only be multiplied, and need both inputs";
-                return false;
+                const auto setting = std::ranges::find_if(context.graph.nodes, [&size](const auto& node)
+                {
+                    return node.kind == Kind::Setting && node.name == size;
+                });
+                context.settings[size] = setting == context.graph.nodes.end()
+                    ? std::format("setting internal int {};", size)
+                    : std::format("setting {}{} {};", GetNodePort(*setting, 1).empty() ? "" : GetNodePort(*setting, 1) + " ",
+                                  GetNodePort(*setting, 0), size);
             }
-            AstType result = AstType::Mat4;
+        }
+        return Declare(context, context.uniforms, name, declaration + ";");
+    }
+
+    static std::optional<std::string> ElementName(GraphContext& context, const ShaderGraphNode& node)
+    {
+        if (GetNodePort(node, 2).empty())
+        {
+            return node.name;
+        }
+        auto index = Input(context, node, "index");
+        if (index && !IsSimpleIndex(index->text))
+        {
+            index = MakeTemp(context, *index);
+        }
+        if (!index)
+        {
+            return std::nullopt;
+        }
+        return node.name + "[" + index->text + "]";
+    }
+
+    static int OperatorPrecedence(const std::string& op)
+    {
+        if (op == "*" || op == "/") return 6;
+        if (op == "+" || op == "-") return 5;
+        if (op == "&&") return 3;
+        if (op == "||") return 2;
+        return 4;
+    }
+
+    static std::optional<GraphValue> EmitOperator(GraphContext& context, const ShaderGraphNode& node)
+    {
+        auto a = Input(context, node, "a", false);
+        auto b = Input(context, node, "b", false);
+        if (!context.error.empty())
+        {
+            return std::nullopt;
+        }
+        if (!a && b && node.name == "-")
+        {
+            return GraphValue{ "(-" + Wrap(*b, UnaryPrecedence) + ")", b->type };
+        }
+
+        const GraphValue fallback = { node.name == "*" || node.name == "/" ? "1.0" : "0.0", "float" };
+        if (!a) a = fallback;
+        if (!b) b = fallback;
+
+        const bool arithmetic = OperatorPrecedence(node.name) >= 5;
+        std::string type = {};
+        if (!arithmetic)
+        {
+            type = "bool";
+        }
+        else if (a->type.starts_with("mat") || b->type.starts_with("mat"))
+        {
             for (auto* value : { &a, &b })
             {
-                if ((*value)->type != AstType::Mat4)
+                if (IsFloatVector((*value)->type) && (*value)->type != "vec4" && a->type != "mat3" && b->type != "mat3")
                 {
-                    *value = Coerce(context, **value, AstType::Vec4);
+                    *value = Coerce(context, **value, "vec4");
                     if (!*value)
                     {
-                        return false;
+                        return std::nullopt;
                     }
-                    result = AstType::Vec4;
                 }
             }
-            context.values[node.id]["result"] = Declare(context, result, std::format("{} * {}", (*a).expression, (*b).expression));
-            return true;
+            type = IsFloatVector(a->type) ? a->type : b->type;
+        }
+        else if (ComponentCount(a->type) > 1 || ComponentCount(b->type) > 1)
+        {
+            type = ComponentCount(a->type) > 1 ? a->type : b->type;
+        }
+        else if (!a->type.empty() && !b->type.empty())
+        {
+            type = a->type == "int" && b->type == "int" ? "int" : "float";
         }
 
-        const auto type = CommonType(context, { a, b });
-        if (!type)
-        {
-            return false;
-        }
-        const auto left = a ? Coerce(context, *a, *type) : Coerce(context, Literal(context, fallback), *type);
-        const auto right = b ? Coerce(context, *b, *type) : Coerce(context, Literal(context, fallback), *type);
-        if (!left || !right)
-        {
-            return false;
-        }
-        context.values[node.id]["result"] = Declare(context, *type, std::format("{} {} {}", left->expression, node.name, right->expression));
-        return true;
+        const int precedence = OperatorPrecedence(node.name);
+        return GraphValue{ std::format("{} {} {}", Wrap(*a, precedence), node.name, Wrap(*b, precedence + 1)), type, precedence };
     }
 
-    static bool EmitFunction(GraphContext& context, const ShaderGraphNode& node)
+    static std::optional<GraphValue> EmitFunction(GraphContext& context, const ShaderGraphNode& node)
     {
         const auto* function = FindFunctionDef(node.name);
         if (!function)
         {
-            context.error = "Unknown function " + node.name;
-            return false;
+            return Fail(context, "Unknown function " + node.name);
         }
 
-        std::vector<std::optional<GraphValue>> inputs(function->inputs.size());
-        for (size_t i = 0; i < inputs.size(); ++i)
+        std::vector<GraphValue> inputs = {};
+        for (const auto& pin : function->inputs)
         {
-            if (!GetInput(context, node, function->inputs[i], inputs[i]))
+            const auto value = Input(context, node, pin, false);
+            if (!context.error.empty())
             {
-                return false;
+                return std::nullopt;
             }
+            inputs.push_back(value.value_or(GraphValue{ "0.0", "float" }));
         }
 
         const bool isLerp = function->rule == FunctionRule::Lerp;
-        std::optional<AstType> type = AstType::Float;
-        if (function->rule != FunctionRule::AllFloat)
-        {
-            type = CommonType(context, isLerp ? std::vector{ inputs[0], inputs[1] } : inputs);
-        }
-        if (!type)
-        {
-            return false;
-        }
-
-        const bool needsVector = function->rule == FunctionRule::Vector || function->rule == FunctionRule::Length ||
-            function->rule == FunctionRule::Dot;
-        if (needsVector && *type == AstType::Float)
-        {
-            type = AstType::Vec3;
-        }
-        if (function->rule == FunctionRule::ScalarOrVec2 && *type != AstType::Float && *type != AstType::Vec2)
-        {
-            context.error = "Only accepts a float or a vec2";
-            return false;
-        }
-
-        std::string expression = node.name + "(";
+        std::string type = "float";
+        bool known = true;
         for (size_t i = 0; i < inputs.size(); ++i)
         {
-            const auto value = inputs[i] ? *inputs[i] : Literal(context, 0.f);
-            const auto converted = Coerce(context, value, isLerp && i == 2 ? AstType::Float : *type);
-            if (!converted)
+            known &= !inputs[i].type.empty();
+            if (function->rule == FunctionRule::AllFloat || (isLerp && i == 2) || ComponentCount(inputs[i].type) <= 1)
             {
-                return false;
+                continue;
             }
-            expression += (i == 0 ? "" : ", ") + converted->expression;
+            if (type != "float" && type != inputs[i].type)
+            {
+                return Fail(context, std::format("{}: cannot mix {} and {}", node.name, type, inputs[i].type));
+            }
+            type = inputs[i].type;
+        }
+        const bool needsVector = function->rule == FunctionRule::Vector || function->rule == FunctionRule::Length ||
+            function->rule == FunctionRule::Dot;
+        if (needsVector && type == "float")
+        {
+            type = "vec3";
         }
 
-        const bool scalarResult = function->rule == FunctionRule::Length || function->rule == FunctionRule::Dot;
-        context.values[node.id]["result"] = Declare(context, scalarResult ? AstType::Float : *type, expression + ")");
-        return true;
+        const bool hasIntVariable = std::ranges::any_of(inputs, [](const auto& v) { return v.type == "int" && !v.intLiteral; });
+        std::string text = node.name + "(";
+        for (size_t i = 0; i < inputs.size(); ++i)
+        {
+            std::optional<GraphValue> value = inputs[i];
+            if (known && !(inputs[i].intLiteral && hasIntVariable))
+            {
+                value = Coerce(context, inputs[i], isLerp && i == 2 ? "float" : type);
+            }
+            if (!value)
+            {
+                return std::nullopt;
+            }
+            text += (i == 0 ? "" : ", ") + value->text;
+        }
+
+        const bool scalar = function->rule == FunctionRule::Length || function->rule == FunctionRule::Dot;
+        return GraphValue{ text + ")", scalar ? "float" : known ? type : "" };
     }
 
-    static bool EmitNode(GraphContext& context, const ShaderGraphNode& node)
+    static std::string CallType(const GraphContext& context, const std::string& name, const std::vector<GraphValue>& arguments)
     {
-        auto& outputs = context.values[node.id];
+        if (ComponentCount(name) > 0 || name.starts_with("mat"))
+        {
+            return name;
+        }
+        if (name == "texture")
+        {
+            return "vec4";
+        }
+        if (name.starts_with("textureCompare"))
+        {
+            return "float";
+        }
+        if ((name == "transpose" || name == "inverse") && !arguments.empty())
+        {
+            return arguments.front().type;
+        }
+        for (const auto* node : context.nodes | std::views::values)
+        {
+            if (node->kind == Kind::FunctionEntry && node->name == name)
+            {
+                return GetNodePort(*node, 0);
+            }
+        }
+        return {};
+    }
+
+    static std::optional<GraphValue> Member(GraphContext& context, GraphValue value, const std::string& member)
+    {
+        const bool accessible = value.precedence == AtomPrecedence && !value.text.starts_with("(") &&
+            !std::isdigit(static_cast<unsigned char>(value.text.front()));
+        if (!accessible)
+        {
+            const auto temp = MakeTemp(context, value);
+            if (!temp)
+            {
+                return std::nullopt;
+            }
+            value = *temp;
+        }
+        const bool integer = value.type.starts_with("ivec");
+        const std::string component = integer ? "int" : "float";
+        const int count = static_cast<int>(member.size());
+        return GraphValue{ value.text + "." + member, count == 1 ? component : (integer ? "ivec" : "vec") + std::to_string(count) };
+    }
+
+    static std::optional<GraphValue> EmitBase(GraphContext& context, const ShaderGraphNode& node, const std::string& pin)
+    {
         switch (node.kind)
         {
             case Kind::Entry:
             {
-                const auto& defs = GetInputPortDefs(context.graph.stage);
-                for (const auto& port : node.ports)
+                if (!DeclarePort(context, node, pin))
                 {
-                    const auto def = std::ranges::find(defs, port, &ShaderPortDef::name);
-                    const bool used = std::ranges::any_of(context.graph.links, [&node, &port](const auto& link)
+                    return std::nullopt;
+                }
+                return GraphValue{ "in_" + pin, GetPortType(context.graph, node, pin) };
+            }
+            case Kind::FunctionEntry:
+            {
+                const auto parameters = GetParameters(node);
+                const auto parameter = std::ranges::find(parameters, pin, &ShaderParameter::name);
+                if (parameter == parameters.end())
+                {
+                    return Fail(context, std::format("{} has no parameter '{}'", GetNodeTitle(node), pin));
+                }
+                return GraphValue{ parameter->name, parameter->type };
+            }
+            case Kind::Variable:
+            {
+                for (const auto* ports : { context.entry, context.output })
+                {
+                    const std::string prefix = ports == context.entry ? "in_" : "out_";
+                    if (ports && node.name.starts_with(prefix) && std::ranges::contains(ports->ports, node.name.substr(prefix.size())))
                     {
-                        return link.fromNode == node.id && link.fromPin == port;
-                    });
-                    if (def != defs.end() && used)
-                    {
-                        context.declarations["in_" + port] = std::format("port({}) in {} in_{};", port, TypeUtil::TypeToGlsl(def->type), port);
-                        outputs[port] = { "in_" + port, def->type };
+                        if (!DeclarePort(context, *ports, node.name.substr(prefix.size())))
+                        {
+                            return std::nullopt;
+                        }
+                        return GraphValue{ node.name, GetPortType(context.graph, *ports, node.name.substr(prefix.size())) };
                     }
                 }
-                return true;
+                const auto type = context.variables.find(node.name);
+                return GraphValue{ node.name, type == context.variables.end() ? "" : type->second };
             }
             case Kind::Constant:
             {
-                const float components[] = { node.value.x, node.value.y, node.value.z, node.value.w };
-                const int count = node.name == "vec2" ? 2 : node.name == "vec3" ? 3 : node.name == "vec4" ? 4 : 1;
-                std::vector<std::string> literals;
-                for (int i = 0; i < count; ++i)
+                if (node.name == "int")
                 {
-                    literals.push_back(Literal(context, components[i]).expression);
+                    const int value = static_cast<int>(node.value.x);
+                    return GraphValue{ value < 0 ? std::format("(-{})", -value) : std::to_string(value), "int", AtomPrecedence, value >= 0 };
                 }
-                if (count == 1)
+                const float values[] = { node.value.x, node.value.y, node.value.z, node.value.w };
+                const int count = ComponentCount(node.name);
+                if (count <= 1)
                 {
-                    outputs["value"] = { literals[0], AstType::Float };
-                    return true;
+                    return GraphValue{ FormatSigned(values[0]), "float" };
                 }
-                std::string expression = node.name + "(" + literals[0];
+                std::string text = node.name + "(" + FormatSigned(values[0]);
                 for (int i = 1; i < count; ++i)
                 {
-                    expression += ", " + literals[i];
+                    text += ", " + FormatSigned(values[i]);
                 }
-                outputs["value"] = Declare(context, VectorType(count), expression + ")");
-                return true;
+                return GraphValue{ text + ")", node.name };
             }
             case Kind::Uniform:
             {
-                const std::string type = node.ports.empty() ? "float" : node.ports.front();
-                if (!IsValidUniformName(node.name))
+                const auto type = node.ports.empty() ? std::string("float") : node.ports.front();
+                if (!DeclareUniform(context, node.name, type, GetNodePort(node, 1), GetNodePort(node, 2)))
                 {
-                    context.error = std::format("'{}' is not a valid uniform name", node.name);
-                    return false;
+                    return std::nullopt;
                 }
-                outputs["value"] = { node.name, TypeUtil::GlslToType(type) };
-                return DeclareUniform(context, node.name, std::format("uniform {} {};", type, node.name));
+                const auto name = ElementName(context, node);
+                if (!name)
+                {
+                    return std::nullopt;
+                }
+                return GraphValue{ *name, type };
             }
             case Kind::Matrix:
             {
                 if (context.graph.stage != ShaderType::Vertex)
                 {
-                    context.error = "Matrices are only available in vertex shaders";
-                    return false;
+                    return Fail(context, "Matrices are only available in vertex shaders");
                 }
-                outputs["value"] = { node.name, AstType::Mat4 };
-                return DeclareUniform(context, node.name, std::format("uniform internal mat4 {};", node.name));
+                if (!DeclareUniform(context, node.name, "mat4", "internal", ""))
+                {
+                    return std::nullopt;
+                }
+                return GraphValue{ node.name, "mat4" };
+            }
+            case Kind::Setting:
+            {
+                const auto flags = GetNodePort(node, 1);
+                if (!Declare(context, context.settings, node.name,
+                             std::format("setting {}{} {};", flags.empty() ? "" : flags + " ", GetNodePort(node, 0), node.name)))
+                {
+                    return std::nullopt;
+                }
+                return GraphValue{ node.name, GetNodePort(node, 0) };
             }
             case Kind::TextureSample:
+            case Kind::TextureCompare:
             {
-                if (!IsValidUniformName(node.name))
+                const bool compare = node.kind == Kind::TextureCompare;
+                const auto type = GetNodePort(node, 0).empty() ? std::string("sampler2D") : GetNodePort(node, 0);
+                if (!DeclareUniform(context, node.name, type, GetNodePort(node, 1), GetNodePort(node, 2)))
                 {
-                    context.error = std::format("'{}' is not a valid texture name", node.name);
-                    return false;
+                    return std::nullopt;
                 }
-                if (!DeclareUniform(context, node.name, std::format("uniform sampler2D {};", node.name)))
+                const auto sampler = ElementName(context, node);
+                auto uv = Input(context, node, "uv", compare);
+                if (!sampler || !context.error.empty())
                 {
-                    return false;
-                }
-
-                std::optional<GraphValue> uv;
-                if (!GetInput(context, node, "uv", uv))
-                {
-                    return false;
+                    return std::nullopt;
                 }
                 if (!uv)
                 {
                     if (context.graph.stage != ShaderType::Fragment)
                     {
-                        context.error = "Connect the uv input";
-                        return false;
+                        return Fail(context, "Texture Sample: connect the uv input");
                     }
-                    context.declarations["in_FragmentUV"] = "port(FragmentUV) in vec2 in_FragmentUV;";
-                    uv = GraphValue{ "in_FragmentUV", AstType::Vec2 };
-                }
-                uv = Coerce(context, *uv, AstType::Vec2);
-                if (!uv)
-                {
-                    return false;
+                    context.ports["in_FragmentUV"] = "port(FragmentUV) in vec2 in_FragmentUV;";
+                    uv = GraphValue{ "in_FragmentUV", "vec2" };
                 }
 
-                const auto sample = Declare(context, AstType::Vec4, std::format("texture({}, {})", node.name, uv->expression));
-                outputs["rgba"] = sample;
-                outputs["rgb"] = Declare(context, AstType::Vec3, sample.expression + ".rgb");
-                for (const auto* channel : { "r", "g", "b", "a" })
+                const bool cube = type.contains("Cube");
+                uv = Coerce(context, *uv, cube ? "vec3" : "vec2");
+                if (uv)
                 {
-                    outputs[channel] = Declare(context, AstType::Float, sample.expression + "." + channel);
+                    uv = Identifier(context, *uv);
                 }
-                return true;
+                if (!uv)
+                {
+                    return std::nullopt;
+                }
+                if (!compare)
+                {
+                    return GraphValue{ std::format("texture({}, {})", *sampler, uv->text), "vec4" };
+                }
+
+                auto reference = Input(context, node, "compare");
+                if (reference)
+                {
+                    reference = Identifier(context, *reference);
+                }
+                if (!reference)
+                {
+                    return std::nullopt;
+                }
+                return GraphValue{ std::format("{}({}, {}, {})", cube ? "textureCompareCube" : "textureCompare", *sampler, uv->text,
+                                               reference->text), "float" };
             }
             case Kind::Operator:
                 return EmitOperator(context, node);
             case Kind::Function:
                 return EmitFunction(context, node);
-            case Kind::Split:
-            {
-                std::optional<GraphValue> value;
-                if (!GetInput(context, node, "value", value))
-                {
-                    return false;
-                }
-                if (!value)
-                {
-                    context.error = "Connect the value input";
-                    return false;
-                }
-                const auto component = value->type == AstType::IVec4 ? AstType::Int : AstType::Float;
-                const char* names[] = { "x", "y", "z", "w" };
-                for (int i = 0; i < ComponentCount(value->type) && ComponentCount(value->type) > 1; ++i)
-                {
-                    outputs[names[i]] = Declare(context, component, value->expression + "." + names[i]);
-                }
-                return true;
-            }
             case Kind::Combine:
             {
+                std::string text = node.name + "(";
                 const auto pins = GetInputPins(node);
-                std::string expression = node.name + "(";
                 for (size_t i = 0; i < pins.size(); ++i)
                 {
-                    std::optional<GraphValue> value;
-                    if (!GetInput(context, node, pins[i], value))
+                    auto value = Input(context, node, pins[i], false);
+                    if (!context.error.empty())
                     {
-                        return false;
+                        return std::nullopt;
                     }
-                    const auto converted = Coerce(context, value ? *value : Literal(context, 0.f), AstType::Float);
-                    if (!converted)
+                    value = Coerce(context, value.value_or(GraphValue{ "0.0", "float" }), "float");
+                    if (!value)
                     {
-                        return false;
+                        return std::nullopt;
                     }
-                    expression += (i == 0 ? "" : ", ") + converted->expression;
+                    text += (i == 0 ? "" : ", ") + value->text;
                 }
-                outputs["result"] = Declare(context, VectorType(static_cast<int>(pins.size())), expression + ")");
-                return true;
+                return GraphValue{ text + ")", node.name };
+            }
+            case Kind::Call:
+            {
+                std::vector<GraphValue> arguments = {};
+                std::string text = node.name + "(";
+                for (const auto& argument : GetInputPins(node))
+                {
+                    const auto value = Input(context, node, argument);
+                    if (!value)
+                    {
+                        return std::nullopt;
+                    }
+                    text += (arguments.empty() ? "" : ", ") + value->text;
+                    arguments.push_back(*value);
+                }
+                return GraphValue{ text + ")", CallType(context, node.name, arguments) };
+            }
+            case Kind::Member:
+            case Kind::Split:
+            {
+                const auto value = Input(context, node, "value");
+                if (!value)
+                {
+                    return std::nullopt;
+                }
+                return Member(context, *value, node.kind == Kind::Split ? pin : node.name);
+            }
+            case Kind::Index:
+            {
+                const auto array = Input(context, node, "array");
+                auto index = Input(context, node, "index");
+                if (index && !IsSimpleIndex(index->text))
+                {
+                    index = MakeTemp(context, *index);
+                }
+                if (!array || !index)
+                {
+                    return std::nullopt;
+                }
+                const std::string type = array->type.starts_with("mat") ? "vec" + array->type.substr(3) : array->type;
+                return GraphValue{ array->text + "[" + index->text + "]", type };
             }
             default:
-                return true;
+                return Fail(context, std::format("{} has no value", GetNodeTitle(node)));
         }
     }
 
-    static bool Emit(GraphContext& context, const ShaderGraphNode& node)
+    static bool IsWorthSharing(const Kind kind)
     {
-        if (context.values.contains(node.id) && !context.visiting.contains(node.id))
+        return kind == Kind::Operator || kind == Kind::Function || kind == Kind::Call || kind == Kind::Combine ||
+            kind == Kind::TextureSample || kind == Kind::TextureCompare;
+    }
+
+    static std::optional<GraphValue> Emit(GraphContext& context, const ShaderGraphNode& node, const std::string& pin)
+    {
+        std::optional<GraphValue> value = {};
+        if (const auto temp = context.temps.find(node.id); temp != context.temps.end())
         {
-            return true;
+            value = temp->second;
         }
-        if (!context.visiting.insert(node.id).second)
+        else
         {
-            context.error = std::format("{}: the graph contains a loop", GetNodeTitle(node));
-            return false;
+            if (!context.visiting.insert(node.id).second)
+            {
+                return Fail(context, std::format("{}: the graph contains a loop", GetNodeTitle(node)));
+            }
+            value = EmitBase(context, node, pin);
+            context.visiting.erase(node.id);
+
+            const auto consumers = context.consumers.find(node.id);
+            if (value && context.allowTemps && !value->type.empty() && IsWorthSharing(node.kind) &&
+                consumers != context.consumers.end() && consumers->second > 1)
+            {
+                value = MakeTemp(context, *value);
+                if (value)
+                {
+                    context.temps[node.id] = *value;
+                }
+            }
         }
 
-        const bool result = EmitNode(context, node);
-        context.visiting.erase(node.id);
-        if (!result && !context.error.empty() && !context.error.contains(": "))
+        if (value && node.kind == Kind::TextureSample && pin != "rgba")
         {
-            context.error = std::format("{}: {}", GetNodeTitle(node), context.error);
+            return Member(context, *value, pin);
         }
-        return result;
+        return value;
+    }
+
+    static void BeginStatement(GraphContext& context, const std::string& indent)
+    {
+        context.indent = indent;
+        context.temps.clear();
+        context.pending.clear();
+        context.allowTemps = true;
+    }
+
+    static std::string DeclareStatement(GraphContext& context, const ShaderGraphNode& node)
+    {
+        const auto type = GetNodePort(node, 0);
+        std::string ret = GetNodePort(node, 1).contains("const") ? "const " : "";
+        ret += type + " " + node.name;
+        if (const auto value = Input(context, node, "value", false))
+        {
+            ret += " = " + (value->intLiteral && type == "float" ? value->text + ".0" : value->text);
+        }
+        context.variables[node.name] = type;
+        return ret + ";";
+    }
+
+    static void EmitOutputs(GraphContext& context, const std::string& indent, std::string& out)
+    {
+        if (!context.output)
+        {
+            return;
+        }
+        BeginStatement(context, indent);
+        std::string assignments = {};
+        for (const auto& port : context.output->ports)
+        {
+            auto value = Input(context, *context.output, port, false);
+            if (value)
+            {
+                value = Coerce(context, *value, GetPortType(context.graph, *context.output, port));
+            }
+            if (value && DeclarePort(context, *context.output, port))
+            {
+                assignments += std::format("{}out_{} = {};\n", indent, port, value->text);
+            }
+        }
+        out += context.pending + assignments;
+    }
+
+    static void EmitChain(GraphContext& context, int id, const std::string& pin, const std::string& indent, std::string& out)
+    {
+        std::set<int> seen = {};
+        std::string output = pin;
+        while (context.error.empty())
+        {
+            const auto link = context.next.find({ id, output });
+            if (link == context.next.end())
+            {
+                return;
+            }
+            const auto found = context.nodes.find(link->second);
+            if (found == context.nodes.end() || found->second->kind == Kind::Output)
+            {
+                return;
+            }
+            const auto& node = *found->second;
+            id = node.id;
+            output = "then";
+            if (!seen.insert(id).second || context.visiting.contains(id))
+            {
+                context.error = std::format("{}: the statements form a loop", GetNodeTitle(node));
+                return;
+            }
+
+            const auto block = [&](const std::string& blockPin)
+            {
+                out += indent + "{\n";
+                context.visiting.insert(node.id);
+                EmitChain(context, node.id, blockPin, indent + "    ", out);
+                context.visiting.erase(node.id);
+                out += indent + "}\n";
+            };
+            const auto line = [&](const std::string& text)
+            {
+                out += context.pending + indent + text + "\n";
+                context.pending.clear();
+            };
+
+            BeginStatement(context, indent);
+            switch (node.kind)
+            {
+                case Kind::Declare:
+                    line(DeclareStatement(context, node));
+                    break;
+                case Kind::Assign:
+                {
+                    const auto target = Input(context, node, "target");
+                    const auto value = Input(context, node, "value");
+                    if (target && value)
+                    {
+                        line(std::format("{} {} {};", target->text, node.name, value->text));
+                    }
+                    break;
+                }
+                case Kind::If:
+                    if (const auto condition = Input(context, node, "condition"))
+                    {
+                        line("if (" + condition->text + ")");
+                        block("true");
+                        if (context.next.contains({ node.id, "false" }))
+                        {
+                            out += indent + "else\n";
+                            block("false");
+                        }
+                    }
+                    break;
+                case Kind::For:
+                {
+                    const auto type = GetNodePort(node, 0);
+                    const auto start = Input(context, node, "start");
+                    context.variables[node.name] = type;
+                    context.temps.clear();
+                    context.allowTemps = false;
+                    const auto condition = Input(context, node, "condition");
+                    const auto step = Input(context, node, "step");
+                    if (start && condition && step)
+                    {
+                        line(std::format("for ({} {} = {}; {}; {} {} {})", type, node.name, start->text, condition->text,
+                                         node.name, GetNodePort(node, 1), step->text));
+                        block("body");
+                    }
+                    break;
+                }
+                case Kind::Return:
+                {
+                    const auto value = Input(context, node, "value", false);
+                    const auto text = value ? "return " + value->text + ";" : std::string("return;");
+                    const auto pending = std::exchange(context.pending, {});
+                    out += pending;
+                    if (context.inMain)
+                    {
+                        EmitOutputs(context, indent, out);
+                    }
+                    out += indent + text + "\n";
+                    break;
+                }
+                case Kind::Scope:
+                    block("body");
+                    break;
+                case Kind::Evaluate:
+                    if (const auto value = Input(context, node, "value"))
+                    {
+                        line(value->text + ";");
+                    }
+                    break;
+                default:
+                    context.error = std::format("{} is not a statement", GetNodeTitle(node));
+                    break;
+            }
+        }
     }
 
     std::optional<std::string> GenerateShaderGraphSource(const ShaderGraph& graph, std::string& outError)
     {
         GraphContext context = { .graph = graph };
-        const auto output = std::ranges::find(graph.nodes, Kind::Output, &ShaderGraphNode::kind);
-        if (output == graph.nodes.end())
+        std::vector<const ShaderGraphNode*> ordered = {};
+        for (const auto& node : graph.nodes)
+        {
+            context.nodes[node.id] = &node;
+            ordered.push_back(&node);
+            if (node.kind == Kind::Entry) context.entry = &node;
+            if (node.kind == Kind::Output) context.output = &node;
+            if (node.kind == Kind::Declare || node.kind == Kind::For || node.kind == Kind::Uniform || node.kind == Kind::Setting)
+            {
+                context.usedNames.insert(node.name);
+            }
+        }
+        std::ranges::sort(ordered, {}, &ShaderGraphNode::id);
+        for (const auto& link : graph.links)
+        {
+            if (link.toPin == "in")
+            {
+                context.next.insert({ { link.fromNode, link.fromPin }, link.toNode });
+                continue;
+            }
+            context.inputs[{ link.toNode, link.toPin }] = &link;
+            context.consumers[link.fromNode]++;
+        }
+
+        if (!context.output && std::ranges::none_of(graph.nodes, [](const auto& node) { return node.kind == Kind::FunctionEntry; }))
         {
             outError = "The graph has no output node";
             return std::nullopt;
         }
-
-        const auto& defs = GetOutputPortDefs(graph.stage);
-        std::string assignments = {};
-        bool writesPosition = false;
-        for (const auto& port : output->ports)
-        {
-            const auto def = std::ranges::find(defs, port, &ShaderPortDef::name);
-            if (def == defs.end())
-            {
-                continue;
-            }
-
-            std::optional<GraphValue> value;
-            if (GetInput(context, *output, port, value) && value)
-            {
-                value = Coerce(context, *value, def->type);
-            }
-            if (!context.error.empty())
-            {
-                outError = context.error;
-                return std::nullopt;
-            }
-            if (!value)
-            {
-                continue;
-            }
-
-            writesPosition |= port == "FinalVertexPos";
-            context.declarations["out_" + port] = std::format("port({}) out {} out_{};", port, TypeUtil::TypeToGlsl(def->type), port);
-            assignments += std::format("    out_{} = {};\n", port, value->expression);
-        }
-
-        if (graph.stage == ShaderType::Vertex && !writesPosition)
+        if (graph.stage == ShaderType::Vertex && context.output && !HasStatements(graph) &&
+            std::ranges::contains(context.output->ports, "FinalVertexPos") &&
+            !context.inputs.contains({ context.output->id, "FinalVertexPos" }))
         {
             outError = "Output: connect FinalVertexPos";
             return std::nullopt;
         }
 
+        std::string constants = {};
+        for (const auto& constant : graph.constants)
+        {
+            if (!IsIdentifier(constant.name) || context.variables.contains(constant.name))
+            {
+                outError = std::format("'{}' is not a valid constant name, or is used twice", constant.name);
+                return std::nullopt;
+            }
+            if (constant.value.find_first_not_of(' ') == std::string::npos || constant.value.contains(';'))
+            {
+                outError = std::format("Constant {} needs a single value", constant.name);
+                return std::nullopt;
+            }
+            constants += std::format("const {} {} = {};\n", constant.type, constant.name, constant.value);
+            context.variables[constant.name] = constant.type;
+            context.usedNames.insert(constant.name);
+        }
+        const auto globals = context.variables;
+
+        std::vector<const ShaderGraphNode*> definitions = {};
+        std::set<int> defined = {};
+        const std::function<void(const ShaderGraphNode*)> define = [&](const ShaderGraphNode* function)
+        {
+            if (!defined.insert(function->id).second)
+            {
+                return;
+            }
+            for (const auto* call : ordered)
+            {
+                if (call->kind != Kind::Call || call->function != function->name)
+                {
+                    continue;
+                }
+                for (const auto* other : ordered)
+                {
+                    if (other->kind == Kind::FunctionEntry && other->name == call->name)
+                    {
+                        define(other);
+                    }
+                }
+            }
+            definitions.push_back(function);
+        };
+        for (const auto* node : ordered)
+        {
+            if (node->kind == Kind::FunctionEntry)
+            {
+                define(node);
+            }
+        }
+
+        std::string functions = {};
+        for (const auto* node : definitions)
+        {
+            context.variables = globals;
+            functions += "\n" + GetNodePort(*node, 0) + " " + node->name + "(";
+            const auto parameters = GetParameters(*node);
+            for (size_t i = 0; i < parameters.size(); ++i)
+            {
+                functions += std::format("{}{} {}", i == 0 ? "" : ", ", parameters[i].type, parameters[i].name);
+                context.variables[parameters[i].name] = parameters[i].type;
+            }
+            functions += ")\n{\n";
+            EmitChain(context, node->id, "then", "    ", functions);
+            functions += "}\n";
+        }
+
+        std::string main = {};
+        if (context.output)
+        {
+            context.variables = globals;
+            context.inMain = true;
+            main = "\nvoid main()\n{\n";
+            if (context.entry)
+            {
+                EmitChain(context, context.entry->id, "then", "    ", main);
+            }
+            EmitOutputs(context, "    ", main);
+            main += "}\n";
+        }
+
+        if (!context.error.empty())
+        {
+            outError = context.error;
+            return std::nullopt;
+        }
+
         std::string source = graph.stage == ShaderType::Vertex ? "SSL_VERTEX\n\n" : "SSL_FRAGMENT\n\n";
-        for (const auto& declaration : context.declarations | std::views::values)
+        for (const auto& declaration : context.settings | std::views::values)
         {
             source += declaration + "\n";
         }
-        return source + "\nvoid main()\n{\n" + context.body + assignments + "}\n";
+        source += constants;
+        for (const auto* declarations : { &context.uniforms, &context.ports })
+        {
+            for (const auto& declaration : *declarations | std::views::values)
+            {
+                source += declaration + "\n";
+            }
+        }
+        return source + functions + main;
     }
 
     std::optional<Shader> CompileShaderGraph(const ShaderGraph& graph, std::string& outError)

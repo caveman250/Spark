@@ -1,5 +1,6 @@
 #include "ShaderGraphNodes.h"
 
+#include "engine/asset/shader/ast/TypeUtil.h"
 #include "engine/reflect/Util.h"
 
 namespace se::asset::shader::graph
@@ -79,14 +80,79 @@ namespace se::asset::shader::graph
         return it == GetFunctionDefs().end() ? nullptr : &*it;
     }
 
-    std::vector<std::string> GetInputPins(const ShaderGraphNode& node)
+    std::string GetNodePort(const ShaderGraphNode& node, const size_t index)
     {
+        return index < node.ports.size() ? node.ports[index] : std::string{};
+    }
+
+    bool HasStatements(const ShaderGraph& graph)
+    {
+        return std::ranges::any_of(graph.nodes, [](const ShaderGraphNode& node)
+        {
+            if (!node.function.empty())
+            {
+                return false;
+            }
+            switch (node.kind)
+            {
+                case Kind::Declare:
+                case Kind::Assign:
+                case Kind::If:
+                case Kind::For:
+                case Kind::Return:
+                case Kind::Scope:
+                case Kind::Evaluate: return true;
+                default: return false;
+            }
+        });
+    }
+
+    std::vector<ShaderParameter> GetParameters(const ShaderGraphNode& node)
+    {
+        std::vector<ShaderParameter> ret = {};
+        for (size_t i = 1; i < node.ports.size(); ++i)
+        {
+            const auto space = node.ports[i].find_last_of(' ');
+            ret.push_back({ space == std::string::npos ? "float" : node.ports[i].substr(0, space), node.ports[i].substr(space + 1) });
+        }
+        return ret;
+    }
+
+    std::vector<std::string> GetInputPins(const ShaderGraphNode& node, const bool hasStatements)
+    {
+        const bool indexed = !GetNodePort(node, 2).empty();
         switch (node.kind)
         {
-            case Kind::Output: return node.ports;
-            case Kind::TextureSample: return { "uv" };
+            case Kind::Output:
+            {
+                auto pins = node.ports;
+                if (hasStatements)
+                {
+                    pins.insert(pins.begin(), "in");
+                }
+                return pins;
+            }
+            case Kind::Uniform:
+                return indexed ? std::vector<std::string>{ "index" } : std::vector<std::string>{};
+            case Kind::TextureCompare:
+                return indexed ? std::vector<std::string>{ "index", "uv", "compare" } : std::vector<std::string>{ "uv", "compare" };
+            case Kind::TextureSample:
+                return indexed ? std::vector<std::string>{ "index", "uv" } : std::vector<std::string>{ "uv" };
             case Kind::Operator: return { "a", "b" };
             case Kind::Split: return { "value" };
+            case Kind::FunctionEntry:
+            case Kind::Setting:
+            case Kind::Variable: return {};
+            case Kind::Declare: return { "in", "value" };
+            case Kind::Assign: return { "in", "target", "value" };
+            case Kind::If: return { "in", "condition" };
+            case Kind::For: return { "in", "start", "condition", "step" };
+            case Kind::Return:
+            case Kind::Evaluate: return { "in", "value" };
+            case Kind::Scope: return { "in" };
+            case Kind::Member: return { "value" };
+            case Kind::Index: return { "array", "index" };
+            case Kind::Call: return node.ports;
             case Kind::Function:
             {
                 const auto* function = FindFunctionDef(node.name);
@@ -100,17 +166,42 @@ namespace se::asset::shader::graph
         }
     }
 
-    std::vector<std::string> GetOutputPins(const ShaderGraphNode& node)
+    std::vector<std::string> GetOutputPins(const ShaderGraphNode& node, const bool hasStatements)
     {
         switch (node.kind)
         {
-            case Kind::Entry: return node.ports;
+            case Kind::Entry:
+            {
+                auto pins = node.ports;
+                if (hasStatements)
+                {
+                    pins.insert(pins.begin(), "then");
+                }
+                return pins;
+            }
             case Kind::Output: return {};
             case Kind::TextureSample: return { "rgba", "rgb", "r", "g", "b", "a" };
             case Kind::Split: return { "x", "y", "z", "w" };
             case Kind::Operator:
             case Kind::Function:
-            case Kind::Combine: return { "result" };
+            case Kind::Combine:
+            case Kind::Call: return { "result" };
+            case Kind::FunctionEntry:
+            {
+                std::vector<std::string> pins = { "then" };
+                for (const auto& parameter : GetParameters(node))
+                {
+                    pins.push_back(parameter.name);
+                }
+                return pins;
+            }
+            case Kind::Declare:
+            case Kind::Assign:
+            case Kind::Return:
+            case Kind::Evaluate: return { "then" };
+            case Kind::If: return { "true", "false", "then" };
+            case Kind::For:
+            case Kind::Scope: return { "body", "then" };
             default: return { "value" };
         }
     }
@@ -127,8 +218,134 @@ namespace se::asset::shader::graph
             case Kind::Split: return "Split";
             case Kind::Combine: return "Make " + node.name;
             case Kind::Matrix: return "Matrix " + node.name;
+            case Kind::Setting: return "Setting";
+            case Kind::TextureCompare: return "Texture Compare";
+            case Kind::FunctionEntry: return "Function " + node.name;
+            case Kind::Declare: return "Local Variable";
+            case Kind::Assign: return "Assign";
+            case Kind::If: return "If";
+            case Kind::For: return "For";
+            case Kind::Return: return "Return";
+            case Kind::Scope: return "Scope";
+            case Kind::Evaluate: return "Evaluate";
+            case Kind::Variable: return "Variable";
+            case Kind::Member: return "Member";
+            case Kind::Index: return "Index";
             default: return node.name;
         }
+    }
+
+    static std::string Join(const std::vector<std::string>& items, const size_t first)
+    {
+        std::string ret = {};
+        for (size_t i = first; i < items.size(); ++i)
+        {
+            ret += (i == first ? "" : ", ") + items[i];
+        }
+        return ret;
+    }
+
+    static std::vector<std::string> SplitList(const std::string& text)
+    {
+        std::vector<std::string> ret = {};
+        for (const auto part : std::views::split(text, ','))
+        {
+            std::string item(part.begin(), part.end());
+            const auto first = item.find_first_not_of(' ');
+            if (first == std::string::npos)
+            {
+                continue;
+            }
+            ret.push_back(item.substr(first, item.find_last_not_of(' ') - first + 1));
+        }
+        return ret;
+    }
+
+    std::vector<std::pair<std::string, std::string>> GetNodeFields(const ShaderGraphNode& node)
+    {
+        switch (node.kind)
+        {
+            case Kind::Uniform:
+                return { { "name", node.name }, { "type", GetNodePort(node, 0).empty() ? "float" : GetNodePort(node, 0) },
+                         { "size", GetNodePort(node, 2) }, { "flags", GetNodePort(node, 1) } };
+            case Kind::TextureSample:
+                return { { "name", node.name }, { "size", GetNodePort(node, 2) }, { "flags", GetNodePort(node, 1) } };
+            case Kind::Setting:
+                return { { "name", node.name }, { "type", GetNodePort(node, 0) }, { "flags", GetNodePort(node, 1) } };
+            case Kind::TextureCompare:
+                return { { "name", node.name }, { "type", GetNodePort(node, 0) }, { "size", GetNodePort(node, 2) },
+                         { "flags", GetNodePort(node, 1) } };
+            case Kind::FunctionEntry:
+                return { { "name", node.name }, { "returns", GetNodePort(node, 0) } };
+            case Kind::Declare:
+                return { { "type", GetNodePort(node, 0) }, { "name", node.name }, { "flags", GetNodePort(node, 1) } };
+            case Kind::Assign: return { { "op", node.name } };
+            case Kind::For: return { { "type", GetNodePort(node, 0) }, { "name", node.name }, { "step op", GetNodePort(node, 1) } };
+            case Kind::Variable:
+            case Kind::Member: return { { "name", node.name } };
+            case Kind::Call: return { { "name", node.name }, { "args", Join(node.ports, 0) } };
+            default: return {};
+        }
+    }
+
+    void SetNodeField(ShaderGraphNode& node, const int field, const std::string& text)
+    {
+        const auto setPort = [&node, &text](const size_t index)
+        {
+            node.ports.resize(std::max(node.ports.size(), index + 1));
+            node.ports[index] = text;
+        };
+        switch (node.kind)
+        {
+            case Kind::Uniform:
+            case Kind::TextureCompare:
+                if (field == 0) node.name = text;
+                else setPort(field == 1 ? 0 : field == 2 ? 2 : 1);
+                break;
+            case Kind::TextureSample:
+                if (field == 0) node.name = text;
+                else setPort(field == 1 ? 2 : 1);
+                break;
+            case Kind::Setting:
+                if (field == 0) node.name = text;
+                else setPort(field == 1 ? 0 : 1);
+                break;
+            case Kind::FunctionEntry:
+                if (field == 0) node.name = text;
+                else setPort(0);
+                break;
+            case Kind::Declare:
+                if (field == 0) setPort(0);
+                else if (field == 1) node.name = text;
+                else setPort(1);
+                break;
+            case Kind::For:
+                if (field == 0) setPort(0);
+                else if (field == 1) node.name = text;
+                else setPort(1);
+                break;
+            case Kind::Call:
+                if (field == 0) node.name = text;
+                else node.ports = SplitList(text);
+                break;
+            default:
+                node.name = text;
+                break;
+        }
+    }
+
+    std::string GetPortType(const ShaderGraph& graph, const ShaderGraphNode& node, const std::string& port)
+    {
+        for (const auto& entry : node.types)
+        {
+            if (entry.starts_with(port + " "))
+            {
+                return entry.substr(port.size() + 1);
+            }
+        }
+        const auto& defs = node.kind == Kind::Entry ? GetInputPortDefs(graph.stage) : GetOutputPortDefs(graph.stage);
+        const auto def = std::ranges::find(defs, port, &ShaderPortDef::name);
+        return def == defs.end() ? std::string{} : ast::TypeUtil::TypeToGlsl(def->type);
     }
 
     int AddShaderGraphNode(ShaderGraph& graph, const Kind kind, const std::string& name, const math::Vec2& position)
@@ -142,9 +359,13 @@ namespace se::asset::shader::graph
         node.kind = kind;
         node.name = name;
         node.position = position;
-        if (kind == Kind::Uniform)
+        if (kind == Kind::Uniform || kind == Kind::Setting)
         {
             node.ports = { "float" };
+        }
+        if (kind == Kind::TextureCompare)
+        {
+            node.ports = { "sampler2DDepth" };
         }
         graph.nodes.push_back(node);
         return node.id;

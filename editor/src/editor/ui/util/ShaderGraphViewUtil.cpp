@@ -33,25 +33,47 @@ namespace se::editor::ui::util
             case Kind::Output: return { 0.45f, 0.3f, 0.12f, 1.f };
             case Kind::Constant:
             case Kind::Uniform:
+            case Kind::Setting:
             case Kind::Matrix: return { 0.2f, 0.38f, 0.22f, 1.f };
+            case Kind::TextureCompare:
             case Kind::TextureSample: return { 0.14f, 0.32f, 0.45f, 1.f };
+            case Kind::Variable: return { 0.2f, 0.38f, 0.22f, 1.f };
+            case Kind::FunctionEntry: return { 0.45f, 0.18f, 0.18f, 1.f };
+            case Kind::If:
+            case Kind::For:
+            case Kind::Return:
+            case Kind::Scope: return { 0.45f, 0.3f, 0.12f, 1.f };
+            case Kind::Declare:
+            case Kind::Assign:
+            case Kind::Evaluate: return { 0.14f, 0.32f, 0.45f, 1.f };
             default: return { 0.27f, 0.27f, 0.42f, 1.f };
         }
     }
 
-    void BuildShaderGraphView(const graph::ShaderGraph& shaderGraph, NodeGraphComponent& view)
+    void BuildShaderGraphView(const graph::ShaderGraph& shaderGraph, NodeGraphComponent& view, const std::string& function)
     {
         view.nodes.clear();
+        std::set<int> shown = {};
+        const bool statements = graph::HasStatements(shaderGraph);
         for (const auto& node : shaderGraph.nodes)
         {
+            if (node.function != function)
+            {
+                continue;
+            }
+            shown.insert(node.id);
             NodeGraphNode item = {};
             item.id = node.id;
             item.title = graph::GetNodeTitle(node);
+            if (node.kind == Kind::Variable && std::ranges::contains(shaderGraph.constants, node.name, &graph::ShaderGraphConstant::name))
+            {
+                item.title = "Global Constant";
+            }
             item.colour = NodeColour(node.kind);
             item.position = node.position;
-            item.inputs = graph::GetInputPins(node);
-            item.outputs = graph::GetOutputPins(node);
-            item.deletable = node.kind != Kind::Entry && node.kind != Kind::Output;
+            item.inputs = graph::GetInputPins(node, statements);
+            item.outputs = graph::GetOutputPins(node, statements);
+            item.deletable = node.kind != Kind::Entry && node.kind != Kind::Output && node.kind != Kind::FunctionEntry;
             switch (node.kind)
             {
                 case Kind::Entry:
@@ -61,15 +83,31 @@ namespace se::editor::ui::util
                 case Kind::Constant:
                     item.fields.push_back({ "", FormatConstant(node), true });
                     break;
-                case Kind::Uniform:
-                    item.fields.push_back({ "name", node.name, true });
-                    item.fields.push_back({ "type", node.ports.empty() ? "float" : node.ports.front(), false });
-                    break;
-                case Kind::TextureSample:
-                    item.fields.push_back({ "name", node.name, true });
-                    break;
                 default:
+                    if (node.kind == Kind::Call && std::ranges::any_of(shaderGraph.nodes, [&node](const auto& other)
+                        {
+                            return other.kind == Kind::FunctionEntry && other.name == node.name;
+                        }))
+                    {
+                        break;
+                    }
+                    for (const auto& [label, value] : graph::GetNodeFields(node))
+                    {
+                        const bool menu = label == "type" && (node.kind == Kind::Uniform || node.kind == Kind::Setting ||
+                            node.kind == Kind::TextureCompare);
+                        item.fields.push_back({ label, value, !menu });
+                    }
                     break;
+            }
+            if (node.kind == Kind::FunctionEntry)
+            {
+                item.fields.push_back({ "", "Parameters", false });
+                item.outputLabels = { "then" };
+                item.editableOutput = 1;
+                for (const auto& [type, name] : graph::GetParameters(node))
+                {
+                    item.outputLabels.push_back(type + " " + name);
+                }
             }
             view.nodes.push_back(std::move(item));
         }
@@ -77,6 +115,10 @@ namespace se::editor::ui::util
         view.links.clear();
         for (const auto& link : shaderGraph.links)
         {
+            if (!shown.contains(link.fromNode) || !shown.contains(link.toNode))
+            {
+                continue;
+            }
             view.links.push_back({ link.fromNode, link.fromPin, link.toNode, link.toPin });
         }
         view.meshDirty = true;

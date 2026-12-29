@@ -87,6 +87,8 @@ namespace se::editor
         void ShowLeftPanel(const ecs::Id& window);
         void ShowOutline();
         void HideLeftPanel();
+        bool SplitLeftPanel(const ecs::Id& window);
+        void UnsplitLeftPanel();
         // The viewport must be inside the left split view.
         void ShowViewportDocument(const ecs::Id& window, bool showViewport = true);
         void HideViewportDocument();
@@ -146,8 +148,10 @@ namespace se::editor
         ecs::Id m_ViewportSplitView = ecs::InvalidEntity;
         ecs::Id m_ViewportDocument = ecs::InvalidEntity;
         ecs::Id m_DocumentLeftPanel = ecs::InvalidEntity;
+        ecs::Id m_PanelSplitView = ecs::InvalidEntity;
         bool m_ViewportHidden = false;
         float m_DocumentSliderPos = 0.35f;
+        float m_PanelSliderPos = 0.4f;
         bool m_LeftPanelHidden = false;
         ecs::Id m_Plane = ecs::InvalidEntity;
 
