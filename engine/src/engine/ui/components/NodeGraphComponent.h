@@ -27,7 +27,7 @@ namespace se::ui::components
         std::vector<NodeGraphField> fields = {};
         bool deletable = true;
         std::vector<std::string> outputLabels = {};
-        int editableOutput = -1;
+        bool reroute = false;
     };
 
     struct NodeGraphLink
@@ -46,7 +46,8 @@ namespace se::ui::components
         FieldCommitted,
         Save,
         Undo,
-        Redo
+        Redo,
+        LinkSplitRequested
     };
 
     struct NodeGraphEvent
@@ -56,7 +57,7 @@ namespace se::ui::components
         int field = -1;
         std::string text = {};
         math::Vec2 position = {};
-        std::string pin = {};
+        NodeGraphLink link = {};
     };
 
     enum class NodeGraphDrag
@@ -91,6 +92,9 @@ namespace se::ui::components
         int linkNode = -1;
         std::string linkPin = {};
         bool linkFromOutput = true;
+
+        NodeGraphLink clickedLink = {};
+        double clickedLinkTime = 0.0;
 
         int pressedNode = -1;
         int pressedField = -1;

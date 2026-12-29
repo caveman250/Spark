@@ -33,7 +33,8 @@ namespace se::asset::shader::graph
         Variable,
         Member,
         Index,
-        Call
+        Call,
+        Reroute
     };
 
     struct ShaderGraphNode : reflect::ObjectBase

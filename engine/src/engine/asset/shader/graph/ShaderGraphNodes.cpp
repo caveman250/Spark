@@ -139,7 +139,8 @@ namespace se::asset::shader::graph
             case Kind::TextureSample:
                 return indexed ? std::vector<std::string>{ "index", "uv" } : std::vector<std::string>{ "uv" };
             case Kind::Operator: return { "a", "b" };
-            case Kind::Split: return { "value" };
+            case Kind::Split:
+            case Kind::Reroute: return { "value" };
             case Kind::FunctionEntry:
             case Kind::Setting:
             case Kind::Variable: return {};
@@ -213,23 +214,24 @@ namespace se::asset::shader::graph
             case Kind::Entry: return "Entry";
             case Kind::Output: return "Output";
             case Kind::Constant: return "Constant " + node.name;
-            case Kind::Uniform: return "Uniform";
-            case Kind::TextureSample: return "Texture Sample";
+            case Kind::Uniform: return "Uniform " + node.name;
+            case Kind::TextureSample: return "Texture Sample " + node.name;
             case Kind::Split: return "Split";
             case Kind::Combine: return "Make " + node.name;
             case Kind::Matrix: return "Matrix " + node.name;
-            case Kind::Setting: return "Setting";
-            case Kind::TextureCompare: return "Texture Compare";
+            case Kind::Setting: return "Setting " + node.name;
+            case Kind::TextureCompare: return "Texture Compare " + node.name;
             case Kind::FunctionEntry: return "Function " + node.name;
-            case Kind::Declare: return "Local Variable";
-            case Kind::Assign: return "Assign";
+            case Kind::Declare: return "Local " + node.name;
+            case Kind::Assign: return "Assign " + node.name;
             case Kind::If: return "If";
-            case Kind::For: return "For";
+            case Kind::For: return "For " + node.name;
             case Kind::Return: return "Return";
             case Kind::Scope: return "Scope";
             case Kind::Evaluate: return "Evaluate";
-            case Kind::Variable: return "Variable";
-            case Kind::Member: return "Member";
+            case Kind::Variable: return "Variable " + node.name;
+            case Kind::Member: return "Member " + node.name;
+            case Kind::Reroute: return "Reroute";
             case Kind::Index: return "Index";
             default: return node.name;
         }
@@ -435,6 +437,71 @@ namespace se::asset::shader::graph
         Link(graph, normal, "result", output, "FragmentNormal");
         Link(graph, worldPosition, "result", output, "FragmentWorldPos");
         return graph;
+    }
+
+    ShaderGraph CollapseReroutes(const ShaderGraph& graph)
+    {
+        std::set<int> reroutes = {};
+        for (const auto& node : graph.nodes)
+        {
+            if (node.kind == Kind::Reroute)
+            {
+                reroutes.insert(node.id);
+            }
+        }
+        std::map<int, const ShaderGraphLink*> sources = {};
+        for (const auto& link : graph.links)
+        {
+            if (reroutes.contains(link.toNode))
+            {
+                sources[link.toNode] = &link;
+            }
+        }
+
+        ShaderGraph ret = graph;
+        std::erase_if(ret.nodes, [&reroutes](const ShaderGraphNode& node) { return reroutes.contains(node.id); });
+        ret.links.clear();
+        for (const auto& link : graph.links)
+        {
+            if (reroutes.contains(link.toNode))
+            {
+                continue;
+            }
+            const ShaderGraphLink* source = &link;
+            std::set<int> visited = {};
+            while (source && reroutes.contains(source->fromNode))
+            {
+                const auto it = sources.find(source->fromNode);
+                source = it != sources.end() && visited.insert(source->fromNode).second ? it->second : nullptr;
+            }
+            if (source)
+            {
+                ShaderGraphLink resolved = link;
+                resolved.fromNode = source->fromNode;
+                resolved.fromPin = source->fromPin;
+                ret.links.push_back(resolved);
+            }
+        }
+        return ret;
+    }
+
+    void RemoveRerouteNode(ShaderGraph& graph, const int id)
+    {
+        const auto source = std::ranges::find(graph.links, id, &ShaderGraphLink::toNode);
+        if (source != graph.links.end())
+        {
+            const ShaderGraphLink from = *source;
+            for (auto& link : graph.links)
+            {
+                if (link.fromNode == id)
+                {
+                    link.fromNode = from.fromNode;
+                    link.fromPin = from.fromPin;
+                }
+            }
+        }
+        std::erase_if(graph.links, [id](const ShaderGraphLink& link) { return link.fromNode == id || link.toNode == id; });
+        std::erase_if(graph.nodes, [id](const ShaderGraphNode& node) { return node.id == id; });
     }
 
     std::string SerialiseShaderGraph(const ShaderGraph& graph)

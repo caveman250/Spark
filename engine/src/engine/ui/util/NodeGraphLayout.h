@@ -21,4 +21,6 @@ namespace se::ui::util
     math::Vec2 GetNodeGraphNodeSize(const NodeGraphMetrics& metrics, const components::NodeGraphNode& node);
     math::Vec2 GetNodeGraphPinPosition(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
                                        const components::NodeGraphNode& node, int index, bool output);
+    math::Vec2 GetNodeGraphCurvePoint(const math::Vec2& from, const math::Vec2& to, float unit, float t, bool fromReroute,
+                                      bool toReroute);
 }

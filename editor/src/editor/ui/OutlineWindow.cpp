@@ -822,6 +822,10 @@ namespace se::editor::ui
                     }
                 });
             });
+            contextOptions.emplace_back("Open Properties Window", [entity, editor]()
+            {
+                editor->OpenPropertiesWindow(entity);
+            });
             contextOptions.insert(contextOptions.end(), {
                 std::make_pair("Delete Entity",
                     [entity, editor]()

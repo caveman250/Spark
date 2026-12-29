@@ -53,6 +53,8 @@ namespace se::asset::shader::graph
     int AddShaderGraphNode(ShaderGraph& graph, ShaderGraphNodeKind kind, const std::string& name, const math::Vec2& position);
     ShaderGraphNode* FindShaderGraphNode(ShaderGraph& graph, int id);
     ShaderGraph CreateDefaultShaderGraph(ShaderType stage);
+    ShaderGraph CollapseReroutes(const ShaderGraph& graph);
+    void RemoveRerouteNode(ShaderGraph& graph, int id);
 
     std::string SerialiseShaderGraph(const ShaderGraph& graph);
     std::optional<ShaderGraph> ParseShaderGraph(const std::string& text);

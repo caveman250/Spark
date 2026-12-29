@@ -5,6 +5,7 @@
 #include "engine/input/InputComponent.h"
 #include "engine/input/InputUtil.h"
 #include "engine/profiling/Profiler.h"
+#include "engine/time/TimeUtil.h"
 #include "engine/ui/components/KeyInputComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
 #include "engine/ui/components/NodeGraphComponent.h"
@@ -35,6 +36,22 @@ namespace se::ui::systems
         const auto mouse = graph.mouse;
         for (auto node = graph.nodes.rbegin(); node != graph.nodes.rend(); ++node)
         {
+            if (node->reroute)
+            {
+                const auto centre = util::GetNodeGraphPinPosition(graph, metrics, *node, 0, false);
+                const float dx = mouse.x - centre.x;
+                if (std::abs(dx) > 14.f * metrics.unit || std::abs(mouse.y - centre.y) > 10.f * metrics.unit)
+                {
+                    continue;
+                }
+                if (std::abs(dx) <= 6.f * metrics.unit)
+                {
+                    return { node->id };
+                }
+                const bool output = dx > 0.f;
+                return { node->id, -1, output ? node->outputs.front() : node->inputs.front(), output };
+            }
+
             for (const bool output : { false, true })
             {
                 const auto& pins = output ? node->outputs : node->inputs;
@@ -53,14 +70,91 @@ namespace se::ui::systems
             if (mouse.x >= position.x && mouse.x < position.x + size.x && mouse.y >= position.y && mouse.y < position.y + size.y)
             {
                 const float row = (mouse.y - position.y - metrics.headerHeight) / metrics.rowHeight;
-                const int index = row >= 0.f ? static_cast<int>(row) : -1;
-                const int fields = static_cast<int>(node->fields.size());
-                const bool editableOutput = node->editableOutput >= 0 && index >= fields + node->editableOutput &&
-                    index < fields + static_cast<int>(node->outputs.size()) && mouse.x >= position.x + size.x * 0.5f;
-                return { node->id, index < fields || editableOutput ? index : -1 };
+                const int field = row >= 0.f && row < static_cast<float>(node->fields.size()) ? static_cast<int>(row) : -1;
+                return { node->id, field };
             }
         }
         return {};
+    }
+
+    static std::optional<NodeGraphLink> HitTestLink(const NodeGraphComponent& graph, const NodeGraphMetrics& metrics)
+    {
+        constexpr int segments = 48;
+        const auto pinPosition = [&](const int id, const std::string& pin, const bool output) -> std::optional<math::Vec2>
+        {
+            const auto node = std::ranges::find(graph.nodes, id, &NodeGraphNode::id);
+            if (node == graph.nodes.end())
+            {
+                return std::nullopt;
+            }
+            const auto& pins = output ? node->outputs : node->inputs;
+            const auto it = std::ranges::find(pins, pin);
+            if (it == pins.end())
+            {
+                return std::nullopt;
+            }
+            return util::GetNodeGraphPinPosition(graph, metrics, *node, static_cast<int>(it - pins.begin()), output);
+        };
+
+        const float radius = 6.f * metrics.unit;
+        for (const auto& link : graph.links)
+        {
+            const auto from = pinPosition(link.fromNode, link.fromPin, true);
+            const auto to = pinPosition(link.toNode, link.toPin, false);
+            if (!from || !to)
+            {
+                continue;
+            }
+            const auto isReroute = [&graph](const int id)
+            {
+                const auto node = std::ranges::find(graph.nodes, id, &NodeGraphNode::id);
+                return node != graph.nodes.end() && node->reroute;
+            };
+            const bool fromReroute = isReroute(link.fromNode);
+            const bool toReroute = isReroute(link.toNode);
+            auto previous = *from;
+            for (int i = 1; i <= segments; ++i)
+            {
+                const auto next = util::GetNodeGraphCurvePoint(*from, *to, metrics.unit, static_cast<float>(i) / segments,
+                                                               fromReroute, toReroute);
+                const math::Vec2 segment = { next.x - previous.x, next.y - previous.y };
+                const float length = segment.x * segment.x + segment.y * segment.y;
+                const float t = length > 0.f
+                    ? std::clamp(((graph.mouse.x - previous.x) * segment.x + (graph.mouse.y - previous.y) * segment.y) / length, 0.f, 1.f)
+                    : 0.f;
+                const float dx = graph.mouse.x - previous.x - segment.x * t;
+                const float dy = graph.mouse.y - previous.y - segment.y * t;
+                if (dx * dx + dy * dy <= radius * radius)
+                {
+                    return link;
+                }
+                previous = next;
+            }
+        }
+        return std::nullopt;
+    }
+
+    static bool PressLink(NodeGraphComponent& graph, const NodeGraphMetrics& metrics)
+    {
+        constexpr double doubleClickTime = 400.0;
+        const auto link = HitTestLink(graph, metrics);
+        if (!link)
+        {
+            graph.clickedLink = {};
+            return false;
+        }
+
+        const double now = time::Now();
+        const bool doubleClick = graph.clickedLink.toNode == link->toNode && graph.clickedLink.toPin == link->toPin &&
+            now - graph.clickedLinkTime < doubleClickTime;
+        graph.clickedLink = doubleClick ? NodeGraphLink{} : *link;
+        graph.clickedLinkTime = now;
+        if (doubleClick)
+        {
+            const math::Vec2 position = { (graph.mouse.x - graph.pan.x) / metrics.unit, (graph.mouse.y - graph.pan.y) / metrics.unit };
+            graph.events.push_back({ NodeGraphEventKind::LinkSplitRequested, -1, -1, {}, position, *link });
+        }
+        return doubleClick;
     }
 
     static void Changed(NodeGraphComponent& graph)
@@ -74,13 +168,7 @@ namespace se::ui::systems
         {
             return;
         }
-        std::string pin = {};
-        const auto node = std::ranges::find(graph.nodes, graph.editNode, &NodeGraphNode::id);
-        if (node != graph.nodes.end() && graph.editField >= static_cast<int>(node->fields.size()))
-        {
-            pin = node->outputs[graph.editField - node->fields.size()];
-        }
-        graph.events.push_back({ NodeGraphEventKind::FieldCommitted, graph.editNode, graph.editField, graph.editText, {}, pin });
+        graph.events.push_back({ NodeGraphEventKind::FieldCommitted, graph.editNode, graph.editField, graph.editText });
         graph.editNode = -1;
         graph.meshDirty = true;
     }
@@ -109,7 +197,13 @@ namespace se::ui::systems
 
     static void FinishLink(NodeGraphComponent& graph, const NodeGraphMetrics& metrics)
     {
-        const auto hit = HitTest(graph, metrics);
+        auto hit = HitTest(graph, metrics);
+        const auto target = std::ranges::find(graph.nodes, hit.node, &NodeGraphNode::id);
+        if (target != graph.nodes.end() && target->reroute)
+        {
+            hit.output = !graph.linkFromOutput;
+            hit.pin = hit.output ? target->outputs.front() : target->inputs.front();
+        }
         if (hit.pin.empty() || hit.output == graph.linkFromOutput || hit.node == graph.linkNode)
         {
             return;
@@ -140,20 +234,16 @@ namespace se::ui::systems
         graph.selected = hit.node;
         if (hit.node < 0)
         {
+            if (PressLink(graph, metrics))
+            {
+                return;
+            }
             graph.drag = NodeGraphDrag::Pan;
             graph.dragOffset = { graph.mouse.x - graph.pan.x, graph.mouse.y - graph.pan.y };
             return;
         }
 
         const auto node = std::ranges::find(graph.nodes, hit.node, &NodeGraphNode::id);
-        if (hit.field >= static_cast<int>(node->fields.size()))
-        {
-            const size_t output = hit.field - node->fields.size();
-            graph.editNode = hit.node;
-            graph.editField = hit.field;
-            graph.editText = output < node->outputLabels.size() ? node->outputLabels[output] : node->outputs[output];
-            return;
-        }
         if (hit.field >= 0)
         {
             if (node->fields[hit.field].editable)
@@ -197,7 +287,9 @@ namespace se::ui::systems
         graph.focused = true;
         graph.meshDirty = true;
 
-        if (!hit.pin.empty())
+        const auto node = std::ranges::find(graph.nodes, hit.node, &NodeGraphNode::id);
+        const bool reroute = node != graph.nodes.end() && node->reroute;
+        if (!hit.pin.empty() && !reroute)
         {
             const auto removed = std::erase_if(graph.links, [&hit](const NodeGraphLink& l)
             {
@@ -224,6 +316,19 @@ namespace se::ui::systems
         }
 
         const int id = node->id;
+        const auto source = std::ranges::find(graph.links, id, &NodeGraphLink::toNode);
+        if (node->reroute && source != graph.links.end())
+        {
+            const NodeGraphLink from = *source;
+            for (auto& link : graph.links)
+            {
+                if (link.fromNode == id)
+                {
+                    link.fromNode = from.fromNode;
+                    link.fromPin = from.fromPin;
+                }
+            }
+        }
         graph.nodes.erase(node);
         std::erase_if(graph.links, [id](const NodeGraphLink& l) { return l.fromNode == id || l.toNode == id; });
         graph.selected = -1;

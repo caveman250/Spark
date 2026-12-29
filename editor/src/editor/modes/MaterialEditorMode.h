@@ -1,7 +1,9 @@
 #pragma once
 
 #include "PreviewEditorMode.h"
+#include "editor/ui/PropertiesWindow.h"
 #include "editor/ui/ShaderDocumentWindow.h"
+#include "editor/ui/ShaderNodeProperties.h"
 #include "editor/ui/util/SearchPopupUtil.h"
 
 namespace se::render
@@ -68,6 +70,8 @@ namespace se::editor::modes
         void ShowEmptyDocument();
         void DestroyEmptyDocument();
         void StoreShaderText();
+        void UpdateNodeProperties();
+        void CloseNodeProperties();
         std::string SaveShader(const std::string& shaderPath, const ShaderDocument& document);
 
         static inline std::map<std::string, ShaderDocument> s_Documents = {};
@@ -85,6 +89,9 @@ namespace se::editor::modes
         std::unique_ptr<ui::ShaderDocumentWindow> m_ShaderWindow = nullptr;
         render::VertexBufferHandle m_PreviewVertexBuffer = {};
         ecs::Id m_EmptyDocument = ecs::InvalidEntity;
+        std::map<std::string, std::shared_ptr<ui::ShaderNodePropertyCache>> m_NodePropertyCaches = {};
+        std::unique_ptr<ui::PropertiesWindow> m_NodePropertiesWindow = nullptr;
+        std::string m_NodePropertiesKey = {};
         bool m_WindowIsGraph = false;
         bool m_SaveRequested = false;
         bool m_CloseRequested = false;

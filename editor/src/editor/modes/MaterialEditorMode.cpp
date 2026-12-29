@@ -325,6 +325,7 @@ namespace se::editor::modes
             }
             m_ShaderWindow->SetStatus(status, !modified && !document.error.empty());
             m_ShaderWindow->Update();
+            UpdateNodeProperties();
         }
 
         if (m_SaveRequested)
@@ -422,11 +423,27 @@ namespace se::editor::modes
             {
                 auto* graphWindow = static_cast<ui::GraphShaderEditorWindow*>(m_ShaderWindow.get());
                 ShowShaderOutline(std::make_unique<ui::ShaderOutlineWindow>(m_Editor, graphWindow, onClose));
+                if (!IsShaderAsset())
+                {
+                    m_NodePropertiesWindow = std::make_unique<ui::PropertiesWindow>(m_Editor);
+                    m_NodePropertiesWindow->ConstructUI();
+                    m_Editor->SplitRightPanel(m_NodePropertiesWindow->GetWindow());
+                }
+                m_NodePropertiesKey.clear();
             }
             m_Editor->ShowViewportDocument(m_ShaderWindow->GetWindow(), !IsShaderAsset());
             DestroyEmptyDocument();
         }
         m_OpenShader = shaderPath;
+        if (isGraph)
+        {
+            auto& cache = m_NodePropertyCaches[shaderPath];
+            if (!cache)
+            {
+                cache = std::make_shared<ui::ShaderNodePropertyCache>();
+            }
+            static_cast<ui::GraphShaderEditorWindow*>(m_ShaderWindow.get())->SetPropertyCache(cache);
+        }
         m_ShaderWindow->Open(document.text);
         return true;
     }
@@ -440,6 +457,7 @@ namespace se::editor::modes
 
         StoreShaderText();
         HideShaderOutline();
+        CloseNodeProperties();
         if (IsShaderAsset())
         {
             m_Editor->HideViewportDocument();
@@ -451,6 +469,47 @@ namespace se::editor::modes
         m_ShaderWindow->DestroyUI();
         m_ShaderWindow = nullptr;
         m_OpenShader.clear();
+    }
+
+    void MaterialEditorMode::UpdateNodeProperties()
+    {
+        if (!m_WindowIsGraph)
+        {
+            return;
+        }
+
+        auto* graphWindow = static_cast<ui::GraphShaderEditorWindow*>(m_ShaderWindow.get());
+        auto [key, properties] = graphWindow->GetSelectionProperties(m_NodePropertiesKey);
+        auto& window = m_NodePropertiesWindow ? *m_NodePropertiesWindow : m_Editor->GetPropertiesWindow();
+        if (key != m_NodePropertiesKey)
+        {
+            m_NodePropertiesKey = key;
+            window.SetTarget(std::move(properties));
+        }
+        if (m_NodePropertiesWindow)
+        {
+            m_NodePropertiesWindow->Update();
+        }
+    }
+
+    void MaterialEditorMode::CloseNodeProperties()
+    {
+        if (!m_WindowIsGraph)
+        {
+            return;
+        }
+
+        if (m_NodePropertiesWindow)
+        {
+            m_Editor->UnsplitRightPanel();
+            m_NodePropertiesWindow->DestroyUI();
+            m_NodePropertiesWindow = nullptr;
+        }
+        else
+        {
+            m_Editor->GetPropertiesWindow().SetTarget({});
+        }
+        m_NodePropertiesKey.clear();
     }
 
     void MaterialEditorMode::ShowEmptyDocument()

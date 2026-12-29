@@ -74,36 +74,14 @@ namespace se::editor::ui::util
             item.inputs = graph::GetInputPins(node, statements);
             item.outputs = graph::GetOutputPins(node, statements);
             item.deletable = node.kind != Kind::Entry && node.kind != Kind::Output && node.kind != Kind::FunctionEntry;
-            switch (node.kind)
+            item.reroute = node.kind == Kind::Reroute;
+            if (node.kind == Kind::Constant)
             {
-                case Kind::Entry:
-                case Kind::Output:
-                    item.fields.push_back({ "", "Select ports", false });
-                    break;
-                case Kind::Constant:
-                    item.fields.push_back({ "", FormatConstant(node), true });
-                    break;
-                default:
-                    if (node.kind == Kind::Call && std::ranges::any_of(shaderGraph.nodes, [&node](const auto& other)
-                        {
-                            return other.kind == Kind::FunctionEntry && other.name == node.name;
-                        }))
-                    {
-                        break;
-                    }
-                    for (const auto& [label, value] : graph::GetNodeFields(node))
-                    {
-                        const bool menu = label == "type" && (node.kind == Kind::Uniform || node.kind == Kind::Setting ||
-                            node.kind == Kind::TextureCompare);
-                        item.fields.push_back({ label, value, !menu });
-                    }
-                    break;
+                item.fields.push_back({ "", FormatConstant(node), true });
             }
             if (node.kind == Kind::FunctionEntry)
             {
-                item.fields.push_back({ "", "Parameters", false });
                 item.outputLabels = { "then" };
-                item.editableOutput = 1;
                 for (const auto& [type, name] : graph::GetParameters(node))
                 {
                     item.outputLabels.push_back(type + " " + name);

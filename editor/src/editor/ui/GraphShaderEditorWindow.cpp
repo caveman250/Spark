@@ -11,7 +11,6 @@
 #include "engine/ui/components/WidgetComponent.h"
 #include "engine/ui/util/ContextMenuUtil.h"
 
-#include <numeric>
 #include <sstream>
 
 namespace se::editor::ui
@@ -254,12 +253,8 @@ namespace se::editor::ui
                     case NodeGraphEventKind::ContextRequested:
                         event.node < 0 ? ShowAddMenu(event.position) : ShowNodeMenu(event.node);
                         break;
-                    case NodeGraphEventKind::FieldPressed:
-                        PressField(event.node, event.field);
-                        break;
                     case NodeGraphEventKind::FieldCommitted:
-                        event.pin.empty() ? CommitField(event.node, event.field, event.text)
-                                          : EditParameter(event.node, event.pin, event.text);
+                        CommitField(event.node, event.text);
                         break;
                     case NodeGraphEventKind::Save:
                         m_OnSave();
@@ -270,8 +265,15 @@ namespace se::editor::ui
                     case NodeGraphEventKind::Redo:
                         Redo();
                         break;
+                    case NodeGraphEventKind::LinkSplitRequested:
+                        SplitLink(event.link, event.position);
+                        break;
+                    default:
+                        break;
                 }
             }
+
+            SyncProperties();
 
             if (m_ViewDirty)
             {
@@ -489,6 +491,7 @@ namespace se::editor::ui
         }
 
         ShowMenu({
+            { "Reroute", AddNodeOption(Kind::Reroute, "", position) },
             { "Inputs...", submenu(inputs) },
             { "Math...", submenu(math) },
             { "Functions...", submenu(functions) },
@@ -504,15 +507,8 @@ namespace se::editor::ui
         {
             return;
         }
-        if (node->kind == Kind::Entry || node->kind == Kind::Output)
+        if (node->kind == Kind::Entry || node->kind == Kind::Output || node->kind == Kind::FunctionEntry)
         {
-            ShowPortMenu(nodeId);
-            return;
-        }
-
-        if (node->kind == Kind::FunctionEntry)
-        {
-            ShowParameterMenu(nodeId);
             return;
         }
 
@@ -520,161 +516,174 @@ namespace se::editor::ui
         {
             Modify([nodeId](graph::ShaderGraph& shaderGraph)
             {
+                const auto* target = graph::FindShaderGraphNode(shaderGraph, nodeId);
+                if (target && target->kind == Kind::Reroute)
+                {
+                    graph::RemoveRerouteNode(shaderGraph, nodeId);
+                    return;
+                }
                 std::erase_if(shaderGraph.nodes, [nodeId](const auto& n) { return n.id == nodeId; });
                 std::erase_if(shaderGraph.links, [nodeId](const auto& l) { return l.fromNode == nodeId || l.toNode == nodeId; });
             });
         } } });
     }
 
-    void GraphShaderEditorWindow::ShowPortMenu(const int nodeId)
+    void GraphShaderEditorWindow::SplitLink(const se::ui::components::NodeGraphLink& link, const math::Vec2& position)
     {
-        const auto* node = graph::FindShaderGraphNode(m_Graph, nodeId);
-        if (!node)
+        Modify([&](graph::ShaderGraph& shaderGraph)
         {
-            return;
-        }
-
-        const bool isEntry = node->kind == Kind::Entry;
-        const auto& defs = isEntry ? graph::GetInputPortDefs(m_Graph.stage) : graph::GetOutputPortDefs(m_Graph.stage);
-        std::vector<std::string> names = {};
-        for (const auto& def : defs)
-        {
-            names.push_back(def.name);
-        }
-        for (const auto& port : node->ports)
-        {
-            if (!std::ranges::contains(names, port))
+            const auto found = std::ranges::find_if(shaderGraph.links, [&link](const auto& l)
             {
-                names.push_back(port);
-            }
-        }
-
-        Menu options = {};
-        for (const auto& name : names)
-        {
-            const bool selected = std::ranges::contains(node->ports, name);
-            options.emplace_back((selected ? "[x] " : "[  ] ") + name, [this, nodeId, isEntry, port = name]()
-            {
-                Modify([&](graph::ShaderGraph& shaderGraph)
-                {
-                    auto* target = graph::FindShaderGraphNode(shaderGraph, nodeId);
-                    if (!target)
-                    {
-                        return;
-                    }
-                    if (std::erase(target->ports, port) == 0)
-                    {
-                        target->ports.push_back(port);
-                        return;
-                    }
-                    std::erase_if(shaderGraph.links, [&](const auto& l)
-                    {
-                        return isEntry ? l.fromNode == nodeId && l.fromPin == port : l.toNode == nodeId && l.toPin == port;
-                    });
-                });
+                return l.toNode == link.toNode && l.toPin == link.toPin;
             });
-        }
-        ShowMenu(std::move(options));
-    }
-
-    void GraphShaderEditorWindow::ShowParameterMenu(const int nodeId)
-    {
-        const auto* node = graph::FindShaderGraphNode(m_Graph, nodeId);
-        if (!node)
-        {
-            return;
-        }
-
-        Menu options = {};
-        for (const auto* type : { "int", "float", "vec2", "vec3", "vec4", "mat3", "mat4" })
-        {
-            options.emplace_back(std::string("Add ") + type, [this, nodeId, type = std::string(type)]()
-            {
-                AddParameter(nodeId, type);
-            });
-        }
-        for (const auto& parameter : graph::GetParameters(*node))
-        {
-            options.emplace_back("Remove " + parameter.name, [this, nodeId, name = parameter.name]()
-            {
-                EditParameter(nodeId, name, "");
-            });
-        }
-        ShowMenu(std::move(options));
-    }
-
-    void GraphShaderEditorWindow::AddParameter(const int nodeId, const std::string& type)
-    {
-        const auto* node = graph::FindShaderGraphNode(m_Graph, nodeId);
-        if (!node)
-        {
-            return;
-        }
-
-        auto parameters = graph::GetParameters(*node);
-        std::vector<int> previous(parameters.size());
-        std::iota(previous.begin(), previous.end(), 0);
-        std::string name = "param";
-        for (int i = 1; std::ranges::contains(parameters, name, &graph::ShaderParameter::name); ++i)
-        {
-            name = std::format("param_{}", i);
-        }
-        parameters.push_back({ type, name });
-        previous.push_back(-1);
-        SetParameters(nodeId, parameters, previous);
-    }
-
-    void GraphShaderEditorWindow::EditParameter(const int nodeId, const std::string& name, const std::string& declaration)
-    {
-        m_ViewDirty = true;
-        const auto* node = graph::FindShaderGraphNode(m_Graph, nodeId);
-        if (!node)
-        {
-            return;
-        }
-
-        auto parameters = graph::GetParameters(*node);
-        const auto found = std::ranges::find(parameters, name, &graph::ShaderParameter::name);
-        if (found == parameters.end())
-        {
-            return;
-        }
-        const auto index = static_cast<int>(found - parameters.begin());
-        std::vector<int> previous(parameters.size());
-        std::iota(previous.begin(), previous.end(), 0);
-
-        std::istringstream stream(declaration);
-        std::vector<std::string> words(std::istream_iterator<std::string>(stream), {});
-        if (words.empty())
-        {
-            parameters.erase(found);
-            previous.erase(previous.begin() + index);
-        }
-        else
-        {
-            const auto newName = words.back();
-            words.pop_back();
-            const bool identifier = !std::isdigit(static_cast<unsigned char>(newName.front())) &&
-                std::ranges::all_of(newName, [](const unsigned char c) { return std::isalnum(c) || c == '_'; });
-            if (!identifier || newName == "then" || (newName != name && std::ranges::contains(parameters, newName, &graph::ShaderParameter::name)))
+            if (found == shaderGraph.links.end())
             {
                 return;
             }
-            found->name = newName;
-            if (!words.empty())
-            {
-                found->type = words.front();
-                for (size_t i = 1; i < words.size(); ++i)
-                {
-                    found->type += " " + words[i];
-                }
-            }
-        }
-        SetParameters(nodeId, parameters, previous);
+            const int id = AddNode(shaderGraph, Kind::Reroute, "", { position.x - 14.f, position.y - 8.f });
+            graph::ShaderGraphLink second = *found;
+            found->toNode = id;
+            found->toPin = "value";
+            second.fromNode = id;
+            second.fromPin = "value";
+            shaderGraph.links.push_back(second);
+        });
     }
 
-    void GraphShaderEditorWindow::SetParameters(const int nodeId, const std::vector<graph::ShaderParameter>& parameters,
-                                                const std::vector<int>& previous)
+    void GraphShaderEditorWindow::CommitField(const int nodeId, const std::string& text)
+    {
+        Modify([&](graph::ShaderGraph& shaderGraph)
+        {
+            auto* node = graph::FindShaderGraphNode(shaderGraph, nodeId);
+            if (!node || node->kind != Kind::Constant)
+            {
+                return;
+            }
+
+            std::string spaced = text;
+            std::ranges::replace(spaced, ',', ' ');
+            std::istringstream stream(spaced);
+            float values[] = { node->value.x, node->value.y, node->value.z, node->value.w };
+            float value = 0.f;
+            for (int i = 0; i < 4 && stream >> value; ++i)
+            {
+                values[i] = value;
+            }
+            node->value = { values[0], values[1], values[2], values[3] };
+        });
+    }
+
+    std::pair<std::string, PropertyList> GraphShaderEditorWindow::GetSelectionProperties(const std::string& currentKey)
+    {
+        const auto* view = Application::Get()->GetWorld()->GetComponent<NodeGraphComponent>(m_NodeGraph);
+        const auto* node = view ? graph::FindShaderGraphNode(m_Graph, view->selected) : nullptr;
+        if (!node)
+        {
+            return { "none", { .title = "No node selected" } };
+        }
+
+        auto& properties = (*m_Properties)[node->id];
+        const auto values = ReadShaderNode(m_Graph, *node, properties);
+        if (values != properties.source)
+        {
+            ShowShaderNode(properties, values);
+        }
+
+        const std::string key = std::format("{} {} {} {} {}", static_cast<const void*>(&properties), static_cast<int>(node->kind),
+                                            properties.labels.size(), properties.portNames.size(), graph::GetNodeTitle(*node));
+        if (key == currentKey)
+        {
+            return { key, {} };
+        }
+        return { key, CreateShaderNodePropertyList(graph::GetNodeTitle(*node), properties) };
+    }
+
+    void GraphShaderEditorWindow::SyncProperties()
+    {
+        for (auto& [nodeId, properties] : *m_Properties)
+        {
+            const auto* node = graph::FindShaderGraphNode(m_Graph, nodeId);
+            if (!node)
+            {
+                continue;
+            }
+
+            const auto values = ReadShaderNode(m_Graph, *node, properties);
+            if (values != properties.source)
+            {
+                ShowShaderNode(properties, values);
+                continue;
+            }
+
+            const auto edited = EditedShaderNode(properties);
+            if (edited == properties.shown)
+            {
+                continue;
+            }
+            ApplyProperties(nodeId, properties, edited);
+            if (const auto* changed = graph::FindShaderGraphNode(m_Graph, nodeId))
+            {
+                ShowShaderNode(properties, ReadShaderNode(m_Graph, *changed, properties));
+            }
+        }
+    }
+
+    void GraphShaderEditorWindow::ApplyProperties(const int nodeId, const ShaderNodeProperties& properties, const ShaderNodeValues& values)
+    {
+        for (size_t i = 0; i < values.fields.size(); ++i)
+        {
+            if (values.fields[i] == properties.shown.fields[i])
+            {
+                continue;
+            }
+            const auto* node = graph::FindShaderGraphNode(m_Graph, nodeId);
+            if (node->kind == Kind::FunctionEntry && i == 0)
+            {
+                RenameFunction(std::string(node->name), values.fields[i]);
+                continue;
+            }
+            Modify([&](graph::ShaderGraph& shaderGraph)
+            {
+                graph::SetNodeField(*graph::FindShaderGraphNode(shaderGraph, nodeId), static_cast<int>(i), values.fields[i]);
+            });
+        }
+        if (values.parameters != properties.shown.parameters)
+        {
+            SetParameters(nodeId, values.parameters);
+        }
+        for (size_t i = 0; i < values.ports.size(); ++i)
+        {
+            if (values.ports[i] != properties.shown.ports[i])
+            {
+                SetPort(nodeId, properties.portNames[i], values.ports[i]);
+            }
+        }
+    }
+
+    void GraphShaderEditorWindow::SetPort(const int nodeId, const std::string& port, const bool enabled)
+    {
+        Modify([&](graph::ShaderGraph& shaderGraph)
+        {
+            auto* node = graph::FindShaderGraphNode(shaderGraph, nodeId);
+            if (!node)
+            {
+                return;
+            }
+            const bool isEntry = node->kind == Kind::Entry;
+            if (enabled)
+            {
+                node->ports.push_back(port);
+                return;
+            }
+            std::erase(node->ports, port);
+            std::erase_if(shaderGraph.links, [&](const auto& l)
+            {
+                return isEntry ? l.fromNode == nodeId && l.fromPin == port : l.toNode == nodeId && l.toPin == port;
+            });
+        });
+    }
+
+    void GraphShaderEditorWindow::SetParameters(const int nodeId, std::vector<std::pair<std::string, std::string>> parameters)
     {
         Modify([&](graph::ShaderGraph& shaderGraph)
         {
@@ -685,10 +694,38 @@ namespace se::editor::ui
             }
 
             const auto before = graph::GetParameters(*entry);
+            const bool sameSize = before.size() == parameters.size();
+            std::vector<int> previous(parameters.size(), -1);
+            std::set<std::string> names = { "", "then" };
+            for (size_t i = 0; i < parameters.size(); ++i)
+            {
+                auto& name = parameters[i].second;
+                if (sameSize)
+                {
+                    previous[i] = static_cast<int>(i);
+                }
+                else if (const auto it = std::ranges::find(before, name, &graph::ShaderParameter::name); it != before.end())
+                {
+                    previous[i] = static_cast<int>(it - before.begin());
+                }
+
+                const bool identifier = !name.empty() && !std::isdigit(static_cast<unsigned char>(name.front())) &&
+                    std::ranges::all_of(name, [](const unsigned char c) { return std::isalnum(c) || c == '_'; });
+                if (!identifier || names.contains(name))
+                {
+                    name = previous[i] >= 0 ? before[previous[i]].name : "param";
+                    for (int suffix = 1; names.contains(name); ++suffix)
+                    {
+                        name = std::format("param_{}", suffix);
+                    }
+                }
+                names.insert(name);
+            }
+
             const auto renamed = [&](const int index) -> std::string
             {
                 const auto it = std::ranges::find(previous, index);
-                return it == previous.end() ? std::string{} : parameters[it - previous.begin()].name;
+                return it == previous.end() ? std::string{} : parameters[it - previous.begin()].second;
             };
             std::map<std::pair<int, std::string>, std::string> outputs = {};
             std::map<std::pair<int, std::string>, std::string> inputs = {};
@@ -698,9 +735,9 @@ namespace se::editor::ui
             }
 
             entry->ports.resize(1);
-            for (const auto& parameter : parameters)
+            for (const auto& [type, name] : parameters)
             {
-                entry->ports.push_back(parameter.type + " " + parameter.name);
+                entry->ports.push_back(type + " " + name);
             }
 
             for (auto& node : shaderGraph.nodes)
@@ -714,7 +751,7 @@ namespace se::editor::ui
                     node.ports.clear();
                     for (const auto& parameter : parameters)
                     {
-                        node.ports.push_back(parameter.name);
+                        node.ports.push_back(parameter.second);
                     }
                 }
             }
@@ -736,81 +773,6 @@ namespace se::editor::ui
                 }
             }
             shaderGraph.links = std::move(links);
-        });
-    }
-
-    void GraphShaderEditorWindow::PressField(const int nodeId, const int)
-    {
-        const auto* node = graph::FindShaderGraphNode(m_Graph, nodeId);
-        if (!node)
-        {
-            return;
-        }
-        if (node->kind == Kind::Entry || node->kind == Kind::Output)
-        {
-            ShowPortMenu(nodeId);
-            return;
-        }
-        if (node->kind == Kind::FunctionEntry)
-        {
-            ShowParameterMenu(nodeId);
-            return;
-        }
-
-        const auto types = node->kind == Kind::TextureCompare
-            ? std::vector<std::string>{ "sampler2DDepth", "samplerCubeDepth" }
-            : std::vector<std::string>{ "int", "float", "vec2", "vec3", "vec4", "mat4" };
-
-        Menu options = {};
-        for (const auto& type : types)
-        {
-            options.emplace_back(type, [this, nodeId, type]()
-            {
-                Modify([&](graph::ShaderGraph& shaderGraph)
-                {
-                    if (auto* target = graph::FindShaderGraphNode(shaderGraph, nodeId))
-                    {
-                        target->ports.resize(std::max<size_t>(target->ports.size(), 1));
-                        target->ports.front() = type;
-                    }
-                });
-            });
-        }
-        ShowMenu(std::move(options));
-    }
-
-    void GraphShaderEditorWindow::CommitField(const int nodeId, const int field, const std::string& text)
-    {
-        if (const auto* entry = graph::FindShaderGraphNode(m_Graph, nodeId); entry && entry->kind == Kind::FunctionEntry && field == 0)
-        {
-            RenameFunction(std::string(entry->name), text);
-            m_ViewDirty = true;
-            return;
-        }
-
-        Modify([&](graph::ShaderGraph& shaderGraph)
-        {
-            auto* node = graph::FindShaderGraphNode(shaderGraph, nodeId);
-            if (!node)
-            {
-                return;
-            }
-            if (node->kind != Kind::Constant)
-            {
-                graph::SetNodeField(*node, field, text);
-                return;
-            }
-
-            std::string spaced = text;
-            std::ranges::replace(spaced, ',', ' ');
-            std::istringstream stream(spaced);
-            float values[] = { node->value.x, node->value.y, node->value.z, node->value.w };
-            float value = 0.f;
-            for (int i = 0; i < 4 && stream >> value; ++i)
-            {
-                values[i] = value;
-            }
-            node->value = { values[0], values[1], values[2], values[3] };
         });
     }
 }

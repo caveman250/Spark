@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ShaderDocumentWindow.h"
+#include "ShaderNodeProperties.h"
 #include "engine/asset/shader/graph/ShaderGraph.h"
 #include "engine/asset/shader/graph/ShaderGraphNodes.h"
 #include "engine/ui/components/NodeGraphComponent.h"
@@ -20,6 +21,9 @@ namespace se::editor::ui
         void AddConstant();
         void SetConstant(size_t index, const asset::shader::graph::ShaderGraphConstant& constant);
         void RemoveConstant(size_t index);
+
+        void SetPropertyCache(std::shared_ptr<ShaderNodePropertyCache> cache) { m_Properties = std::move(cache); }
+        std::pair<std::string, PropertyList> GetSelectionProperties(const std::string& currentKey);
 
         std::vector<std::string> GetFunctionNames() const;
         const std::string& GetActiveFunction() const { return m_Function; }
@@ -42,14 +46,12 @@ namespace se::editor::ui
         void ShowMenu(Menu options);
         void ShowNodeMenu(int nodeId);
         void ShowAddMenu(const math::Vec2& position);
-        void ShowPortMenu(int nodeId);
-        void ShowParameterMenu(int nodeId);
-        void AddParameter(int nodeId, const std::string& type);
-        void EditParameter(int nodeId, const std::string& name, const std::string& declaration);
-        void SetParameters(int nodeId, const std::vector<asset::shader::graph::ShaderParameter>& parameters,
-                           const std::vector<int>& previous);
-        void PressField(int nodeId, int field);
-        void CommitField(int nodeId, int field, const std::string& text);
+        void SplitLink(const se::ui::components::NodeGraphLink& link, const math::Vec2& position);
+        void CommitField(int nodeId, const std::string& text);
+        void SyncProperties();
+        void ApplyProperties(int nodeId, const ShaderNodeProperties& properties, const ShaderNodeValues& values);
+        void SetPort(int nodeId, const std::string& port, bool enabled);
+        void SetParameters(int nodeId, std::vector<std::pair<std::string, std::string>> parameters);
         int AddNode(asset::shader::graph::ShaderGraph& shaderGraph, asset::shader::graph::ShaderGraphNodeKind kind,
                     const std::string& name, const math::Vec2& position) const;
         std::function<void()> AddNodeOption(asset::shader::graph::ShaderGraphNodeKind kind, const std::string& name, const math::Vec2& position);
@@ -63,5 +65,6 @@ namespace se::editor::ui
         bool m_ViewDirty = false;
         std::string m_Function = {};
         std::string m_ViewFunction = {};
+        std::shared_ptr<ShaderNodePropertyCache> m_Properties = std::make_shared<ShaderNodePropertyCache>();
     };
 }

@@ -13,6 +13,8 @@
 #include "engine/ui/util/ScrollBoxUtil.h"
 #include "engine/ui/util/WindowUtil.h"
 #include "properties/util/PropertyUtil.h"
+#include "properties/PropertyGroupEditor.h"
+#include "editor/Editor.h"
 
 namespace se::editor::ui
 {
@@ -36,10 +38,59 @@ namespace se::editor::ui
             AddPickedComponent(*picked);
         }
 
+        if (std::holds_alternative<ecs::Id>(m_Target) && GetTargetComponents() != m_TargetComponents)
+        {
+            RebuildProperties();
+            return;
+        }
+
         for (const auto& editor: m_PropertyEditors)
         {
             editor->Update();
         }
+    }
+
+    void PropertiesWindow::SetTarget(PropertiesTarget target)
+    {
+        m_Target = std::move(target);
+        RebuildProperties();
+    }
+
+    std::vector<const void*> PropertiesWindow::GetTargetComponents() const
+    {
+        std::vector<const void*> ret = {};
+        const auto* entity = std::get_if<ecs::Id>(&m_Target);
+        auto* world = Application::Get()->GetWorld();
+        if (entity && world->IsAlive(*entity))
+        {
+            for (const auto component : world->m_EntityRecords.at(*entity).archetype->typeVector)
+            {
+                ret.push_back(world->GetComponent(*entity, component));
+            }
+        }
+        return ret;
+    }
+
+    void PropertiesWindow::AddPropertyList(const PropertyList& list)
+    {
+        auto* world = Application::Get()->GetWorld();
+        auto group = std::make_shared<properties::PropertyGroupEditor>();
+        group->ConstructUI({
+            .name = list.title,
+            .anchors = { 0.f, 1.f, 0.f, 0.f },
+            .collapsed = false,
+            .withBackground = true,
+            .constructTitle = true
+        });
+        world->AddChild(m_ScrollBoxContent, group->GetWidgetId());
+        for (const auto& params : list.properties)
+        {
+            if (const auto propEditor = properties::CreatePropertyEditor(params))
+            {
+                group->AddEditor(propEditor);
+            }
+        }
+        m_PropertyEditors.push_back(group);
     }
 
     void PropertiesWindow::ConstructUI()
@@ -59,7 +110,8 @@ namespace se::editor::ui
                                                 contentArea,
                                                 titleArea,
                                                 "Properties",
-                                                editor->GetEditorScene());
+                                                editor->GetEditorScene(),
+                                                m_OnClose);
         windowTransform->anchors = {0.f, 0.f, 0.f, 0.f};
         windowTransform->minX = 860;
         windowTransform->maxX = 1260;
@@ -84,7 +136,12 @@ namespace se::editor::ui
 
     void PropertiesWindow::DestroyUI()
     {
-        m_Valid = false;
+        if (m_Valid)
+        {
+            m_Valid = false;
+            m_PropertyEditors.clear();
+            Application::Get()->GetWorld()->DestroyEntity(m_Window);
+        }
     }
 
     void PropertiesWindow::RebuildProperties()
@@ -105,7 +162,23 @@ namespace se::editor::ui
             reflect::ObjectBase* selectedSingletonComp = m_Editor->GetSelectedSingletonComponent();
             const auto& selectedAsset = m_Editor->GetSelectedAsset();
 
-            if (m_Editor->GetSelectedEntities().size() > 1)
+            m_TargetComponents = GetTargetComponents();
+            if (const auto* entity = std::get_if<ecs::Id>(&m_Target))
+            {
+                if (world->IsAlive(*entity))
+                {
+                    AddEntityProperties(*entity, world, "/engine_assets/fonts/CascadiaCode.sass");
+                }
+            }
+            else if (const auto* asset = std::get_if<std::shared_ptr<asset::Asset>>(&m_Target))
+            {
+                AddAssetProperties(*asset, world, "/engine_assets/fonts/CascadiaCode.sass");
+            }
+            else if (const auto* list = std::get_if<PropertyList>(&m_Target))
+            {
+                AddPropertyList(*list);
+            }
+            else if (m_Editor->GetSelectedEntities().size() > 1)
             {
                 const auto textEntity = world->CreateEntity(m_Editor->GetEditorScene(), "Text");
                 auto text = world->AddComponent<se::ui::components::TextComponent>(textEntity);
@@ -174,7 +247,7 @@ namespace se::editor::ui
                     { "Remove Component", [world, editor, entity, component]()
                         {
                             world->RemoveComponent(entity, component);
-                            editor->SelectEntity(entity, true);
+                            editor->RefreshProperties();
                         }
                     }
                 }
@@ -255,7 +328,7 @@ namespace se::editor::ui
             {
                 std::ignore = world->AddComponent(m_ComponentPickerEntity, id, type);
                 world->ProcessAllPending();
-                m_Editor->SelectEntity(m_ComponentPickerEntity, true);
+                m_Editor->RefreshProperties();
                 break;
             }
         }

@@ -856,8 +856,9 @@ namespace se::asset::shader::graph
         }
     }
 
-    std::optional<std::string> GenerateShaderGraphSource(const ShaderGraph& graph, std::string& outError)
+    std::optional<std::string> GenerateShaderGraphSource(const ShaderGraph& authored, std::string& outError)
     {
+        const ShaderGraph graph = CollapseReroutes(authored);
         GraphContext context = { .graph = graph };
         std::vector<const ShaderGraphNode*> ordered = {};
         for (const auto& node : graph.nodes)

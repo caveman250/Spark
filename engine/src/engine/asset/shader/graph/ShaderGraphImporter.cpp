@@ -3,6 +3,7 @@
 #if SPARK_EDITOR
 
 #include "ShaderGraphNodes.h"
+#include "ShaderGraphRouter.h"
 #include "engine/asset/shader/compiler/Lexer.h"
 #include "engine/asset/shader/compiler/ShaderCompiler.h"
 
@@ -1070,6 +1071,574 @@ namespace se::asset::shader::graph
         }
     };
 
+    struct VectorCleanup
+    {
+        ShaderGraph& graph;
+        const std::vector<ImportPort>& ports;
+        std::map<std::tuple<int, std::string, int>, int> splits = {};
+        std::set<int> orphans = {};
+        std::set<int> targets = {};
+
+        ShaderGraphNode& Node(const int id) const { return graph.nodes[id - 1]; }
+
+        int Add(const Kind kind, const std::string& name, const std::string& function)
+        {
+            ShaderGraphNode node = {};
+            node.id = static_cast<int>(graph.nodes.size()) + 1;
+            node.kind = kind;
+            node.name = name;
+            node.function = function;
+            graph.nodes.push_back(node);
+            return node.id;
+        }
+
+        ImportExpression Source(const int node, const std::string& pin) const
+        {
+            const auto it = std::ranges::find_if(graph.links, [&](const auto& link) { return link.toNode == node && link.toPin == pin; });
+            return it == graph.links.end() ? ImportExpression{} : ImportExpression{ it->fromNode, it->fromPin };
+        }
+
+        void Link(const ImportExpression& from, const int node, const std::string& pin)
+        {
+            ShaderGraphLink link = {};
+            link.fromNode = from.node;
+            link.fromPin = from.pin;
+            link.toNode = node;
+            link.toPin = pin;
+            graph.links.push_back(link);
+        }
+
+        void Disconnect(const int node, const std::string& pin)
+        {
+            std::erase_if(graph.links, [&](const auto& link)
+            {
+                if (link.toNode != node || link.toPin != pin)
+                {
+                    return false;
+                }
+                orphans.insert(link.fromNode);
+                return true;
+            });
+        }
+
+        void Redirect(const int node, const ImportExpression& to)
+        {
+            for (auto& link : graph.links)
+            {
+                if (link.fromNode == node && link.toPin != "in")
+                {
+                    link.fromNode = to.node;
+                    link.fromPin = to.pin;
+                }
+            }
+            orphans.insert(node);
+        }
+
+        static int Components(const std::string& type)
+        {
+            if (type == "float" || type == "int" || type == "bool") return 1;
+            if (type == "vec2" || type == "ivec2") return 2;
+            if (type == "vec3" || type == "ivec3") return 3;
+            if (type == "vec4" || type == "ivec4") return 4;
+            return 0;
+        }
+
+        static std::string Swizzle(const std::string& name)
+        {
+            std::string ret = {};
+            for (const char c : name)
+            {
+                const auto xyzw = std::string_view("xyzw").find(c);
+                const auto rgba = std::string_view("rgba").find(c);
+                if (xyzw == std::string_view::npos && rgba == std::string_view::npos)
+                {
+                    return {};
+                }
+                ret += "xyzw"[xyzw != std::string_view::npos ? xyzw : rgba];
+            }
+            return ret.size() > 4 ? std::string{} : ret;
+        }
+
+        std::string PortType(const std::string& variable) const
+        {
+            const auto it = std::ranges::find_if(ports, [&variable](const ImportPort& port)
+            {
+                return port.name == variable || (port.input ? "in_" : "out_") + port.port == variable;
+            });
+            return it == ports.end() ? std::string{} : it->type;
+        }
+
+        std::string TypeOf(const ImportExpression& value) const
+        {
+            if (value.node == 0)
+            {
+                return {};
+            }
+            const auto& node = Node(value.node);
+            switch (node.kind)
+            {
+                case Kind::Entry: return GetPortType(graph, node, value.pin);
+                case Kind::FunctionEntry:
+                    for (const auto& parameter : GetParameters(node))
+                    {
+                        if (parameter.name == value.pin)
+                        {
+                            return parameter.type;
+                        }
+                    }
+                    return {};
+                case Kind::Constant:
+                case Kind::Combine: return node.name;
+                case Kind::Uniform:
+                case Kind::Setting: return GetNodePort(node, 0);
+                case Kind::Matrix: return "mat4";
+                case Kind::TextureSample: return value.pin == "rgba" ? "vec4" : value.pin == "rgb" ? "vec3" : "float";
+                case Kind::TextureCompare: return "float";
+                case Kind::Split: return TypeOf(Source(node.id, "value")).starts_with("ivec") ? "int" : "float";
+                case Kind::Member:
+                    return node.name.size() == 1 ? "float" : "vec" + std::to_string(node.name.size());
+                case Kind::Variable:
+                {
+                    const auto constant = std::ranges::find(graph.constants, node.name, &ShaderGraphConstant::name);
+                    if (constant != graph.constants.end())
+                    {
+                        return constant->type;
+                    }
+                    for (const auto& other : graph.nodes)
+                    {
+                        if ((other.kind == Kind::Declare || other.kind == Kind::For) && other.name == node.name &&
+                            other.function == node.function)
+                        {
+                            return GetNodePort(other, 0);
+                        }
+                    }
+                    return PortType(node.name);
+                }
+                case Kind::Operator:
+                {
+                    if (node.name != "+" && node.name != "-" && node.name != "*" && node.name != "/")
+                    {
+                        return "bool";
+                    }
+                    const auto a = TypeOf(Source(node.id, "a"));
+                    const auto b = TypeOf(Source(node.id, "b"));
+                    if (Source(node.id, "a").node == 0) return b;
+                    if (a.starts_with("mat") && Components(b) > 1) return b;
+                    if (b.starts_with("mat") && Components(a) > 1) return a;
+                    if (a.empty() || b.empty()) return {};
+                    if (Components(a) == 1 && a != "float") return b;
+                    if (a == "float" && b != "int") return b;
+                    return a;
+                }
+                case Kind::Function:
+                {
+                    if (node.name == "length" || node.name == "dot")
+                    {
+                        return "float";
+                    }
+                    for (const auto& pin : GetInputPins(node))
+                    {
+                        const auto type = TypeOf(Source(node.id, pin));
+                        if (type.empty() || Components(type) > 1)
+                        {
+                            return type;
+                        }
+                    }
+                    return "float";
+                }
+                case Kind::Call:
+                    if (Components(node.name) > 0 || node.name.starts_with("mat"))
+                    {
+                        return node.name;
+                    }
+                    for (const auto& other : graph.nodes)
+                    {
+                        if (other.kind == Kind::FunctionEntry && other.name == node.name)
+                        {
+                            return GetNodePort(other, 0);
+                        }
+                    }
+                    return node.name == "transpose" || node.name == "inverse" ? TypeOf(Source(node.id, "a0")) : std::string{};
+                case Kind::Index:
+                {
+                    const auto array = TypeOf(Source(node.id, "array"));
+                    if (const auto bracket = array.find('['); bracket != std::string::npos)
+                    {
+                        return array.substr(0, bracket);
+                    }
+                    if (array.starts_with("mat")) return "vec" + array.substr(3);
+                    return Components(array) > 1 ? "float" : std::string{};
+                }
+                default: return {};
+            }
+        }
+
+        ImportExpression Split(const ImportExpression& value, const char component, const int consumer)
+        {
+            auto& split = splits[{ value.node, value.pin, consumer }];
+            if (split == 0)
+            {
+                split = Add(Kind::Split, "", Node(value.node).function);
+                Link(value, split, "value");
+            }
+            return { split, std::string(1, component) };
+        }
+
+        ImportExpression Component(const ImportExpression& value, const char component, const int consumer)
+        {
+            const auto index = std::string_view("xyzw").find(component);
+            const auto& node = Node(value.node);
+            if (node.kind == Kind::TextureSample && (value.pin == "rgba" || value.pin == "rgb"))
+            {
+                return { value.node, std::string(1, "rgba"[index]) };
+            }
+            if (node.kind == Kind::Combine)
+            {
+                if (const auto source = Source(value.node, std::string(1, component)); source.node != 0)
+                {
+                    if (Components(TypeOf(source)) == 1)
+                    {
+                        orphans.insert(value.node);
+                        return source;
+                    }
+                }
+            }
+            return Split(value, component, consumer);
+        }
+
+        void Members()
+        {
+            for (int id = 1, count = static_cast<int>(graph.nodes.size()); id <= count; ++id)
+            {
+                const auto swizzle = Node(id).kind == Kind::Member ? Swizzle(Node(id).name) : std::string{};
+                const auto source = Source(id, "value");
+                if (swizzle.empty() || source.node == 0 || (targets.contains(id) && swizzle.size() > 1))
+                {
+                    continue;
+                }
+                const bool sample = Node(source.node).kind == Kind::TextureSample && source.pin == "rgba";
+                if (sample && swizzle == "xyz")
+                {
+                    Redirect(id, { source.node, "rgb" });
+                }
+                else if (sample && swizzle == "xyzw")
+                {
+                    Redirect(id, source);
+                }
+                else if (swizzle.size() == 1)
+                {
+                    const auto use = std::ranges::find_if(graph.links, [id](const auto& link) { return link.fromNode == id && link.toPin != "in"; });
+                    Redirect(id, Component(source, swizzle.front(), use == graph.links.end() ? 0 : use->toNode));
+                }
+                else
+                {
+                    const int combine = Add(Kind::Combine, "vec" + std::to_string(swizzle.size()), Node(id).function);
+                    std::vector<ImportExpression> parts = {};
+                    for (const char c : swizzle)
+                    {
+                        parts.push_back(Component(source, c, combine));
+                    }
+                    for (size_t i = 0; i < parts.size(); ++i)
+                    {
+                        Link(parts[i], combine, std::string(1, "xyzw"[i]));
+                    }
+                    Redirect(id, { combine, "result" });
+                }
+            }
+        }
+
+        std::optional<float> Literal(const ImportExpression& value) const
+        {
+            if (value.node == 0)
+            {
+                return std::nullopt;
+            }
+            const auto& node = Node(value.node);
+            if (node.kind == Kind::Constant && Components(node.name) == 1)
+            {
+                return node.value.x;
+            }
+            if (node.kind == Kind::Operator && node.name == "-" && Source(node.id, "a").node == 0)
+            {
+                if (const auto operand = Literal(Source(node.id, "b")))
+                {
+                    return -*operand;
+                }
+            }
+            return std::nullopt;
+        }
+
+        void Constructors()
+        {
+            for (int id = 1, count = static_cast<int>(graph.nodes.size()); id <= count; ++id)
+            {
+                const std::string type = Node(id).name;
+                if (Node(id).kind != Kind::Call || (type != "vec2" && type != "vec3" && type != "vec4"))
+                {
+                    continue;
+                }
+                const auto size = static_cast<size_t>(Components(type));
+                const auto pins = Node(id).ports;
+                std::vector<ImportExpression> arguments = {};
+                for (const auto& pin : pins)
+                {
+                    arguments.push_back(Source(id, pin));
+                }
+                if (arguments.empty() || std::ranges::any_of(arguments, [](const auto& a) { return a.node == 0; }))
+                {
+                    continue;
+                }
+
+                const bool literal = (arguments.size() == size || arguments.size() == 1) &&
+                    std::ranges::all_of(arguments, [this](const auto& a) { return Literal(a).has_value(); });
+                if (literal)
+                {
+                    float values[4] = {};
+                    for (size_t i = 0; i < size; ++i)
+                    {
+                        values[i] = *Literal(arguments[arguments.size() == 1 ? 0 : i]);
+                    }
+                    for (const auto& pin : pins)
+                    {
+                        Disconnect(id, pin);
+                    }
+                    Node(id).kind = Kind::Constant;
+                    Node(id).value = { values[0], values[1], values[2], values[3] };
+                    Node(id).ports.clear();
+                    for (auto& link : graph.links)
+                    {
+                        if (link.fromNode == id)
+                        {
+                            link.fromPin = "value";
+                        }
+                    }
+                    continue;
+                }
+
+                std::vector<int> counts = {};
+                for (const auto& argument : arguments)
+                {
+                    const int components = Components(TypeOf(argument));
+                    counts.push_back(components != 0 ? components : arguments.size() == size ? 1 : 0);
+                }
+                if (std::ranges::contains(counts, 0))
+                {
+                    continue;
+                }
+                if (arguments.size() == 1 && static_cast<size_t>(counts.front()) == size)
+                {
+                    Redirect(id, arguments.front());
+                    continue;
+                }
+
+                std::vector<ImportExpression> parts = {};
+                if (arguments.size() == 1 && counts.front() == 1)
+                {
+                    parts.assign(size, arguments.front());
+                }
+                else
+                {
+                    for (size_t i = 0; i < arguments.size(); ++i)
+                    {
+                        for (int c = 0; c < counts[i] && parts.size() < size; ++c)
+                        {
+                            parts.push_back(counts[i] == 1 ? arguments[i] : Component(arguments[i], "xyzw"[c], id));
+                        }
+                    }
+                }
+                if (parts.size() != size)
+                {
+                    continue;
+                }
+                for (const auto& pin : pins)
+                {
+                    Disconnect(id, pin);
+                }
+                Node(id).kind = Kind::Combine;
+                Node(id).ports.clear();
+                for (size_t i = 0; i < size; ++i)
+                {
+                    Link(parts[i], id, std::string(1, "xyzw"[i]));
+                }
+            }
+        }
+
+        bool Reads(const ImportExpression& value, const std::string& name) const
+        {
+            if (value.node == 0)
+            {
+                return false;
+            }
+            if (Node(value.node).kind == Kind::Variable && Node(value.node).name == name)
+            {
+                return true;
+            }
+            return std::ranges::any_of(graph.links, [&](const auto& link)
+            {
+                return link.toNode == value.node && link.toPin != "in" && Reads({ link.fromNode, link.fromPin }, name);
+            });
+        }
+
+        ImportExpression Clone(const ImportExpression& value)
+        {
+            ShaderGraphNode node = Node(value.node);
+            node.id = static_cast<int>(graph.nodes.size()) + 1;
+            graph.nodes.push_back(node);
+            std::vector<ShaderGraphLink> inputs = {};
+            std::ranges::copy_if(graph.links, std::back_inserter(inputs), [&value](const auto& link)
+            {
+                return link.toNode == value.node && link.toPin != "in";
+            });
+            for (const auto& input : inputs)
+            {
+                Link(Clone({ input.fromNode, input.fromPin }), node.id, input.toPin);
+            }
+            return { node.id, value.pin };
+        }
+
+        void SwizzleAssignments()
+        {
+            for (int id = 1, count = static_cast<int>(graph.nodes.size()); id <= count; ++id)
+            {
+                if (Node(id).kind != Kind::Assign)
+                {
+                    continue;
+                }
+                const int member = Source(id, "target").node;
+                const auto swizzle = member != 0 && Node(member).kind == Kind::Member ? Swizzle(Node(member).name) : std::string{};
+                const auto base = member != 0 ? Source(member, "value") : ImportExpression{};
+                auto value = Source(id, "value");
+                const int components = Components(TypeOf(value));
+                if (swizzle.size() < 2 || base.node == 0 || Node(base.node).kind != Kind::Variable ||
+                    (components != 1 && components != static_cast<int>(swizzle.size())))
+                {
+                    continue;
+                }
+
+                const auto function = Node(id).function;
+                const auto op = Node(id).name;
+                const auto type = TypeOf(value);
+                if (Reads(value, Node(base.node).name))
+                {
+                    const auto name = std::format("swizzle_{}", id);
+                    const int declare = Add(Kind::Declare, name, function);
+                    Node(declare).ports = { type, "" };
+                    for (auto& link : graph.links)
+                    {
+                        if (link.toNode == id && link.toPin == "in")
+                        {
+                            link.toNode = declare;
+                        }
+                    }
+                    Disconnect(id, "value");
+                    Link(value, declare, "value");
+                    Link({ declare, "then" }, id, "in");
+                    value = { Add(Kind::Variable, name, function), "value" };
+                }
+                else
+                {
+                    Disconnect(id, "value");
+                }
+                Disconnect(id, "target");
+
+                std::vector<int> chain = { id };
+                for (size_t i = 1; i < swizzle.size(); ++i)
+                {
+                    chain.push_back(Add(Kind::Assign, op, function));
+                }
+                for (auto& link : graph.links)
+                {
+                    if (link.fromNode == id && link.fromPin == "then" && link.toPin == "in")
+                    {
+                        link.fromNode = chain.back();
+                    }
+                }
+                std::vector<ImportExpression> parts = {};
+                for (size_t i = 0; i < swizzle.size(); ++i)
+                {
+                    parts.push_back(components == 1 ? value : Component(value, "xyzw"[i], id));
+                }
+                for (size_t i = 0; i < swizzle.size(); ++i)
+                {
+                    Link(Split(i == 0 ? base : Clone(base), swizzle[i], chain[i]), chain[i], "target");
+                    Link(i == 0 ? parts[i] : Clone(parts[i]), chain[i], "value");
+                    orphans.insert(parts[i].node);
+                    if (i > 0)
+                    {
+                        Link({ chain[i - 1], "then" }, chain[i], "in");
+                    }
+                }
+            }
+        }
+
+        void RemoveOrphans()
+        {
+            std::set<int> removed = {};
+            std::vector<int> pending(orphans.begin(), orphans.end());
+            while (!pending.empty())
+            {
+                const int id = pending.back();
+                pending.pop_back();
+                const auto kind = Node(id).kind;
+                const bool expression = kind == Kind::Constant || kind == Kind::Member || kind == Kind::Split || kind == Kind::Combine ||
+                    kind == Kind::Operator || kind == Kind::Variable || kind == Kind::Call;
+                if (!expression || removed.contains(id) ||
+                    std::ranges::any_of(graph.links, [id](const auto& link) { return link.fromNode == id; }))
+                {
+                    continue;
+                }
+                removed.insert(id);
+                std::erase_if(graph.links, [id, &pending](const auto& link)
+                {
+                    if (link.toNode != id)
+                    {
+                        return false;
+                    }
+                    pending.push_back(link.fromNode);
+                    return true;
+                });
+            }
+
+            std::map<int, int> ids = {};
+            std::vector<ShaderGraphNode> nodes = {};
+            for (auto& node : graph.nodes)
+            {
+                if (!removed.contains(node.id))
+                {
+                    ids[node.id] = static_cast<int>(nodes.size()) + 1;
+                    node.id = ids[node.id];
+                    nodes.push_back(std::move(node));
+                }
+            }
+            graph.nodes = std::move(nodes);
+            for (auto& link : graph.links)
+            {
+                link.fromNode = ids[link.fromNode];
+                link.toNode = ids[link.toNode];
+            }
+        }
+
+        void Run()
+        {
+            for (const auto& node : graph.nodes)
+            {
+                if (node.kind != Kind::Assign)
+                {
+                    continue;
+                }
+                for (int id = Source(node.id, "target").node; id != 0;)
+                {
+                    targets.insert(id);
+                    id = Source(id, Node(id).kind == Kind::Index ? "array" : "value").node;
+                }
+            }
+            Members();
+            Constructors();
+            SwizzleAssignments();
+            RemoveOrphans();
+        }
+    };
+
     struct LayoutContext
     {
         ShaderGraph& graph;
@@ -1086,16 +1655,8 @@ namespace se::asset::shader::graph
 
     static math::Vec2 EstimateSize(const ShaderGraphNode& node, const bool statements)
     {
-        const auto inputs = GetInputPins(node, statements);
-        const auto outputs = GetOutputPins(node, statements);
-        const auto fields = GetNodeFields(node);
-        size_t characters = GetNodeTitle(node).size();
-        for (const auto& [label, value] : fields)
-        {
-            characters = std::max(characters, label.size() + value.size() + 3);
-        }
-        const size_t rows = std::max(inputs.size(), outputs.size()) + std::max<size_t>(fields.size(), node.kind == Kind::Constant);
-        return { std::max(130.f, static_cast<float>(characters + 2) * 8.f), 28.f + static_cast<float>(rows) * 22.f };
+        const auto size = EstimateShaderNodeSize(node, statements);
+        return { size.x, size.y };
     }
 
     static int ExpressionDepth(LayoutContext& context, const int id)
@@ -1404,7 +1965,9 @@ namespace se::asset::shader::graph
             return std::nullopt;
         }
         AssignShaderGraphFunctions(importer.graph);
+        VectorCleanup{ .graph = importer.graph, .ports = importer.ports }.Run();
         LayoutGraph(importer.graph);
+        RouteShaderGraphLinks(importer.graph);
         return std::move(importer.graph);
     }
 }

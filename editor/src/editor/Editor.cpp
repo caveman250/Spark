@@ -107,6 +107,7 @@ namespace se::editor
             });
 
         m_ContentSplitView = splitView2;
+        m_RootSplitView = rootSplitView;
 
         const float menuBarHeight = CreateMainMenuBar();
         world->GetComponent<se::ui::components::RectTransformComponent>(rootSplitView)->minY = menuBarHeight;
@@ -186,10 +187,31 @@ namespace se::editor
             m_ForceSelection = false;
 
             m_PropertiesWindow->RebuildProperties();
+            for (const auto& [id, window] : m_PinnedPropertiesWindows)
+            {
+                window->RebuildProperties();
+            }
         }
 
         m_GizmoManager.Update();
         m_PropertiesWindow->Update();
+        std::erase_if(m_PinnedPropertiesWindows, [this](const auto& pinned)
+        {
+            const auto& [id, window] = pinned;
+            const auto* asset = std::get_if<std::shared_ptr<asset::Asset>>(&window->GetTarget());
+            const bool closed = std::ranges::contains(m_ClosedPropertiesWindows, id) ||
+                (asset && !io::VFS::Get().Exists((*asset)->m_Path));
+            if (closed)
+            {
+                window->DestroyUI();
+            }
+            return closed;
+        });
+        m_ClosedPropertiesWindows.clear();
+        for (const auto& [id, window] : m_PinnedPropertiesWindows)
+        {
+            window->Update();
+        }
         if (!m_ViewportHidden)
         {
             m_ViewportWindow->Update();
@@ -343,6 +365,65 @@ namespace se::editor
         world->AddChild(m_ViewportSplitView, m_DocumentLeftPanel);
         world->GetComponent<se::ui::components::SplitViewComponent>(m_ViewportSplitView)->entity2 = m_DocumentLeftPanel;
         world->GetComponent<se::ui::components::RectTransformComponent>(m_ViewportSplitView)->needsLayout = true;
+    }
+
+    void Editor::SplitRightPanel(const ecs::Id& window)
+    {
+        if (m_RightSplitView != ecs::InvalidEntity)
+        {
+            return;
+        }
+
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id properties = m_PropertiesWindow->GetWindow();
+        world->RemoveChild(m_RootSplitView, properties);
+        m_RightSplitView = se::ui::util::AddSplitView(m_EditorScene,
+            properties,
+            window,
+            se::ui::components::SplitViewDirection::Vertical,
+            m_RightSliderPos,
+            [this](float val)
+            {
+                m_RightSliderPos = val;
+            });
+        world->AddChild(m_RootSplitView, m_RightSplitView);
+        world->GetComponent<se::ui::components::SplitViewComponent>(m_RootSplitView)->entity2 = m_RightSplitView;
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_RootSplitView)->needsLayout = true;
+    }
+
+    void Editor::UnsplitRightPanel()
+    {
+        if (m_RightSplitView == ecs::InvalidEntity)
+        {
+            return;
+        }
+
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id properties = m_PropertiesWindow->GetWindow();
+        const ecs::Id window = world->GetComponent<se::ui::components::SplitViewComponent>(m_RightSplitView)->entity2;
+        world->RemoveChild(m_RightSplitView, properties);
+        world->RemoveChild(m_RightSplitView, window);
+        world->RemoveChild(m_RootSplitView, m_RightSplitView);
+        world->DestroyEntity(m_RightSplitView);
+        m_RightSplitView = ecs::InvalidEntity;
+        world->AddChild(m_RootSplitView, properties);
+        world->GetComponent<se::ui::components::SplitViewComponent>(m_RootSplitView)->entity2 = properties;
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_RootSplitView)->needsLayout = true;
+    }
+
+    void Editor::OpenPropertiesWindow(ui::PropertiesTarget target)
+    {
+        const size_t id = m_NextPropertiesWindow++;
+        auto window = std::make_unique<ui::PropertiesWindow>(this, [this, id]() { m_ClosedPropertiesWindows.push_back(id); });
+        window->ConstructUI();
+        auto* transform = Application::Get()->GetWorld()->GetComponent<se::ui::components::RectTransformComponent>(window->GetWindow());
+        const float offset = 30.f * static_cast<float>(id % 8);
+        transform->minX += offset - 400.f;
+        transform->maxX += offset - 400.f;
+        transform->minY += offset + 40.f;
+        transform->maxY += offset + 40.f;
+        window->SetTarget(std::move(target));
+        m_PinnedPropertiesWindows.emplace_back(id, std::move(window));
     }
 
     void Editor::HideLeftPanel()
@@ -765,6 +846,13 @@ namespace se::editor
         if (!m_GameMode)
         {
             m_ModeManager.GetMode().Save();
+            for (const auto& [id, window] : m_PinnedPropertiesWindows)
+            {
+                if (const auto* asset = std::get_if<std::shared_ptr<asset::Asset>>(&window->GetTarget()))
+                {
+                    SaveAsset(*asset);
+                }
+            }
         }
     }
 

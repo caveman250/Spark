@@ -71,13 +71,13 @@ namespace se::editor::ui::properties
         newButton->onReleased.Subscribe([this](input::MouseButton, bool)
         {
             size_t newIndex = m_VectorType->GetNumContainedElements(m_Value);
-            Transactions::Get()->PushAction([this]()
+            Transactions::Get()->PushAction([vectorType = m_VectorType, value = m_Value]()
             {
-                m_VectorType->AddElement(m_Value);
+                vectorType->AddElement(value);
             },
-            [this, newIndex]()
+            [vectorType = m_VectorType, value = m_Value, newIndex]()
             {
-                m_VectorType->RemoveElementByIndex(m_Value, newIndex);
+                vectorType->RemoveElementByIndex(value, newIndex);
             });
 
         });
@@ -93,16 +93,16 @@ namespace se::editor::ui::properties
 
     void VectorEditor::Update()
     {
-        for (const auto& editor : m_Editors)
-        {
-            editor->Update();
-        }
-
         size_t vectorSize = m_VectorType->GetNumContainedElements(m_Value);
         if (m_CachedVectorSize != vectorSize)
         {
             RecreateElements();
             m_CachedVectorSize = vectorSize;
+        }
+
+        for (const auto& editor : m_Editors)
+        {
+            editor->Update();
         }
     }
 

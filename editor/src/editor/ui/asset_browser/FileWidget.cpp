@@ -264,6 +264,15 @@ namespace se::editor::ui::asset_browser
                         BeginRename(labelEntity, fileName);
                     });
                     std::weak_ptr weakAssetBrowser = assetBrowser;
+                    if (!file.isDirectory)
+                    {
+                        params.AddOption("Open Properties Window", [path = file.fullPath]()
+                        {
+                            const auto db = asset::binary::Database::Load(path, true);
+                            Application::Get()->GetEditor()->OpenPropertiesWindow(asset::AssetManager::Get()->GetAsset(path,
+                                reflect::TypeFromString(db->GetRoot().GetStruct().GetName())));
+                        });
+                    }
                     AddConvertOption(params, file.fullPath);
                     params.AddOption("Duplicate", [file, weakAssetBrowser]()
                     {

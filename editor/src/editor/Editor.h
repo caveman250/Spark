@@ -88,6 +88,11 @@ namespace se::editor
         void ShowOutline();
         void HideLeftPanel();
         bool SplitLeftPanel(const ecs::Id& window);
+        void SplitRightPanel(const ecs::Id& window);
+        void UnsplitRightPanel();
+        ui::PropertiesWindow& GetPropertiesWindow() const { return *m_PropertiesWindow; }
+        void OpenPropertiesWindow(ui::PropertiesTarget target);
+        void RefreshProperties() { m_ForceSelection = true; }
         void UnsplitLeftPanel();
         // The viewport must be inside the left split view.
         void ShowViewportDocument(const ecs::Id& window, bool showViewport = true);
@@ -134,6 +139,12 @@ namespace se::editor
 
         ui::OutlineWindow* m_OutlineWindow = nullptr;
         ui::PropertiesWindow* m_PropertiesWindow = nullptr;
+        std::vector<std::pair<size_t, std::unique_ptr<ui::PropertiesWindow>>> m_PinnedPropertiesWindows = {};
+        std::vector<size_t> m_ClosedPropertiesWindows = {};
+        size_t m_NextPropertiesWindow = 0;
+        ecs::Id m_RootSplitView = ecs::InvalidEntity;
+        ecs::Id m_RightSplitView = ecs::InvalidEntity;
+        float m_RightSliderPos = 0.5f;
         ui::ViewportWindow* m_ViewportWindow = nullptr;
         std::shared_ptr<ui::asset_browser::AssetBrowserWindow> m_AssetBrowserWindow = nullptr;
         ui::ProjectSettingsWindow* m_ProjectSettingsWindow = nullptr;

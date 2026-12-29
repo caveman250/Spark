@@ -64,18 +64,12 @@ namespace se::ui::util
                 { centre.x + radius, centre.y }, { centre.x, centre.y - radius });
     }
 
-    static void AddCurve(NodeGraphCanvas& canvas, const math::Vec4& colour, const math::Vec2& from, const math::Vec2& to, const float unit)
+    static void AddCurve(NodeGraphCanvas& canvas, const math::Vec4& colour, const math::Vec2& from, const math::Vec2& to, const float unit,
+                         const bool fromReroute, const bool toReroute)
     {
         constexpr int segments = 24;
-        const float tangent = std::max((to.x >= from.x ? 10.f : 40.f) * unit, std::abs(to.x - from.x) * 0.5f);
         const float halfWidth = std::max(0.75f, 1.25f * unit);
-        const auto point = [&](const float t)
-        {
-            const float u = 1.f - t;
-            const float a = u * u * u, b = 3.f * u * u * t, c = 3.f * u * t * t, d = t * t * t;
-            return math::Vec2(a * from.x + b * (from.x + tangent) + c * (to.x - tangent) + d * to.x,
-                              (a + b) * from.y + (c + d) * to.y);
-        };
+        const auto point = [&](const float t) { return util::GetNodeGraphCurvePoint(from, to, unit, t, fromReroute, toReroute); };
 
         auto previous = point(0.f);
         for (int i = 1; i <= segments; ++i)
@@ -123,6 +117,17 @@ namespace se::ui::util
         const float bottom = position.y + size.y;
         const float padding = 9.f * metrics.unit;
 
+        if (node.reroute)
+        {
+            const auto centre = util::GetNodeGraphPinPosition(graph, metrics, node, 0, false);
+            if (graph.selected == node.id)
+            {
+                AddPin(canvas, { 1.f, 0.7f, 0.2f, 1.f }, centre, 10.f * metrics.unit);
+            }
+            AddPin(canvas, { 0.55f, 0.8f, 0.55f, 1.f }, centre, 7.f * metrics.unit);
+            return;
+        }
+
         const float border = (graph.selected == node.id ? 2.f : 1.f) * metrics.unit;
         const math::Vec4 borderColour = graph.selected == node.id ? math::Vec4(1.f, 0.7f, 0.2f, 1.f) : math::Vec4(0.05f, 0.05f, 0.05f, 1.f);
         AddRect(canvas, borderColour, position.x - border, position.y - border, right + border, bottom + border);
@@ -141,14 +146,6 @@ namespace se::ui::util
                 : node.fields[i].editable ? math::Vec4(0.1f, 0.1f, 0.11f, 1.f)
                 : math::Vec4(0.3f, 0.3f, 0.33f, 1.f);
             AddRect(canvas, background, position.x + 5.f * metrics.unit, rowCentre(i) - half, right - 5.f * metrics.unit, rowCentre(i) + half);
-        }
-
-        const int editedOutput = graph.editNode == node.id ? graph.editField - static_cast<int>(node.fields.size()) : -1;
-        if (editedOutput >= 0)
-        {
-            const float half = metrics.rowHeight * 0.5f - 2.f * metrics.unit;
-            const float centre = rowCentre(node.fields.size() + editedOutput);
-            AddRect(canvas, { 0.15f, 0.31f, 0.47f, 1.f }, position.x + 5.f * metrics.unit, centre - half, right - 5.f * metrics.unit, centre + half);
         }
 
         const math::Vec4 pinColour = { 0.55f, 0.8f, 0.55f, 1.f };
@@ -175,10 +172,9 @@ namespace se::ui::util
         }
         for (size_t i = 0; i < node.outputs.size(); ++i)
         {
-            const bool editing = editedOutput == static_cast<int>(i);
-            const auto label = editing ? graph.editText + "_" : i < node.outputLabels.size() ? node.outputLabels[i] : node.outputs[i];
+            const auto& label = i < node.outputLabels.size() ? node.outputLabels[i] : node.outputs[i];
             const float width = static_cast<float>(label.size()) * metrics.advance;
-            AddText(canvas, graph, metrics, editing ? text : dim, label, right - padding - width, rowCentre(node.fields.size() + i));
+            AddText(canvas, graph, metrics, dim, label, right - padding - width, rowCentre(node.fields.size() + i));
         }
     }
 
@@ -219,6 +215,12 @@ namespace se::ui::util
             return util::GetNodeGraphPinPosition(graph, metrics, *node, static_cast<int>(it - pins.begin()), output);
         };
 
+        const auto isReroute = [&graph](const int id)
+        {
+            const auto node = std::ranges::find(graph.nodes, id, &NodeGraphNode::id);
+            return node != graph.nodes.end() && node->reroute;
+        };
+
         const math::Vec4 linkColour = { 0.75f, 0.75f, 0.78f, 1.f };
         for (const auto& link : graph.links)
         {
@@ -226,7 +228,7 @@ namespace se::ui::util
             const auto to = pinPosition(link.toNode, link.toPin, false);
             if (from && to)
             {
-                AddCurve(canvas, linkColour, *from, *to, metrics.unit);
+                AddCurve(canvas, linkColour, *from, *to, metrics.unit, isReroute(link.fromNode), isReroute(link.toNode));
             }
         }
 
@@ -241,7 +243,9 @@ namespace se::ui::util
             {
                 const auto from = graph.linkFromOutput ? *pin : graph.mouse;
                 const auto to = graph.linkFromOutput ? graph.mouse : *pin;
-                AddCurve(canvas, { 1.f, 0.7f, 0.2f, 1.f }, from, to, metrics.unit);
+                const bool reroute = isReroute(graph.linkNode);
+                AddCurve(canvas, { 1.f, 0.7f, 0.2f, 1.f }, from, to, metrics.unit, reroute && graph.linkFromOutput,
+                         reroute && !graph.linkFromOutput);
             }
         }
 

@@ -28,15 +28,28 @@ namespace se::editor::ui
         class PropertyEditor;
     }
 
+    struct PropertyList
+    {
+        std::string title = {};
+        std::vector<properties::PropertyEditorParams> properties = {};
+    };
+
+    using PropertiesTarget = std::variant<std::monostate, ecs::Id, std::shared_ptr<asset::Asset>, PropertyList>;
+
     class PropertiesWindow : public ToolWindow
     {
     public:
-        PropertiesWindow(Editor* editor) : ToolWindow(editor) {}
+        PropertiesWindow(Editor* editor, std::function<void()> onClose = {})
+            : ToolWindow(editor)
+            , m_OnClose(std::move(onClose))
+        {}
         void Update() override;
         void ConstructUI() override;
         void DestroyUI() override;
 
         void RebuildProperties();
+        void SetTarget(PropertiesTarget target);
+        const PropertiesTarget& GetTarget() const { return m_Target; }
 
         const ecs::Id& GetWindow() const { return m_Window; }
     private:
@@ -51,6 +64,12 @@ namespace se::editor::ui
                                 ecs::World* world,
                                 const asset::AssetReference<asset::Font>& font);
 
+        void AddPropertyList(const PropertyList& list);
+        std::vector<const void*> GetTargetComponents() const;
+
+        PropertiesTarget m_Target = {};
+        std::function<void()> m_OnClose = {};
+        std::vector<const void*> m_TargetComponents = {};
         ecs::Id m_Window;
         ecs::Id m_ScrollBoxContent;
         bool m_Valid = false;
