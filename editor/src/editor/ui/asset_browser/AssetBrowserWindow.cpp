@@ -201,7 +201,7 @@ namespace se::editor::ui::asset_browser
                     SetActiveFolder(m_ActiveFolder, false);
                     SelectFile(fileName);
                 });
-                const auto createGraphShader = [this](const asset::ShaderType stage)
+                const auto createShader = [this](const std::string& baseName, const std::string& extension, const std::string& source)
                 {
                     auto& vfs = io::VFS::Get();
                     std::string fileName;
@@ -210,17 +210,66 @@ namespace se::editor::ui::asset_browser
                     do
                     {
                         const auto suffix = index == 1 ? std::string{} : std::to_string(index);
-                        fileName = std::format("{}/new_graph_shader{}.sass", m_ActiveFolder, suffix);
-                        sourcePath = asset::util::GetSourcePath(fileName, ".sgraph");
+                        fileName = std::format("{}/{}{}.sass", m_ActiveFolder, baseName, suffix);
+                        sourcePath = asset::util::GetSourcePath(fileName, extension);
                         index++;
                     }
                     while (vfs.Exists(sourcePath) || vfs.Exists(fileName));
 
-                    vfs.WriteText(sourcePath, asset::shader::graph::SerialiseShaderGraph(asset::shader::graph::CreateDefaultShaderGraph(stage)));
+                    vfs.WriteText(sourcePath, source);
                     asset::builder::AssetBuilder::ProcessAsset(sourcePath, fileName);
                     SetActiveFolder(m_ActiveFolder, false);
                     SelectFile(fileName);
                 };
+                const auto createGraphShader = [createShader](const asset::ShaderType stage)
+                {
+                    createShader("new_graph_shader", ".sgraph",
+                                 asset::shader::graph::SerialiseShaderGraph(asset::shader::graph::CreateDefaultShaderGraph(stage)));
+                };
+                params.AddOption("Create Vertex Shader", [createShader]()
+                {
+                    createShader("new_vertex_shader", ".ssl", R"(SSL_VERTEX
+
+port(VertexPos) in vec3 inPos;
+port(VertexUV) in vec2 inUV;
+port(VertexNormal) in vec3 inNormal;
+
+port(FinalVertexPos) out vec4 outPos;
+port(FragmentNormalCameraSpace) out vec3 outNormal;
+port(FragmentUV) out vec2 outUV;
+port(FragmentWorldPos) out vec3 outWorldPos;
+
+uniform internal mat4 model;
+uniform internal mat4 view;
+uniform internal mat4 proj;
+
+void main()
+{
+    vec4 worldPos = model * vec4(inPos, 1.0);
+    outWorldPos = worldPos.xyz;
+
+    mat4 MVP = proj * view * model;
+    outPos = MVP * vec4(inPos, 1.0);
+
+    vec4 cameraSpaceNormal = view * model * vec4(inNormal, 0);
+    outNormal = cameraSpaceNormal.xyz;
+
+    outUV = inUV;
+}
+)");
+                });
+                params.AddOption("Create Fragment Shader", [createShader]()
+                {
+                    createShader("new_fragment_shader", ".ssl", R"(SSL_FRAGMENT
+
+port(FragColor) out vec4 color;
+
+void main()
+{
+    color = vec4(1.0, 1.0, 1.0, 1.0);
+}
+)");
+                });
                 params.AddOption("Create Vertex Graph Shader", [createGraphShader]() { createGraphShader(asset::ShaderType::Vertex); });
                 params.AddOption("Create Fragment Graph Shader", [createGraphShader]() { createGraphShader(asset::ShaderType::Fragment); });
                 params.AddOption("Create Prefab", [this]()

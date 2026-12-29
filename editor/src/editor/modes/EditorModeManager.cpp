@@ -54,6 +54,7 @@ namespace se::editor::modes
         }
         else if (asset->GetReflectType() == render::Material::GetReflection() ||
             asset->GetReflectType() == render::MaterialInstance::GetReflection() ||
+            asset->GetReflectType() == asset::Shader::GetReflection() ||
             asset->GetReflectType() == asset::GraphShader::GetReflection())
         {
             SetMode(std::make_unique<MaterialEditorMode>(m_Editor, asset));

@@ -3,6 +3,10 @@
 #include "editor/ui/util/ShaderGraphViewUtil.h"
 #include "engine/asset/AssetManager.h"
 #include "engine/asset/binary/Database.h"
+#include "engine/asset/shader/Shader.h"
+#include "engine/asset/util/AssetUtil.h"
+#include "engine/ui/util/CodeEditorUtil.h"
+#include "engine/ui/util/SslHighlightUtil.h"
 #include "engine/asset/shader/GraphShader.h"
 #include "engine/ecs/SceneSaveData.h"
 #include "engine/io/VFS.h"
@@ -191,6 +195,20 @@ namespace se::editor::thumbnails
             view.font = "/engine_assets/fonts/CascadiaCode.sass";
             ui::util::BuildShaderGraphView(shader->m_Graph, view);
             return render::preview::CreateNodeGraphPreviewScene(view, ThumbnailSize);
+        }
+        if (type == asset::Shader::GetReflection())
+        {
+            const auto shader = assetManager->GetAsset<asset::Shader>(path);
+            const std::string sourcePath = shader->m_SourcePath.empty() ? asset::util::GetSourcePath(path, ".ssl") : shader->m_SourcePath;
+            if (!io::VFS::Get().Exists(sourcePath))
+            {
+                return std::nullopt;
+            }
+            se::ui::components::CodeEditorComponent view = {};
+            view.font = "/engine_assets/fonts/CascadiaCode.sass";
+            se::ui::util::SetCodeText(view, se::ui::util::SanitiseCodeText(io::VFS::Get().ReadText(sourcePath).c_str()));
+            se::ui::util::ApplySslHighlight(view, {});
+            return render::preview::CreateCodeEditorPreviewScene(view, ThumbnailSize);
         }
         if (type == render::Material::GetReflection())
         {

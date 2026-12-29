@@ -592,10 +592,7 @@ namespace se::editor::modes
         }
         shader->IncrementRevision();
         asset::builder::AssetBuilder::ProcessAsset(document.sourcePath, shaderPath);
-        if (graph)
-        {
-            m_Editor->GetThumbnailCache().Invalidate(shaderPath);
-        }
+        m_Editor->GetThumbnailCache().Invalidate(shaderPath);
         return {};
     }
 
@@ -612,7 +609,8 @@ namespace se::editor::modes
 
     bool MaterialEditorMode::IsShaderAsset() const
     {
-        return m_Asset->GetReflectType() == asset::GraphShader::GetReflection();
+        return m_Asset->GetReflectType() == asset::Shader::GetReflection() ||
+            m_Asset->GetReflectType() == asset::GraphShader::GetReflection();
     }
 
     std::shared_ptr<render::Material> MaterialEditorMode::GetMaterial() const

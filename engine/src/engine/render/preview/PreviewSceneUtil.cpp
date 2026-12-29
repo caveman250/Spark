@@ -1,6 +1,7 @@
 #include "PreviewSceneUtil.h"
 
 #include "engine/Application.h"
+#include "engine/ui/util/CodeEditorMesh.h"
 #include "engine/ui/util/NodeGraphMesh.h"
 #include "platform/IWindow.h"
 
@@ -648,6 +649,72 @@ namespace se::render::preview
             mesh.vertexBuffer = layer.vertBuffer;
             mesh.indexBuffer = layer.indexBuffer;
             mesh.materialInstance = ui::util::CreateNodeGraphMaterial(graph, layer.isText, metrics->pixelSize);
+            mesh.materialInstance->SetUniform("pos", 1, &pos);
+            mesh.materialInstance->SetUniform("screenSize", 1, &screenSize);
+            math::Vec4 colour = layer.colour;
+            if (layer.isText)
+            {
+                math::Vec3 textColour = { colour.x, colour.y, colour.z };
+                mesh.materialInstance->SetUniform("textColour", 1, &textColour);
+            }
+            else
+            {
+                mesh.materialInstance->SetUniform("uniform_color", 1, &colour);
+            }
+            scene.meshes.push_back(mesh);
+        }
+
+        return scene;
+    }
+
+    PreviewScene CreateCodeEditorPreviewScene(ui::components::CodeEditorComponent& editor, const math::IntVec2& size)
+    {
+        PreviewScene scene = {};
+        scene.clearColour = { 0.11f, 0.11f, 0.12f, 1.f };
+
+        const float contentScale = Application::Get()->GetWindow()->GetContentScale();
+        constexpr int minPixelSize = 6;
+        constexpr int maxPixelSize = 14;
+
+        size_t longestLine = 0;
+        for (const auto& line : editor.lines)
+        {
+            longestLine = std::max(longestLine, line.size());
+        }
+
+        std::optional<ui::util::CodeEditorMetrics> metrics = {};
+        for (int pixelSize = maxPixelSize; pixelSize >= minPixelSize; --pixelSize)
+        {
+            editor.fontSize = static_cast<int>(std::ceil(static_cast<float>(pixelSize) / contentScale));
+            metrics = ui::util::GetCodeEditorMetrics(editor);
+            if (!metrics ||
+                (metrics->gutterWidth + static_cast<float>(longestLine + 1) * metrics->advance <= static_cast<float>(size.x) &&
+                 static_cast<float>(editor.lines.size() + 1) * metrics->lineHeight <= static_cast<float>(size.y)))
+            {
+                break;
+            }
+        }
+        if (!metrics)
+        {
+            return scene;
+        }
+
+        ui::util::BuildCodeEditorMeshes(editor, *metrics, { .topLeft = { 0, 0 }, .size = size });
+
+        math::Vec2 pos = {};
+        math::Vec2 screenSize = { static_cast<float>(size.x), static_cast<float>(size.y) };
+        for (const auto& layer : editor.layers)
+        {
+            if (!layer.visible)
+            {
+                continue;
+            }
+
+            PreviewMesh mesh = {};
+            mesh.isUI = true;
+            mesh.vertexBuffer = layer.vertBuffer;
+            mesh.indexBuffer = layer.indexBuffer;
+            mesh.materialInstance = ui::util::CreateCodeEditorMaterial(editor, layer.isText, metrics->pixelSize);
             mesh.materialInstance->SetUniform("pos", 1, &pos);
             mesh.materialInstance->SetUniform("screenSize", 1, &screenSize);
             math::Vec4 colour = layer.colour;
