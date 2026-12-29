@@ -2,6 +2,7 @@
 
 #include "PreviewEditorMode.h"
 #include "editor/ui/ShaderDocumentWindow.h"
+#include "editor/ui/util/SearchPopupUtil.h"
 
 namespace se::render
 {
@@ -39,9 +40,28 @@ namespace se::editor::modes
             bool isGraph = false;
         };
 
+        using ShaderList = std::vector<asset::AssetReference<asset::Shader>>;
+
+        struct ShaderLists
+        {
+            ShaderList vert = {};
+            ShaderList frag = {};
+
+            bool operator==(const ShaderLists&) const = default;
+        };
+
+        static ShaderLists GetShaderLists(const render::Material& material);
+        bool CanEditShaders() const;
+        void SetShaderLists(const ShaderLists& lists);
+        void RemoveShader(asset::ShaderType type, size_t index);
+        void OpenShaderPicker(asset::ShaderType type);
+        void UpdateShaderPicker();
+        void ApplyShaderLists();
+        std::string ValidateShaderLists() const;
+
         bool IsShaderAsset() const;
         std::shared_ptr<render::Material> GetMaterial() const;
-        ui::AssetOutlineItem CreateShaderItem(const std::string& name, const std::vector<asset::AssetReference<asset::Shader>>& shaders);
+        ui::AssetOutlineItem CreateShaderItem(const std::string& name, asset::ShaderType type, const ShaderList& shaders);
         bool OpenShader(const std::string& shaderPath);
         void CloseShader();
         void StoreShaderText();
@@ -49,6 +69,13 @@ namespace se::editor::modes
 
         static inline std::map<std::string, ShaderDocument> s_Documents = {};
 
+        ShaderLists m_CurrentLists = {};
+        ShaderLists m_ValidLists = {};
+        ShaderLists m_SavedLists = {};
+        std::string m_ShaderListError = {};
+        ui::SearchPopupUtil m_ShaderPicker = {};
+        std::optional<asset::ShaderType> m_PickerRequest = {};
+        asset::ShaderType m_PickerType = {};
         std::string m_MaterialPath = {};
         std::string m_OpenShader = {};
         std::string m_RequestedShader = {};

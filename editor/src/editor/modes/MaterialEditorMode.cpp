@@ -1,6 +1,7 @@
 #include "MaterialEditorMode.h"
 
 #include "editor/Editor.h"
+#include "editor/Transactions.h"
 #include "editor/ui/GraphShaderEditorWindow.h"
 #include "editor/ui/ShaderEditorWindow.h"
 #include "engine/asset/shader/GraphShader.h"
@@ -10,6 +11,8 @@
 #include "engine/asset/shader/Shader.h"
 #include "engine/asset/shader/compiler/ShaderCompiler.h"
 #include "engine/asset/util/AssetUtil.h"
+#include "engine/input/InputComponent.h"
+#include "engine/string/util/StringUtil.h"
 #include "editor/thumbnails/ThumbnailCache.h"
 #include "engine/io/VFS.h"
 #include "engine/render/Material.h"
@@ -37,6 +40,10 @@ namespace se::editor::modes
 
     void MaterialEditorMode::Enter()
     {
+        if (CanEditShaders())
+        {
+            m_CurrentLists = m_ValidLists = m_SavedLists = GetShaderLists(*GetMaterial());
+        }
         PreviewEditorMode::Enter();
         if (IsShaderAsset())
         {
@@ -95,29 +102,156 @@ namespace se::editor::modes
         }
         if (const auto material = GetMaterial())
         {
-            root.children.push_back(CreateShaderItem("Vertex Shaders", material->GetVertShaders()));
-            root.children.push_back(CreateShaderItem("Fragment Shaders", material->GetFragShaders()));
+            root.children.push_back(CreateShaderItem("Vertex Shaders", asset::ShaderType::Vertex, material->GetVertShaders()));
+            root.children.push_back(CreateShaderItem("Fragment Shaders", asset::ShaderType::Fragment, material->GetFragShaders()));
+        }
+        if (!m_ShaderListError.empty())
+        {
+            root.children.push_back({ .name = "Not applied: " + m_ShaderListError });
         }
         return root;
     }
 
-    ui::AssetOutlineItem MaterialEditorMode::CreateShaderItem(const std::string& name, const std::vector<asset::AssetReference<asset::Shader>>& shaders)
+    ui::AssetOutlineItem MaterialEditorMode::CreateShaderItem(const std::string& name, const asset::ShaderType type, const ShaderList& shaders)
     {
         ui::AssetOutlineItem item = { .name = name };
-        for (const auto& shader : shaders)
+        if (CanEditShaders())
         {
-            if (!shader.IsSet())
+            item.contextOptions = { { "Add Shader", [this, type]() { m_PickerRequest = type; } } };
+        }
+        for (size_t i = 0; i < shaders.size(); ++i)
+        {
+            ui::AssetOutlineItem child = { .name = "None" };
+            if (shaders[i].IsSet())
             {
-                item.children.push_back({ .name = "None" });
-                continue;
+                const std::string path = shaders[i].GetAssetPath();
+                child.name = std::filesystem::path(path).stem().string();
+                child.key = path;
+                child.onSelected = [this, path]() { m_RequestedShader = path; };
             }
-            const std::string path = shader.GetAssetPath();
-            item.children.push_back({
-                .name = std::filesystem::path(path).stem().string(),
-                .onSelected = [this, path]() { m_RequestedShader = path; }
-            });
+            if (CanEditShaders())
+            {
+                child.contextOptions = { { "Remove", [this, type, i]() { RemoveShader(type, i); } } };
+            }
+            item.children.push_back(std::move(child));
         }
         return item;
+    }
+
+    MaterialEditorMode::ShaderLists MaterialEditorMode::GetShaderLists(const render::Material& material)
+    {
+        return { material.GetVertShaders(), material.GetFragShaders() };
+    }
+
+    bool MaterialEditorMode::CanEditShaders() const
+    {
+        return m_Asset->GetReflectType() == render::Material::GetReflection();
+    }
+
+    void MaterialEditorMode::SetShaderLists(const ShaderLists& lists)
+    {
+        const auto material = GetMaterial();
+        Transactions::Get()->PushAction([material, lists]()
+        {
+            material->SetShaders(lists.vert, lists.frag);
+        },
+        [material, previous = GetShaderLists(*material)]()
+        {
+            material->SetShaders(previous.vert, previous.frag);
+        });
+    }
+
+    void MaterialEditorMode::RemoveShader(const asset::ShaderType type, const size_t index)
+    {
+        auto lists = GetShaderLists(*GetMaterial());
+        auto& shaders = type == asset::ShaderType::Vertex ? lists.vert : lists.frag;
+        if (index < shaders.size())
+        {
+            shaders.erase(shaders.begin() + static_cast<std::ptrdiff_t>(index));
+            SetShaderLists(lists);
+        }
+    }
+
+    void MaterialEditorMode::OpenShaderPicker(const asset::ShaderType type)
+    {
+        const auto lists = GetShaderLists(*GetMaterial());
+        const auto& shaders = type == asset::ShaderType::Vertex ? lists.vert : lists.frag;
+
+        std::vector<ui::SearchPopupEntry> entries = {};
+        for (const auto& path : asset::util::GetAssetPathsOfType(asset::Shader::GetReflection()))
+        {
+            const bool used = std::ranges::any_of(shaders, [&path](const auto& shader) { return shader.GetAssetPath() == path; });
+            const auto shader = asset::AssetReference<asset::Shader>(path).GetAsset();
+            if (!used && shader && shader->GetType() == type)
+            {
+                entries.push_back({ .label = asset::util::AssetNameFromPath(path), .value = path });
+            }
+        }
+        std::ranges::sort(entries, {}, [](const ui::SearchPopupEntry& entry) { return string::util::ToLower(entry.label); });
+
+        const auto* input = Application::Get()->GetWorld()->GetSingletonComponent<input::InputComponent>();
+        m_PickerType = type;
+        m_ShaderPicker = ui::OpenSearchPopup(std::move(entries), { input->mouseX, input->mouseY });
+    }
+
+    void MaterialEditorMode::UpdateShaderPicker()
+    {
+        if (const auto picked = ui::UpdateSearchPopup(m_ShaderPicker))
+        {
+            auto lists = GetShaderLists(*GetMaterial());
+            auto& shaders = m_PickerType == asset::ShaderType::Vertex ? lists.vert : lists.frag;
+            shaders.emplace_back(*picked);
+            SetShaderLists(lists);
+        }
+
+        if (m_PickerRequest)
+        {
+            OpenShaderPicker(*m_PickerRequest);
+            m_PickerRequest.reset();
+        }
+    }
+
+    void MaterialEditorMode::ApplyShaderLists()
+    {
+        const auto material = GetMaterial();
+        m_CurrentLists = GetShaderLists(*material);
+        material->AddShaderDefaults();
+
+        m_ShaderListError = ValidateShaderLists();
+        if (m_ShaderListError.empty())
+        {
+            m_ValidLists = m_CurrentLists;
+            material->PushState();
+            RequestRebuild();
+        }
+        else
+        {
+            debug::Log::Error("The shaders of {} were not applied: {}", material->m_Path, m_ShaderListError);
+        }
+        RefreshOutline();
+    }
+
+    std::string MaterialEditorMode::ValidateShaderLists() const
+    {
+        const auto material = GetMaterial();
+        if (!HasShaders(material->GetVertShaders()))
+        {
+            return "a vertex shader is needed";
+        }
+        if (!HasShaders(material->GetFragShaders()))
+        {
+            return "a fragment shader is needed";
+        }
+
+        const auto preview = std::make_shared<render::MaterialInstance>(asset::AssetReference<render::Material>(material->m_Path));
+        const auto scene = render::preview::CreateMaterialPreviewScene(preview);
+        if (!scene)
+        {
+            return {};
+        }
+
+        auto* renderer = render::Renderer::Get<render::Renderer>();
+        return FirstErrorLine(renderer->ValidateMaterial(material->CreateDesc(), scene->meshes.front().vertexBuffer));
     }
 
     void MaterialEditorMode::Update()
@@ -130,6 +264,15 @@ namespace se::editor::modes
         if (!m_RequestedShader.empty() && OpenShader(m_RequestedShader))
         {
             m_RequestedShader.clear();
+        }
+
+        if (CanEditShaders())
+        {
+            UpdateShaderPicker();
+            if (GetShaderLists(*GetMaterial()) != m_CurrentLists)
+            {
+                ApplyShaderLists();
+            }
         }
 
         PreviewEditorMode::Update();
@@ -162,6 +305,21 @@ namespace se::editor::modes
     void MaterialEditorMode::Exit()
     {
         CloseShader();
+        if (CanEditShaders())
+        {
+            if (m_ShaderPicker.isOpen && *m_ShaderPicker.isOpen)
+            {
+                Application::Get()->GetWorld()->DestroyEntity(m_ShaderPicker.root);
+            }
+            m_ShaderPicker = {};
+
+            if (!m_ShaderListError.empty())
+            {
+                GetMaterial()->SetShaders(m_ValidLists.vert, m_ValidLists.frag);
+                debug::Log::Error("Discarded the shader changes to {}: {}", m_Asset->m_Path, m_ShaderListError);
+                m_ShaderListError.clear();
+            }
+        }
         PreviewEditorMode::Exit();
     }
 
@@ -289,6 +447,16 @@ namespace se::editor::modes
             }
         }
 
+        if (CanEditShaders() && GetShaderLists(*GetMaterial()) != m_SavedLists)
+        {
+            ApplyShaderLists();
+            if (!m_ShaderListError.empty())
+            {
+                return;
+            }
+            m_SavedLists = m_CurrentLists;
+        }
+
         if (!IsShaderAsset())
         {
             PreviewEditorMode::Save();
@@ -330,7 +498,7 @@ namespace se::editor::modes
         }
 
         auto* renderer = render::Renderer::Get<render::Renderer>();
-        if (!IsShaderAsset())
+        if (!IsShaderAsset() && m_ShaderListError.empty() && HasShaders(GetMaterial()->GetVertShaders()) && HasShaders(GetMaterial()->GetFragShaders()))
         {
             auto desc = GetMaterial()->CreateDesc();
             std::ranges::replace(desc.vertShaders, shader, candidate);

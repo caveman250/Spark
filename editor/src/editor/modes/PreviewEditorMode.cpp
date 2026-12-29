@@ -120,6 +120,11 @@ namespace se::editor::modes
     {
         m_RebuildRequested = false;
         m_Scene = CreateScene();
+        RefreshOutline();
+    }
+
+    void PreviewEditorMode::RefreshOutline()
+    {
         if (const auto outline = CreateOutline(); outline && m_OutlineWindow)
         {
             m_OutlineWindow->SetRoot(*outline);

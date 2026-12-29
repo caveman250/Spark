@@ -56,7 +56,7 @@ namespace se::editor::ui
 
     static bool HasSameNames(const AssetOutlineItem& a, const AssetOutlineItem& b)
     {
-        return a.name == b.name && std::ranges::equal(a.children, b.children, HasSameNames);
+        return a.name == b.name && a.key == b.key && std::ranges::equal(a.children, b.children, HasSameNames);
     }
 
     void AssetOutlineWindow::SetRoot(const AssetOutlineItem& root)
@@ -96,7 +96,8 @@ namespace se::editor::ui
             .parentNode = parent,
             .name = item.name,
             .scene = m_Editor->GetEditorScene(),
-            .treeViewRect = world->GetComponent<se::ui::components::RectTransformComponent>(m_TreeView)
+            .treeViewRect = world->GetComponent<se::ui::components::RectTransformComponent>(m_TreeView),
+            .contextOptions = item.contextOptions
         };
         const auto node = se::ui::util::InsertTreeNode(params);
         node.text->text = item.name;

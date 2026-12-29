@@ -34,6 +34,8 @@ namespace se::editor::modes
         virtual bool NeedsRebuild() const { return false; }
         ecs::Id CreateRootEntity() override { return ecs::InvalidEntity; }
         void RequestExit() { m_ExitRequested = true; }
+        void RequestRebuild() { m_RebuildRequested = true; }
+        void RefreshOutline();
 
     private:
         void Rebuild();

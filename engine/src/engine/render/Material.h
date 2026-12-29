@@ -38,6 +38,9 @@ namespace se::render
         void PushState();
 
         UniformStorage& GetUniformDefaults();
+        void SetShaders(const std::vector<asset::AssetReference<asset::Shader>>& vertShaders,
+                const std::vector<asset::AssetReference<asset::Shader>>& fragShaders);
+        void AddShaderDefaults();
 
         const std::vector<asset::AssetReference<asset::Shader>>& GetVertShaders() const { return m_VertShaders; }
         const std::vector<asset::AssetReference<asset::Shader>>& GetFragShaders() const { return m_FragShaders; }

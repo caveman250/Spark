@@ -10,6 +10,8 @@ namespace se::editor::ui
         std::string name;
         std::vector<AssetOutlineItem> children = {};
         std::function<void()> onSelected = {};
+        std::vector<std::pair<std::string, std::function<void()>>> contextOptions = {};
+        std::string key = {};
     };
 
     class AssetOutlineWindow : public ToolWindow

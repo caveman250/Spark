@@ -34,7 +34,7 @@ namespace se::render
         bool CanDraw() const;
         uint32_t GetGeneration() const { return m_Generation; }
 #endif
-        void SetDesc(const MaterialDesc& desc) { m_Desc = desc; }
+        void SetDesc(const MaterialDesc& desc);
         void SetRenderState(const RenderState& renderState) { m_Desc.renderState = renderState; }
 
         const RenderState& GetRenderState() const { return m_Desc.renderState; }

@@ -25,6 +25,21 @@ namespace se::render
         }
     }
 
+    void MaterialState::SetDesc(const MaterialDesc& desc)
+    {
+#if SPARK_EDITOR
+        if (desc.vertShaders != m_Desc.vertShaders || desc.fragShaders != m_Desc.fragShaders)
+        {
+            m_Generation++;
+            for (auto& variant : m_Variants | std::views::values)
+            {
+                variant.created = false;
+            }
+        }
+#endif
+        m_Desc = desc;
+    }
+
     void MaterialState::Bind(const VertexBuffer& vb)
     {
         const auto renderer = Renderer::Get<Renderer>();
