@@ -18,6 +18,10 @@
 #include "engine/render/Material.h"
 #include "engine/render/Renderer.h"
 #include "engine/ui/util/CodeEditorUtil.h"
+#include "engine/ui/components/RectTransformComponent.h"
+#include "engine/ui/components/TitleBarComponent.h"
+#include "engine/ui/components/WindowComponent.h"
+#include "engine/ui/util/WindowUtil.h"
 #include "engine/render/MaterialInstance.h"
 #include "engine/render/preview/PreviewSceneUtil.h"
 
@@ -48,6 +52,10 @@ namespace se::editor::modes
         if (IsShaderAsset())
         {
             m_RequestedShader = m_Asset->m_Path;
+        }
+        else if (CanEditShaders())
+        {
+            ShowEmptyDocument();
         }
     }
 
@@ -127,7 +135,11 @@ namespace se::editor::modes
                 const std::string path = shaders[i].GetAssetPath();
                 child.name = std::filesystem::path(path).stem().string();
                 child.key = path;
-                child.onSelected = [this, path]() { m_RequestedShader = path; };
+                child.selectable = CanEditShaders();
+                if (CanEditShaders())
+                {
+                    child.onSelected = [this, path]() { m_RequestedShader = path; };
+                }
             }
             if (CanEditShaders())
             {
@@ -307,6 +319,11 @@ namespace se::editor::modes
         CloseShader();
         if (CanEditShaders())
         {
+            m_Editor->HideViewportDocument();
+            DestroyEmptyDocument();
+        }
+        if (CanEditShaders())
+        {
             if (m_ShaderPicker.isOpen && *m_ShaderPicker.isOpen)
             {
                 Application::Get()->GetWorld()->DestroyEntity(m_ShaderPicker.root);
@@ -382,6 +399,7 @@ namespace se::editor::modes
             m_WindowIsGraph = isGraph;
             m_ShaderWindow->ConstructUI();
             m_Editor->ShowViewportDocument(m_ShaderWindow->GetWindow(), !IsShaderAsset());
+            DestroyEmptyDocument();
         }
         m_OpenShader = shaderPath;
         m_ShaderWindow->Open(document.text);
@@ -396,10 +414,45 @@ namespace se::editor::modes
         }
 
         StoreShaderText();
-        m_Editor->HideViewportDocument();
+        if (IsShaderAsset())
+        {
+            m_Editor->HideViewportDocument();
+        }
+        else
+        {
+            ShowEmptyDocument();
+        }
         m_ShaderWindow->DestroyUI();
         m_ShaderWindow = nullptr;
         m_OpenShader.clear();
+    }
+
+    void MaterialEditorMode::ShowEmptyDocument()
+    {
+        se::ui::components::RectTransformComponent* windowTransform;
+        se::ui::components::WindowComponent* windowComp;
+        se::ui::components::TitleBarComponent* titleBarComp;
+        ecs::Id contentArea;
+        ecs::Id titleArea;
+        m_EmptyDocument = se::ui::util::CreateWindow(&windowTransform,
+                                                     &windowComp,
+                                                     &titleBarComp,
+                                                     contentArea,
+                                                     titleArea,
+                                                     "",
+                                                     m_Editor->GetEditorScene(),
+                                                     {});
+        windowTransform->anchors = { 0.f, 0.f, 0.f, 0.f };
+        m_Editor->ShowViewportDocument(m_EmptyDocument);
+    }
+
+    void MaterialEditorMode::DestroyEmptyDocument()
+    {
+        if (m_EmptyDocument != ecs::InvalidEntity)
+        {
+            Application::Get()->GetWorld()->DestroyEntity(m_EmptyDocument);
+            m_EmptyDocument = ecs::InvalidEntity;
+        }
     }
 
     void MaterialEditorMode::StoreShaderText()

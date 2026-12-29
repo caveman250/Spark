@@ -53,7 +53,7 @@ namespace se::ui::systems
                 {
                     if (mouseEvent.button == input::MouseButton::Left)
                     {
-                        if (mouseEvent.state == input::KeyState::Up)
+                        if (mouseEvent.state == input::KeyState::Up && treeNode.selectable)
                         {
                             if (treeView)
                             {
@@ -90,7 +90,7 @@ namespace se::ui::systems
                     }
                     images[i].materialInstance = treeNode.selectedMaterial;
                 }
-                else if (eventComp.hovered)
+                else if (eventComp.hovered && treeNode.selectable)
                 {
                     if (!treeNode.hoveredMaterial)
                     {

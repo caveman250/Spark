@@ -12,6 +12,7 @@ namespace se::ui::components
         SPARK_WIDGET_COMPONENT()
 
         bool collapsed = false;
+        bool selectable = true;
         ecs::Signal<bool> onCollapsedStateChange = {};
         std::string text = "";
         ecs::Signal<> onSelected = {};

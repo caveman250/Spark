@@ -321,12 +321,23 @@ namespace se::editor
 
     void Editor::ShowViewportDocument(const ecs::Id& window, const bool showViewport)
     {
+        auto* world = Application::Get()->GetWorld();
         if (m_ViewportDocument != ecs::InvalidEntity)
         {
+            if (m_ViewportHidden)
+            {
+                return;
+            }
+
+            world->RemoveChild(m_LeftSplitView, m_ViewportDocument);
+            world->AddChild(m_LeftSplitView, window);
+            world->GetComponent<se::ui::components::WindowComponent>(window)->docked = true;
+            world->GetComponent<se::ui::components::SplitViewComponent>(m_LeftSplitView)->entity2 = window;
+            world->GetComponent<se::ui::components::RectTransformComponent>(m_LeftSplitView)->needsLayout = true;
+            m_ViewportDocument = window;
             return;
         }
 
-        auto* world = Application::Get()->GetWorld();
         const ecs::Id viewport = m_ViewportWindow->GetWindow();
         m_ViewportDocument = window;
         if (!showViewport)
@@ -338,19 +349,26 @@ namespace se::editor
             world->GetComponent<se::ui::components::RectTransformComponent>(m_LeftSplitView)->needsLayout = true;
             return;
         }
+        auto* leftSplit = world->GetComponent<se::ui::components::SplitViewComponent>(m_LeftSplitView);
+        m_DocumentLeftPanel = leftSplit->entity1;
+        world->RemoveChild(m_LeftSplitView, m_DocumentLeftPanel);
         world->RemoveChild(m_LeftSplitView, viewport);
         m_ViewportSplitView = se::ui::util::AddSplitView(m_EditorScene,
             viewport,
-            window,
-            se::ui::components::SplitViewDirection::Horizontal,
+            m_DocumentLeftPanel,
+            se::ui::components::SplitViewDirection::Vertical,
             m_DocumentSliderPos,
             [this](float val)
             {
                 m_DocumentSliderPos = val;
             });
         world->AddChild(m_LeftSplitView, m_ViewportSplitView);
-        world->GetComponent<se::ui::components::SplitViewComponent>(m_LeftSplitView)->entity2 = m_ViewportSplitView;
+        world->AddChild(m_LeftSplitView, window);
+        leftSplit = world->GetComponent<se::ui::components::SplitViewComponent>(m_LeftSplitView);
+        leftSplit->entity1 = m_ViewportSplitView;
+        leftSplit->entity2 = window;
         world->GetComponent<se::ui::components::RectTransformComponent>(m_LeftSplitView)->needsLayout = true;
+        m_ViewportWindow->SetToolbarVisible(false);
     }
 
     void Editor::HideViewportDocument()
@@ -371,15 +389,20 @@ namespace se::editor
         else
         {
             world->RemoveChild(m_ViewportSplitView, viewport);
-            world->RemoveChild(m_ViewportSplitView, m_ViewportDocument);
+            world->RemoveChild(m_ViewportSplitView, m_DocumentLeftPanel);
+            world->RemoveChild(m_LeftSplitView, m_ViewportDocument);
             world->RemoveChild(m_LeftSplitView, m_ViewportSplitView);
             world->DestroyEntity(m_ViewportSplitView);
+            world->AddChild(m_LeftSplitView, m_DocumentLeftPanel);
             world->AddChild(m_LeftSplitView, viewport);
+            world->GetComponent<se::ui::components::SplitViewComponent>(m_LeftSplitView)->entity1 = m_DocumentLeftPanel;
+            m_ViewportWindow->SetToolbarVisible(true);
         }
         world->GetComponent<se::ui::components::SplitViewComponent>(m_LeftSplitView)->entity2 = viewport;
         world->GetComponent<se::ui::components::RectTransformComponent>(m_LeftSplitView)->needsLayout = true;
         m_ViewportSplitView = ecs::InvalidEntity;
         m_ViewportDocument = ecs::InvalidEntity;
+        m_DocumentLeftPanel = ecs::InvalidEntity;
     }
 
     void Editor::ShowOutline()

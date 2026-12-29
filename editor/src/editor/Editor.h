@@ -145,8 +145,9 @@ namespace se::editor
         ecs::Id m_ContentSplitView = ecs::InvalidEntity;
         ecs::Id m_ViewportSplitView = ecs::InvalidEntity;
         ecs::Id m_ViewportDocument = ecs::InvalidEntity;
+        ecs::Id m_DocumentLeftPanel = ecs::InvalidEntity;
         bool m_ViewportHidden = false;
-        float m_DocumentSliderPos = 0.45f;
+        float m_DocumentSliderPos = 0.35f;
         bool m_LeftPanelHidden = false;
         ecs::Id m_Plane = ecs::InvalidEntity;
 

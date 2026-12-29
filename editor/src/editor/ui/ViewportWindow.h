@@ -21,6 +21,7 @@ namespace se::editor::ui
         const ecs::Id& GetWindow() const { return m_Window; }
         const ecs::Id& GetViewportImage() const { return m_Viewport; }
         bool IsUIVisible() const { return m_UIVisible; }
+        void SetToolbarVisible(bool visible);
 
 
     private:
@@ -36,6 +37,7 @@ namespace se::editor::ui
         ecs::Id m_PlayButton = {};
         ecs::Id m_PauseButton = {};
         ecs::Id m_UIVisibleCheckBox = {};
+        std::vector<ecs::Id> m_ToolbarEntities = {};
         se::ui::Rect m_ViewportRect = {};
         std::function<void(int, int)> m_OnViewportSizeChanged = nullptr;
         bool m_LastEditingAsset = false;

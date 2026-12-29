@@ -12,6 +12,7 @@ namespace se::editor::ui
         std::function<void()> onSelected = {};
         std::vector<std::pair<std::string, std::function<void()>>> contextOptions = {};
         std::string key = {};
+        bool selectable = true;
     };
 
     class AssetOutlineWindow : public ToolWindow

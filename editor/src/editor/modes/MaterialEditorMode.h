@@ -64,6 +64,8 @@ namespace se::editor::modes
         ui::AssetOutlineItem CreateShaderItem(const std::string& name, asset::ShaderType type, const ShaderList& shaders);
         bool OpenShader(const std::string& shaderPath);
         void CloseShader();
+        void ShowEmptyDocument();
+        void DestroyEmptyDocument();
         void StoreShaderText();
         std::string SaveShader(const std::string& shaderPath, const ShaderDocument& document);
 
@@ -81,6 +83,7 @@ namespace se::editor::modes
         std::string m_RequestedShader = {};
         std::unique_ptr<ui::ShaderDocumentWindow> m_ShaderWindow = nullptr;
         render::VertexBufferHandle m_PreviewVertexBuffer = {};
+        ecs::Id m_EmptyDocument = ecs::InvalidEntity;
         bool m_WindowIsGraph = false;
         bool m_SaveRequested = false;
         bool m_CloseRequested = false;

@@ -101,6 +101,7 @@ namespace se::editor::ui
         };
         const auto node = se::ui::util::InsertTreeNode(params);
         node.text->text = item.name;
+        node.treeNode->selectable = item.selectable;
         if (item.onSelected)
         {
             node.treeNode->onSelected.Subscribe([onSelected = item.onSelected]() { onSelected(); });

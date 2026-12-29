@@ -133,6 +133,7 @@ namespace se::editor::ui
         playPauseBgRect->maxX = 52;
         playPauseBgRect->minY = 4;
         playPauseBgRect->maxY = 28;
+        world->AddComponent<se::ui::components::WidgetComponent>(playPauseBg);
         auto playPauseBgImage = world->AddComponent<se::ui::components::ImageComponent>(playPauseBg);
         auto bgMaterial = asset::AssetManager::Get()->GetAsset<render::Material>("/engine_assets/materials/ui_alpha_texture.sass");
         playPauseBgImage->materialInstance = std::make_shared<render::MaterialInstance>(bgMaterial);
@@ -211,6 +212,24 @@ namespace se::editor::ui
         innerTransform->maxY = 24;
         innerTransform->maxX = 6;
         world->AddChild(titleArea, m_UIVisibleCheckBox);
+        m_ToolbarEntities = { playPauseBg, titleBarTextEntity, m_UIVisibleCheckBox };
+    }
+
+    void ViewportWindow::SetToolbarVisible(const bool visible)
+    {
+        auto world = Application::Get()->GetWorld();
+        for (const auto& entity : m_ToolbarEntities)
+        {
+            auto* widget = world->GetComponent<se::ui::components::WidgetComponent>(entity);
+            if (!widget)
+            {
+                widget = world->AddComponent<se::ui::components::WidgetComponent>(entity);
+            }
+            widget->visibility = visible
+                ? se::ui::Visibility::Visible
+                : se::ui::Visibility::Collapsed;
+            widget->dirty = true;
+        }
     }
 
     void ViewportWindow::DestroyUI()
