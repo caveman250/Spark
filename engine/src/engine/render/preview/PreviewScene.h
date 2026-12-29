@@ -30,6 +30,7 @@ namespace se::render::preview
         std::shared_ptr<MaterialInstance> materialInstance = nullptr;
         math::Mat4 transform = math::Mat4(1.f);
         IndexRange indexRange = {};
+        bool isUI = false;
         std::vector<math::Mat4> boneMatrices = {};
         std::vector<std::shared_ptr<MaterialInstance>> shadowMaterialInstances = {};
     };

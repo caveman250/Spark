@@ -33,6 +33,7 @@ namespace se::editor::modes
         virtual std::optional<ui::AssetOutlineItem> CreateOutline() { return std::nullopt; }
         virtual bool NeedsRebuild() const { return false; }
         ecs::Id CreateRootEntity() override { return ecs::InvalidEntity; }
+        void RequestExit() { m_ExitRequested = true; }
 
     private:
         void Rebuild();

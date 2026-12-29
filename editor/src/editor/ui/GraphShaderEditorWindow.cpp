@@ -1,6 +1,7 @@
 #include "GraphShaderEditorWindow.h"
 
 #include "editor/Editor.h"
+#include "editor/ui/util/ShaderGraphViewUtil.h"
 #include "engine/Application.h"
 #include "engine/asset/shader/graph/ShaderGraphNodes.h"
 #include "engine/input/InputComponent.h"
@@ -19,36 +20,6 @@ namespace se::editor::ui
     using se::ui::components::NodeGraphComponent;
     using se::ui::components::NodeGraphEventKind;
     using se::ui::components::NodeGraphNode;
-
-    static int ConstantSize(const std::string& type)
-    {
-        return type == "vec2" ? 2 : type == "vec3" ? 3 : type == "vec4" ? 4 : 1;
-    }
-
-    static std::string FormatConstant(const graph::ShaderGraphNode& node)
-    {
-        const float values[] = { node.value.x, node.value.y, node.value.z, node.value.w };
-        std::string ret = std::format("{}", values[0]);
-        for (int i = 1; i < ConstantSize(node.name); ++i)
-        {
-            ret += std::format(", {}", values[i]);
-        }
-        return ret;
-    }
-
-    static math::Vec4 NodeColour(const Kind kind)
-    {
-        switch (kind)
-        {
-            case Kind::Entry: return { 0.45f, 0.18f, 0.18f, 1.f };
-            case Kind::Output: return { 0.45f, 0.3f, 0.12f, 1.f };
-            case Kind::Constant:
-            case Kind::Uniform:
-            case Kind::Matrix: return { 0.2f, 0.38f, 0.22f, 1.f };
-            case Kind::TextureSample: return { 0.14f, 0.32f, 0.45f, 1.f };
-            default: return { 0.27f, 0.27f, 0.42f, 1.f };
-        }
-    }
 
     ecs::Id GraphShaderEditorWindow::CreateContent()
     {
@@ -115,55 +86,12 @@ namespace se::editor::ui
 
             if (m_ViewDirty)
             {
-                SyncView(*view);
+                util::BuildShaderGraphView(m_Graph, *view);
                 m_ViewDirty = false;
             }
         }
 
         ShaderDocumentWindow::Update();
-    }
-
-    void GraphShaderEditorWindow::SyncView(NodeGraphComponent& view) const
-    {
-        view.nodes.clear();
-        for (const auto& node : m_Graph.nodes)
-        {
-            NodeGraphNode item = {};
-            item.id = node.id;
-            item.title = graph::GetNodeTitle(node);
-            item.colour = NodeColour(node.kind);
-            item.position = node.position;
-            item.inputs = graph::GetInputPins(node);
-            item.outputs = graph::GetOutputPins(node);
-            item.deletable = node.kind != Kind::Entry && node.kind != Kind::Output;
-            switch (node.kind)
-            {
-                case Kind::Entry:
-                case Kind::Output:
-                    item.fields.push_back({ "", "Select ports", false });
-                    break;
-                case Kind::Constant:
-                    item.fields.push_back({ "", FormatConstant(node), true });
-                    break;
-                case Kind::Uniform:
-                    item.fields.push_back({ "name", node.name, true });
-                    item.fields.push_back({ "type", node.ports.empty() ? "float" : node.ports.front(), false });
-                    break;
-                case Kind::TextureSample:
-                    item.fields.push_back({ "name", node.name, true });
-                    break;
-                default:
-                    break;
-            }
-            view.nodes.push_back(std::move(item));
-        }
-
-        view.links.clear();
-        for (const auto& link : m_Graph.links)
-        {
-            view.links.push_back({ link.fromNode, link.fromPin, link.toNode, link.toPin });
-        }
-        view.meshDirty = true;
     }
 
     void GraphShaderEditorWindow::ApplyView(const NodeGraphComponent& view)

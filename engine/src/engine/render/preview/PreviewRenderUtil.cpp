@@ -109,6 +109,11 @@ namespace se::render::preview
         for (const auto& mesh : scene.meshes)
         {
             const auto& material = mesh.materialInstance;
+            if (mesh.isUI)
+            {
+                renderer->Submit<commands::SubmitUI>(renderGroup, material, mesh.vertexBuffer, mesh.indexBuffer);
+                continue;
+            }
             const math::Mat4 inverseModel = math::Inverse(mesh.transform);
             material->SetUniform("inverseModel", 1, &inverseModel, true);
             material->SetUniform("model", 1, &mesh.transform, true);

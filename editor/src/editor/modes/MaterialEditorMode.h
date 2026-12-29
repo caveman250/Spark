@@ -6,7 +6,6 @@
 namespace se::render
 {
     class Material;
-    class MaterialInstance;
 }
 
 namespace se::editor::modes
@@ -50,7 +49,6 @@ namespace se::editor::modes
 
         static inline std::map<std::string, ShaderDocument> s_Documents = {};
 
-        std::shared_ptr<render::MaterialInstance> m_ShaderPreview = nullptr;
         std::string m_MaterialPath = {};
         std::string m_OpenShader = {};
         std::string m_RequestedShader = {};
@@ -59,6 +57,5 @@ namespace se::editor::modes
         bool m_WindowIsGraph = false;
         bool m_SaveRequested = false;
         bool m_CloseRequested = false;
-        bool m_PreviewDirty = false;
     };
 }

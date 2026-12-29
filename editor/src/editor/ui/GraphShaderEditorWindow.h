@@ -22,7 +22,6 @@ namespace se::editor::ui
     private:
         using Menu = std::vector<std::pair<std::string, std::function<void()>>>;
 
-        void SyncView(se::ui::components::NodeGraphComponent& view) const;
         void ApplyView(const se::ui::components::NodeGraphComponent& view);
         void Modify(const std::function<void(asset::shader::graph::ShaderGraph&)>& change);
         void Undo();

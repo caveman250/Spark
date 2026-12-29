@@ -88,11 +88,11 @@ namespace se::editor
         void ShowOutline();
         void HideLeftPanel();
         // The viewport must be inside the left split view.
-        void ShowViewportDocument(const ecs::Id& window);
+        void ShowViewportDocument(const ecs::Id& window, bool showViewport = true);
         void HideViewportDocument();
         ui::OutlineWindow& GetOutlineWindow() const { return *m_OutlineWindow; }
         void SaveLoadedScene();
-        se::ui::Rect GetViewportRect() const { return m_ViewportWindow ? m_ViewportWindow->GetViewportScreenspaceRect() : se::ui::Rect{}; }
+        se::ui::Rect GetViewportRect() const { return m_ViewportWindow && !m_ViewportHidden ? m_ViewportWindow->GetViewportScreenspaceRect() : se::ui::Rect{}; }
         ecs::Id GetViewportImage() const { return m_ViewportWindow ? m_ViewportWindow->GetViewportImage() : ecs::Id(ecs::InvalidEntity); }
         bool IsGameUIVisible() const { return !m_ViewportWindow || m_ViewportWindow->IsUIVisible(); }
         void OnViewportSizeChanged(int x, int y);
@@ -145,6 +145,7 @@ namespace se::editor
         ecs::Id m_ContentSplitView = ecs::InvalidEntity;
         ecs::Id m_ViewportSplitView = ecs::InvalidEntity;
         ecs::Id m_ViewportDocument = ecs::InvalidEntity;
+        bool m_ViewportHidden = false;
         float m_DocumentSliderPos = 0.45f;
         bool m_LeftPanelHidden = false;
         ecs::Id m_Plane = ecs::InvalidEntity;

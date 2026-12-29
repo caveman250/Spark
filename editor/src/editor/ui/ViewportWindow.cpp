@@ -45,7 +45,7 @@ namespace se::editor::ui
         se::ui::components::RectTransformComponent* viewportRect = world->GetComponent<se::ui::components::RectTransformComponent>(m_Viewport);
 
         // awaiting layout.
-        if (viewportRect->rect.size.x < 0 || viewportRect->rect.size.y < 0)
+        if (viewportRect->rect.size.x <= 0 || viewportRect->rect.size.y <= 0)
         {
             return;
         }

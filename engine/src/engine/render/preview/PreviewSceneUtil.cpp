@@ -1,5 +1,9 @@
 #include "PreviewSceneUtil.h"
 
+#include "engine/Application.h"
+#include "engine/ui/util/NodeGraphMesh.h"
+#include "platform/IWindow.h"
+
 #include "engine/animation/util/PoseUtil.h"
 #include "engine/asset/AssetManager.h"
 #include "engine/asset/binary/Database.h"
@@ -595,62 +599,71 @@ namespace se::render::preview
         return scene;
     }
 
-    bool IsShaderPreviewLit(const asset::Shader& shader)
+    PreviewScene CreateNodeGraphPreviewScene(ui::components::NodeGraphComponent& graph, const math::IntVec2& size)
     {
-        if (shader.GetType() != asset::ShaderType::Vertex)
+        PreviewScene scene = {};
+        scene.clearColour = { 0.11f, 0.11f, 0.12f, 1.f };
+
+        const float contentScale = Application::Get()->GetWindow()->GetContentScale();
+        graph.zoom = 1.f / contentScale;
+        graph.pan = {};
+        const auto unscaled = ui::util::GetNodeGraphMetrics(graph);
+        if (!unscaled || graph.nodes.empty())
         {
-            return true;
+            return scene;
         }
 
-        std::set<std::string> outputs = {};
-        for (const auto& port : shader.GetOutputPorts() | std::views::values)
+        math::Vec2 min = { std::numeric_limits<float>::max(), std::numeric_limits<float>::max() };
+        math::Vec2 max = { std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest() };
+        for (const auto& node : graph.nodes)
         {
-            outputs.insert(port->GetPortName());
+            const auto position = ui::util::GetNodeGraphNodePosition(graph, *unscaled, node);
+            const auto nodeSize = ui::util::GetNodeGraphNodeSize(*unscaled, node);
+            min = { std::min(min.x, position.x), std::min(min.y, position.y) };
+            max = { std::max(max.x, position.x + nodeSize.x), std::max(max.y, position.y + nodeSize.y) };
         }
-        return outputs.contains("FragmentUV") && outputs.contains("FragmentNormal") && outputs.contains("FragmentWorldPos");
-    }
 
-    std::shared_ptr<MaterialInstance> CreateShaderPreviewInstance(const std::shared_ptr<asset::Shader>& shader)
-    {
-        using ShaderList = std::vector<asset::AssetReference<asset::Shader>>;
-        const auto base = asset::AssetManager::Get()->GetAsset<Material>(GreyMaterial);
-        const asset::AssetReference<asset::Shader> reference(shader->m_Path);
-        const asset::AssetReference<asset::Shader> flatColour("/engine_assets/shaders/runtime_flat_color.sass");
-        const asset::AssetReference<asset::Shader> surface("/engine_assets/shaders/pbr_default.sass");
-        const asset::AssetReference<asset::Shader> lighting("/engine_assets/shaders/lighting.sass");
+        constexpr float margin = 12.f;
+        const float zoom = std::min((static_cast<float>(size.x) - margin * 2.f) / (max.x - min.x),
+                                    (static_cast<float>(size.y) - margin * 2.f) / (max.y - min.y));
+        graph.zoom = zoom / contentScale;
+        graph.pan = {
+            std::round((static_cast<float>(size.x) - (max.x - min.x) * zoom) / 2.f - min.x * zoom),
+            std::round((static_cast<float>(size.y) - (max.y - min.y) * zoom) / 2.f - min.y * zoom)
+        };
+        const auto metrics = ui::util::GetNodeGraphMetrics(graph);
+        ui::util::BuildNodeGraphMeshes(graph, *metrics, size);
 
-        const bool isVertex = shader->GetType() == asset::ShaderType::Vertex;
-        const ShaderList vertShaders = { isVertex ? reference : asset::AssetReference<asset::Shader>("/engine_assets/shaders/uber_vertex.sass") };
-        ShaderList fragShaders = { flatColour };
-        if (IsShaderPreviewLit(*shader))
+        math::Vec2 pos = {};
+        math::Vec2 screenSize = { static_cast<float>(size.x), static_cast<float>(size.y) };
+        for (const auto& layer : graph.layers)
         {
-            fragShaders.push_back(surface);
-            if (!isVertex)
+            if (!layer.visible)
             {
-                fragShaders.push_back(reference);
+                continue;
             }
-            fragShaders.push_back(lighting);
-        }
 
-        const auto material = std::make_shared<Material>(vertShaders, fragShaders);
-        material->SetRenderState(base->GetRenderState());
-        material->GetShaderSettings() = base->GetShaderSettings();
-
-        auto& defaults = material->GetUniformDefaults();
-        const math::Vec4 colour = { 0.5f, 0.5f, 0.5f, 1.f };
-        defaults.SetValue("uniform_color", 1, &colour, false);
-        const asset::AssetReference<asset::Texture> texture("/engine_assets/textures/default_texture.sass");
-        for (const auto& [name, uniform] : shader->GetUniformVariables())
-        {
-            if (uniform.var.type == asset::shader::ast::AstType::Sampler2D)
+            PreviewMesh mesh = {};
+            mesh.isUI = true;
+            mesh.vertexBuffer = layer.vertBuffer;
+            mesh.indexBuffer = layer.indexBuffer;
+            mesh.materialInstance = ui::util::CreateNodeGraphMaterial(graph, layer.isText, metrics->pixelSize);
+            mesh.materialInstance->SetUniform("pos", 1, &pos);
+            mesh.materialInstance->SetUniform("screenSize", 1, &screenSize);
+            math::Vec4 colour = layer.colour;
+            if (layer.isText)
             {
-                defaults.SetValue(name, 1, &texture, false);
+                math::Vec3 textColour = { colour.x, colour.y, colour.z };
+                mesh.materialInstance->SetUniform("textColour", 1, &textColour);
             }
+            else
+            {
+                mesh.materialInstance->SetUniform("uniform_color", 1, &colour);
+            }
+            scene.meshes.push_back(mesh);
         }
 
-        auto instance = std::make_shared<MaterialInstance>(material);
-        defaults.ApplyTo(instance->GetUniforms());
-        return instance;
+        return scene;
     }
 
     PreviewScene CreateTexturePreviewScene(const std::shared_ptr<asset::Texture>& texture)

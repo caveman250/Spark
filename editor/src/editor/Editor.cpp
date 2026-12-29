@@ -190,7 +190,10 @@ namespace se::editor
 
         m_GizmoManager.Update();
         m_PropertiesWindow->Update();
-        m_ViewportWindow->Update();
+        if (!m_ViewportHidden)
+        {
+            m_ViewportWindow->Update();
+        }
         m_AssetBrowserWindow->Update();
         m_OutlineWindow->Update();
         if (m_ProjectSettingsWindow)
@@ -316,7 +319,7 @@ namespace se::editor
         world->GetComponent<se::ui::components::RectTransformComponent>(m_ContentSplitView)->needsLayout = true;
     }
 
-    void Editor::ShowViewportDocument(const ecs::Id& window)
+    void Editor::ShowViewportDocument(const ecs::Id& window, const bool showViewport)
     {
         if (m_ViewportDocument != ecs::InvalidEntity)
         {
@@ -325,8 +328,17 @@ namespace se::editor
 
         auto* world = Application::Get()->GetWorld();
         const ecs::Id viewport = m_ViewportWindow->GetWindow();
-        world->RemoveChild(m_LeftSplitView, viewport);
         m_ViewportDocument = window;
+        if (!showViewport)
+        {
+            m_ViewportHidden = true;
+            world->GetComponent<se::ui::components::WidgetComponent>(viewport)->visibility = se::ui::Visibility::Collapsed;
+            world->AddChild(m_LeftSplitView, window);
+            world->GetComponent<se::ui::components::SplitViewComponent>(m_LeftSplitView)->entity2 = window;
+            world->GetComponent<se::ui::components::RectTransformComponent>(m_LeftSplitView)->needsLayout = true;
+            return;
+        }
+        world->RemoveChild(m_LeftSplitView, viewport);
         m_ViewportSplitView = se::ui::util::AddSplitView(m_EditorScene,
             viewport,
             window,
@@ -350,11 +362,20 @@ namespace se::editor
 
         auto* world = Application::Get()->GetWorld();
         const ecs::Id viewport = m_ViewportWindow->GetWindow();
-        world->RemoveChild(m_ViewportSplitView, viewport);
-        world->RemoveChild(m_ViewportSplitView, m_ViewportDocument);
-        world->RemoveChild(m_LeftSplitView, m_ViewportSplitView);
-        world->DestroyEntity(m_ViewportSplitView);
-        world->AddChild(m_LeftSplitView, viewport);
+        if (m_ViewportHidden)
+        {
+            m_ViewportHidden = false;
+            world->RemoveChild(m_LeftSplitView, m_ViewportDocument);
+            world->GetComponent<se::ui::components::WidgetComponent>(viewport)->visibility = se::ui::Visibility::Visible;
+        }
+        else
+        {
+            world->RemoveChild(m_ViewportSplitView, viewport);
+            world->RemoveChild(m_ViewportSplitView, m_ViewportDocument);
+            world->RemoveChild(m_LeftSplitView, m_ViewportSplitView);
+            world->DestroyEntity(m_ViewportSplitView);
+            world->AddChild(m_LeftSplitView, viewport);
+        }
         world->GetComponent<se::ui::components::SplitViewComponent>(m_LeftSplitView)->entity2 = viewport;
         world->GetComponent<se::ui::components::RectTransformComponent>(m_LeftSplitView)->needsLayout = true;
         m_ViewportSplitView = ecs::InvalidEntity;

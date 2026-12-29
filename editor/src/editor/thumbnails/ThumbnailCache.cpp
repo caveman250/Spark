@@ -1,5 +1,6 @@
 #include "ThumbnailCache.h"
 
+#include "editor/ui/util/ShaderGraphViewUtil.h"
 #include "engine/asset/AssetManager.h"
 #include "engine/asset/binary/Database.h"
 #include "engine/asset/shader/GraphShader.h"
@@ -12,8 +13,9 @@
 
 namespace se::editor::thumbnails
 {
-    static constexpr uint32_t ThumbnailFileVersion = 1;
+    static constexpr uint32_t ThumbnailFileVersion = 2;
     static constexpr int MaxDiskLoadsPerFrame = 8;
+    static const math::IntVec2 ThumbnailSize = { 256, 256 };
 
     static std::string GetCachePath(const std::string& assetPath)
     {
@@ -184,7 +186,11 @@ namespace se::editor::thumbnails
         }
         if (type == asset::GraphShader::GetReflection())
         {
-            return render::preview::CreateMaterialPreviewScene(render::preview::CreateShaderPreviewInstance(assetManager->GetAsset<asset::Shader>(path)));
+            const auto shader = std::static_pointer_cast<asset::GraphShader>(assetManager->GetAsset<asset::Shader>(path));
+            se::ui::components::NodeGraphComponent view = {};
+            view.font = "/engine_assets/fonts/CascadiaCode.sass";
+            ui::util::BuildShaderGraphView(shader->m_Graph, view);
+            return render::preview::CreateNodeGraphPreviewScene(view, ThumbnailSize);
         }
         if (type == render::Material::GetReflection())
         {

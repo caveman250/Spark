@@ -46,11 +46,11 @@ namespace se::editor::modes
 
     std::optional<render::preview::PreviewScene> MaterialEditorMode::CreateScene()
     {
-        m_PreviewDirty = false;
         if (IsShaderAsset())
         {
-            m_ShaderPreview = render::preview::CreateShaderPreviewInstance(std::static_pointer_cast<asset::Shader>(m_Asset));
+            return std::nullopt;
         }
+
         const auto material = GetMaterial();
         m_MaterialPath = material ? material->m_Path : std::string{};
         if (!material || !HasShaders(material->GetVertShaders()) || !HasShaders(material->GetFragShaders()))
@@ -58,15 +58,9 @@ namespace se::editor::modes
             return std::nullopt;
         }
 
-        std::shared_ptr<render::MaterialInstance> preview = m_ShaderPreview;
-        if (m_Asset->GetReflectType() == render::MaterialInstance::GetReflection())
-        {
-            preview = std::make_shared<render::MaterialInstance>(*std::static_pointer_cast<render::MaterialInstance>(m_Asset));
-        }
-        else if (!preview)
-        {
-            preview = std::make_shared<render::MaterialInstance>(asset::AssetReference<render::Material>(m_MaterialPath));
-        }
+        const auto preview = m_Asset->GetReflectType() == render::MaterialInstance::GetReflection()
+            ? std::make_shared<render::MaterialInstance>(*std::static_pointer_cast<render::MaterialInstance>(m_Asset))
+            : std::make_shared<render::MaterialInstance>(asset::AssetReference<render::Material>(m_MaterialPath));
         auto scene = render::preview::CreateMaterialPreviewScene(preview);
         if (scene)
         {
@@ -94,12 +88,12 @@ namespace se::editor::modes
     std::optional<ui::AssetOutlineItem> MaterialEditorMode::CreateOutline()
     {
         const auto closeShader = [this]() { m_CloseRequested = true; };
-        ui::AssetOutlineItem root = { .name = m_Asset->GetName(), .onSelected = closeShader };
-        if (IsShaderAsset())
+        ui::AssetOutlineItem root = { .name = m_Asset->GetName() };
+        if (!IsShaderAsset())
         {
-            root.onSelected = [this]() { m_RequestedShader = m_Asset->m_Path; };
+            root.onSelected = closeShader;
         }
-        else if (const auto material = GetMaterial())
+        if (const auto material = GetMaterial())
         {
             root.children.push_back(CreateShaderItem("Vertex Shaders", material->GetVertShaders()));
             root.children.push_back(CreateShaderItem("Fragment Shaders", material->GetFragShaders()));
@@ -216,7 +210,9 @@ namespace se::editor::modes
         if (!m_ShaderWindow)
         {
             const auto onSave = [this]() { m_SaveRequested = true; };
-            const auto onClose = [this]() { m_CloseRequested = true; };
+            const std::function<void()> onClose = IsShaderAsset()
+                ? std::function<void()>([this]() { RequestExit(); })
+                : std::function<void()>([this]() { m_CloseRequested = true; });
             if (isGraph)
             {
                 m_ShaderWindow = std::make_unique<ui::GraphShaderEditorWindow>(m_Editor, onSave, onClose);
@@ -227,7 +223,7 @@ namespace se::editor::modes
             }
             m_WindowIsGraph = isGraph;
             m_ShaderWindow->ConstructUI();
-            m_Editor->ShowViewportDocument(m_ShaderWindow->GetWindow());
+            m_Editor->ShowViewportDocument(m_ShaderWindow->GetWindow(), !IsShaderAsset());
         }
         m_OpenShader = shaderPath;
         m_ShaderWindow->Open(document.text);
@@ -265,26 +261,31 @@ namespace se::editor::modes
     {
         StoreShaderText();
 
-        if (const auto material = GetMaterial())
+        std::vector<asset::AssetReference<asset::Shader>> shaders = {};
+        if (IsShaderAsset())
         {
-            for (const auto* shaders : { &material->GetVertShaders(), &material->GetFragShaders() })
-            {
-                for (const auto& shader : *shaders)
-                {
-                    const auto document = s_Documents.find(shader.GetAssetPath());
-                    if (document == s_Documents.end() || document->second.text == document->second.savedText)
-                    {
-                        continue;
-                    }
+            shaders.emplace_back(m_Asset->m_Path);
+        }
+        else if (const auto material = GetMaterial())
+        {
+            shaders = material->GetVertShaders();
+            shaders.insert(shaders.end(), material->GetFragShaders().begin(), material->GetFragShaders().end());
+        }
 
-                    io::VFS::Get().WriteText(document->second.sourcePath, document->second.text);
-                    document->second.savedText = document->second.text;
-                    document->second.error = SaveShader(document->first, document->second);
-                    if (!document->second.error.empty())
-                    {
-                        debug::Log::Error("Shader {} was saved but did not compile: {}", document->second.sourcePath, document->second.error);
-                    }
-                }
+        for (const auto& shader : shaders)
+        {
+            const auto document = s_Documents.find(shader.GetAssetPath());
+            if (document == s_Documents.end() || document->second.text == document->second.savedText)
+            {
+                continue;
+            }
+
+            io::VFS::Get().WriteText(document->second.sourcePath, document->second.text);
+            document->second.savedText = document->second.text;
+            document->second.error = SaveShader(document->first, document->second);
+            if (!document->second.error.empty())
+            {
+                debug::Log::Error("Shader {} was saved but did not compile: {}", document->second.sourcePath, document->second.error);
             }
         }
 
@@ -328,18 +329,13 @@ namespace se::editor::modes
             return "The shader has no main function";
         }
 
-        auto desc = GetMaterial()->CreateDesc();
-        std::ranges::replace(desc.vertShaders, shader, candidate);
-        std::ranges::replace(desc.fragShaders, shader, candidate);
-
-        if (IsShaderAsset() && !render::preview::IsShaderPreviewLit(*candidate))
-        {
-            desc.fragShaders.resize(1);
-        }
-
         auto* renderer = render::Renderer::Get<render::Renderer>();
-        if (!IsShaderAsset() || m_PreviewVertexBuffer)
+        if (!IsShaderAsset())
         {
+            auto desc = GetMaterial()->CreateDesc();
+            std::ranges::replace(desc.vertShaders, shader, candidate);
+            std::ranges::replace(desc.fragShaders, shader, candidate);
+
             error = renderer->ValidateMaterial(desc, m_PreviewVertexBuffer);
             if (!error.empty())
             {
@@ -359,14 +355,13 @@ namespace se::editor::modes
         {
             m_Editor->GetThumbnailCache().Invalidate(shaderPath);
         }
-        m_PreviewDirty = IsShaderAsset();
         return {};
     }
 
     bool MaterialEditorMode::NeedsRebuild() const
     {
         const auto material = GetMaterial();
-        return m_PreviewDirty || m_MaterialPath != (material ? material->m_Path : std::string{});
+        return m_MaterialPath != (material ? material->m_Path : std::string{});
     }
 
     math::Vec3 MaterialEditorMode::GetCameraRot() const
@@ -383,7 +378,7 @@ namespace se::editor::modes
     {
         if (IsShaderAsset())
         {
-            return m_ShaderPreview ? m_ShaderPreview->GetMaterial() : nullptr;
+            return nullptr;
         }
         if (m_Asset->GetReflectType() == render::MaterialInstance::GetReflection())
         {
