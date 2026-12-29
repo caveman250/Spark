@@ -54,6 +54,7 @@ namespace se::editor::modes
         bool CanEditShaders() const;
         void SetShaderLists(const ShaderLists& lists);
         void RemoveShader(asset::ShaderType type, size_t index);
+        void MoveShader(asset::ShaderType type, size_t from, size_t to);
         void OpenShaderPicker(asset::ShaderType type);
         void UpdateShaderPicker();
         void ApplyShaderLists();

@@ -126,6 +126,7 @@ namespace se::editor::modes
         if (CanEditShaders())
         {
             item.contextOptions = { { "Add Shader", [this, type]() { m_PickerRequest = type; } } };
+            item.onChildMoved = [this, type](const size_t from, const size_t to) { MoveShader(type, from, to); };
         }
         for (size_t i = 0; i < shaders.size(); ++i)
         {
@@ -182,6 +183,25 @@ namespace se::editor::modes
             shaders.erase(shaders.begin() + static_cast<std::ptrdiff_t>(index));
             SetShaderLists(lists);
         }
+    }
+
+    void MaterialEditorMode::MoveShader(const asset::ShaderType type, const size_t from, size_t to)
+    {
+        auto lists = GetShaderLists(*GetMaterial());
+        auto& shaders = type == asset::ShaderType::Vertex ? lists.vert : lists.frag;
+        if (to > from)
+        {
+            --to;
+        }
+        if (from >= shaders.size() || to >= shaders.size() || from == to)
+        {
+            return;
+        }
+
+        const auto shader = shaders[from];
+        shaders.erase(shaders.begin() + static_cast<std::ptrdiff_t>(from));
+        shaders.insert(shaders.begin() + static_cast<std::ptrdiff_t>(to), shader);
+        SetShaderLists(lists);
     }
 
     void MaterialEditorMode::OpenShaderPicker(const asset::ShaderType type)
