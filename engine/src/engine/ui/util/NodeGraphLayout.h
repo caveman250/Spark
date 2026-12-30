@@ -14,7 +14,7 @@ namespace se::ui::util
         static constexpr float MinHeight = 110.f;
         static constexpr float Padding = 40.f;
         static constexpr float StartLeft = 10.f;
-        static constexpr float ContentTop = 12.f;
+        static constexpr float ContentTop = 22.f;
         static constexpr float StartTop = 32.f;
         static constexpr float StartWidth = 80.f;
         static constexpr float StartHeight = 30.f;

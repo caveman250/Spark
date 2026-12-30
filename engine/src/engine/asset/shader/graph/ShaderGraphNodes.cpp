@@ -85,6 +85,23 @@ namespace se::asset::shader::graph
         return index < node.ports.size() ? node.ports[index] : std::string{};
     }
 
+    std::string GetDefaultLocalValue(const std::string& type)
+    {
+        static const std::map<std::string, std::string> defaults = {
+            { "float", "0.0" },
+            { "int", "0" },
+            { "vec2", "vec2(0.0, 0.0)" },
+            { "vec3", "vec3(0.0, 0.0, 0.0)" },
+            { "vec4", "vec4(0.0, 0.0, 0.0, 0.0)" },
+            { "ivec2", "ivec2(0, 0)" },
+            { "ivec3", "ivec3(0, 0, 0)" },
+            { "ivec4", "ivec4(0, 0, 0, 0)" },
+            { "mat3", "mat3(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)" }
+        };
+        const auto it = defaults.find(type);
+        return it == defaults.end() ? std::string{} : it->second;
+    }
+
     bool HasStatements(const ShaderGraph& graph)
     {
         return std::ranges::any_of(graph.nodes, [](const ShaderGraphNode& node)
@@ -95,7 +112,6 @@ namespace se::asset::shader::graph
             }
             switch (node.kind)
             {
-                case Kind::Declare:
                 case Kind::Assign:
                 case Kind::If:
                 case Kind::For:
@@ -144,10 +160,10 @@ namespace se::asset::shader::graph
             case Kind::FunctionEntry:
             case Kind::Setting:
             case Kind::Variable: return {};
-            case Kind::Declare: return { "in", "value" };
-            case Kind::Assign: return { "in", "target", "value" };
+            case Kind::Assign:
+                return node.ports.empty() ? std::vector<std::string>{ "in", "target", "value" } : std::vector<std::string>{ "in", "value" };
             case Kind::If: return { "in", "condition" };
-            case Kind::For: return { "in", "start", "condition", "step" };
+            case Kind::For: return { "in", "start", "end", "step" };
             case Kind::Return:
             case Kind::Evaluate: return { "in", "value" };
             case Kind::Scope: return { "in" };
@@ -196,7 +212,6 @@ namespace se::asset::shader::graph
                 }
                 return pins;
             }
-            case Kind::Declare:
             case Kind::Assign:
             case Kind::Return:
             case Kind::Evaluate: return { "then" };
@@ -236,11 +251,7 @@ namespace se::asset::shader::graph
                     continue;
                 }
                 const auto* target = find(link.toNode);
-                if (target && target->kind == Kind::For && link.toPin != "start")
-                {
-                    add(target->name);
-                }
-                else if (target && GetSectionPins(*target).empty() && consumers.insert(target->id).second)
+                if (target && GetSectionPins(*target).empty() && consumers.insert(target->id).second)
                 {
                     pending.push_back(target->id);
                 }
@@ -251,21 +262,17 @@ namespace se::asset::shader::graph
         std::string section = node.section;
         for (size_t depth = 0; depth <= graph.nodes.size(); ++depth)
         {
-            for (const auto& other : graph.nodes)
+            for (const auto& local : graph.locals)
             {
-                if (other.kind == Kind::Declare && other.function == node.function && other.parent == parent && other.section == section)
+                if (local.function == node.function && local.parent == parent && local.section == section)
                 {
-                    add(other.name);
+                    add(local.name);
                 }
             }
             const auto* container = parent != 0 ? find(parent) : nullptr;
             if (!container)
             {
                 break;
-            }
-            if (container->kind == Kind::For)
-            {
-                add(container->name);
             }
             parent = container->parent;
             section = container->section;
@@ -288,6 +295,113 @@ namespace se::asset::shader::graph
         return ret;
     }
 
+    std::vector<std::string> GetAssignableVariables(const ShaderGraph& graph, const ShaderGraphNode& node)
+    {
+        auto ret = GetVisibleVariables(graph, node);
+        std::erase_if(ret, [&graph](const std::string& name)
+        {
+            return std::ranges::any_of(graph.constants, [&name](const auto& other) { return other.name == name; });
+        });
+        return ret;
+    }
+
+    static const ShaderGraphNode* FindTargetSource(const ShaderGraph& graph, const int node)
+    {
+        int id = node;
+        std::string pin = "target";
+        for (size_t i = 0; i <= graph.nodes.size(); ++i)
+        {
+            const auto link = std::ranges::find_if(graph.links, [id, &pin](const ShaderGraphLink& other)
+            {
+                return other.toNode == id && other.toPin == pin;
+            });
+            if (link == graph.links.end())
+            {
+                return nullptr;
+            }
+            const auto source = std::ranges::find(graph.nodes, link->fromNode, &ShaderGraphNode::id);
+            if (source == graph.nodes.end() || source->kind != Kind::Reroute)
+            {
+                return source == graph.nodes.end() ? nullptr : &*source;
+            }
+            id = source->id;
+            pin = "value";
+        }
+        return nullptr;
+    }
+
+    bool CanSelectAssignTarget(const ShaderGraph& graph, const ShaderGraphNode& node)
+    {
+        const auto* source = FindTargetSource(graph, node.id);
+        return node.kind == Kind::Assign && (!node.ports.empty() || !source || source->kind == Kind::Variable);
+    }
+
+    std::string GetAssignedVariable(const ShaderGraph& graph, const ShaderGraphNode& node)
+    {
+        if (!node.ports.empty())
+        {
+            return node.ports[0];
+        }
+        const auto* source = FindTargetSource(graph, node.id);
+        return source && source->kind == Kind::Variable ? source->name : std::string{};
+    }
+
+    void SetAssignedVariable(ShaderGraph& graph, const int node, const std::string& name)
+    {
+        const auto target = std::ranges::find(graph.nodes, node, &ShaderGraphNode::id);
+        if (target == graph.nodes.end() || name.empty())
+        {
+            return;
+        }
+        target->ports = { name };
+
+        int id = node;
+        std::string pin = "target";
+        while (true)
+        {
+            const auto link = std::ranges::find_if(graph.links, [id, &pin](const ShaderGraphLink& other)
+            {
+                return other.toNode == id && other.toPin == pin;
+            });
+            if (link == graph.links.end())
+            {
+                return;
+            }
+            id = link->fromNode;
+            pin = "value";
+            graph.links.erase(link);
+
+            const auto source = std::ranges::find(graph.nodes, id, &ShaderGraphNode::id);
+            const bool used = std::ranges::any_of(graph.links, [id](const ShaderGraphLink& other) { return other.fromNode == id; });
+            if (used || source == graph.nodes.end() || (source->kind != Kind::Variable && source->kind != Kind::Reroute))
+            {
+                return;
+            }
+            const bool reroute = source->kind == Kind::Reroute;
+            if (!reroute)
+            {
+                graph.nodes.erase(source);
+                return;
+            }
+            const auto next = std::ranges::find_if(graph.links, [id](const ShaderGraphLink& other) { return other.toNode == id; });
+            const int upstream = next == graph.links.end() ? 0 : next->fromNode;
+            std::erase_if(graph.nodes, [id](const ShaderGraphNode& other) { return other.id == id; });
+            if (upstream == 0)
+            {
+                return;
+            }
+            graph.links.erase(next);
+            id = upstream;
+            const auto variable = std::ranges::find(graph.nodes, id, &ShaderGraphNode::id);
+            if (variable != graph.nodes.end() && variable->kind == Kind::Variable &&
+                std::ranges::none_of(graph.links, [id](const ShaderGraphLink& other) { return other.fromNode == id; }))
+            {
+                graph.nodes.erase(variable);
+            }
+            return;
+        }
+    }
+
     std::vector<std::string> GetSectionPins(const ShaderGraphNode& node)
     {
         switch (node.kind)
@@ -297,6 +411,11 @@ namespace se::asset::shader::graph
             case Kind::Scope: return { "body" };
             default: return {};
         }
+    }
+
+    std::vector<std::string> GetSectionDataPins(const ShaderGraphNode& node)
+    {
+        return node.kind == Kind::For ? std::vector<std::string>{ "index" } : std::vector<std::string>{};
     }
 
     std::string GetSectionLabel(const std::string& pin)
@@ -315,14 +434,12 @@ namespace se::asset::shader::graph
             case Kind::TextureSample: return "Texture Sample " + node.name;
             case Kind::Split: return "Split";
             case Kind::Combine: return "Make " + node.name;
-            case Kind::Matrix: return "Matrix " + node.name;
             case Kind::Setting: return "Setting " + node.name;
             case Kind::TextureCompare: return "Texture Compare " + node.name;
             case Kind::FunctionEntry: return "Function " + node.name;
-            case Kind::Declare: return "Local " + node.name;
-            case Kind::Assign: return "Assign " + node.name;
+            case Kind::Assign: return node.ports.empty() ? "Assign " + node.name : "Set " + node.ports[0] + " " + node.name;
             case Kind::If: return "If";
-            case Kind::For: return "For " + node.name;
+            case Kind::For: return "For";
             case Kind::Return: return "Return";
             case Kind::Scope: return "Scope";
             case Kind::Evaluate: return "Evaluate";
@@ -376,10 +493,8 @@ namespace se::asset::shader::graph
                          { "flags", GetNodePort(node, 1) } };
             case Kind::FunctionEntry:
                 return { { "name", node.name }, { "returns", GetNodePort(node, 0) } };
-            case Kind::Declare:
-                return { { "type", GetNodePort(node, 0) }, { "name", node.name }, { "flags", GetNodePort(node, 1) } };
             case Kind::Assign: return { { "op", node.name } };
-            case Kind::For: return { { "type", GetNodePort(node, 0) }, { "name", node.name }, { "step op", GetNodePort(node, 1) } };
+            case Kind::For: return { { "compare", GetNodePort(node, 2) }, { "step op", GetNodePort(node, 1) } };
             case Kind::Variable:
             case Kind::Member: return { { "name", node.name } };
             case Kind::Call: return { { "name", node.name }, { "args", Join(node.ports, 0) } };
@@ -413,15 +528,8 @@ namespace se::asset::shader::graph
                 if (field == 0) node.name = text;
                 else setPort(0);
                 break;
-            case Kind::Declare:
-                if (field == 0) setPort(0);
-                else if (field == 1) node.name = text;
-                else setPort(1);
-                break;
             case Kind::For:
-                if (field == 0) setPort(0);
-                else if (field == 1) node.name = text;
-                else setPort(1);
+                setPort(field == 0 ? 2 : 1);
                 break;
             case Kind::Call:
                 if (field == 0) node.name = text;
@@ -505,9 +613,13 @@ namespace se::asset::shader::graph
 
         FindShaderGraphNode(graph, entry)->ports = { "VertexPos", "VertexUV", "VertexNormal" };
         FindShaderGraphNode(graph, output)->ports = { "FinalVertexPos", "FragmentUV", "FragmentNormal", "FragmentWorldPos" };
-        const int proj = AddShaderGraphNode(graph, Kind::Matrix, "proj", { 20.f, 170.f });
-        const int view = AddShaderGraphNode(graph, Kind::Matrix, "view", { 20.f, 240.f });
-        const int model = AddShaderGraphNode(graph, Kind::Matrix, "model", { 20.f, 310.f });
+        const int proj = AddShaderGraphNode(graph, Kind::Uniform, "proj", { 20.f, 170.f });
+        const int view = AddShaderGraphNode(graph, Kind::Uniform, "view", { 20.f, 240.f });
+        const int model = AddShaderGraphNode(graph, Kind::Uniform, "model", { 20.f, 310.f });
+        for (const int matrix : { proj, view, model })
+        {
+            FindShaderGraphNode(graph, matrix)->ports = { "mat4", "internal" };
+        }
         const int projView = AddShaderGraphNode(graph, Kind::Operator, "*", { 170.f, 170.f });
         const int mvp = AddShaderGraphNode(graph, Kind::Operator, "*", { 320.f, 200.f });
         const int position = AddShaderGraphNode(graph, Kind::Operator, "*", { 470.f, 70.f });

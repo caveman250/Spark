@@ -12,7 +12,6 @@
 #include "engine/ui/components/WidgetComponent.h"
 #include "engine/ui/util/ContextMenuUtil.h"
 
-#include <sstream>
 
 namespace se::editor::ui
 {
@@ -111,6 +110,66 @@ namespace se::editor::ui
         });
     }
 
+    std::vector<util::ShaderDeclaration> GraphShaderEditorWindow::GetDeclarations() const
+    {
+        return util::GetShaderDeclarations(m_Graph);
+    }
+
+    void GraphShaderEditorWindow::AddDeclaration(const bool setting)
+    {
+        Modify([setting](graph::ShaderGraph& shaderGraph)
+        {
+            util::AddShaderDeclaration(shaderGraph, setting);
+        });
+    }
+
+    void GraphShaderEditorWindow::SetDeclaration(const bool setting, const std::string& name, const util::DeclarationField field,
+                                                 const std::string& value)
+    {
+        Modify([&](graph::ShaderGraph& shaderGraph)
+        {
+            util::SetShaderDeclaration(shaderGraph, setting, name, field, value);
+        });
+    }
+
+    void GraphShaderEditorWindow::RemoveDeclaration(const bool setting, const std::string& name)
+    {
+        Modify([&](graph::ShaderGraph& shaderGraph)
+        {
+            util::RemoveShaderDeclaration(shaderGraph, setting, name);
+        });
+    }
+
+    std::vector<util::LocalScope> GraphShaderEditorWindow::GetLocalScopes() const
+    {
+        const auto* view = Application::Get()->GetWorld()->GetComponent<NodeGraphComponent>(m_NodeGraph);
+        return util::GetLocalScopes(m_Graph, m_Function, view ? view->selected : -1);
+    }
+
+    void GraphShaderEditorWindow::AddLocal(const int container, const std::string& section)
+    {
+        Modify([&](graph::ShaderGraph& shaderGraph)
+        {
+            util::AddLocalVariable(shaderGraph, m_Function, container, section);
+        });
+    }
+
+    void GraphShaderEditorWindow::SetLocal(const int local, const util::LocalField field, const std::string& text)
+    {
+        Modify([&](graph::ShaderGraph& shaderGraph)
+        {
+            util::SetLocalVariable(shaderGraph, local, field, text);
+        });
+    }
+
+    void GraphShaderEditorWindow::RemoveLocal(const int local)
+    {
+        Modify([local](graph::ShaderGraph& shaderGraph)
+        {
+            util::RemoveLocalVariable(shaderGraph, local);
+        });
+    }
+
     std::vector<std::string> GraphShaderEditorWindow::GetFunctionNames() const
     {
         std::vector<std::string> names = {};
@@ -167,6 +226,13 @@ namespace se::editor::ui
                 if ((node.kind == Kind::FunctionEntry || node.kind == Kind::Call) && node.name == name)
                 {
                     node.name = newName;
+                }
+            }
+            for (auto& local : shaderGraph.locals)
+            {
+                if (local.function == name)
+                {
+                    local.function = newName;
                 }
             }
         });
@@ -351,6 +417,7 @@ namespace se::editor::ui
     {
         const auto before = *GetText();
         change(m_Graph);
+        util::PruneLocalVariables(m_Graph);
         m_Text.reset();
         if (before != *GetText())
         {
@@ -414,6 +481,15 @@ namespace se::editor::ui
             Modify([&](graph::ShaderGraph& shaderGraph)
             {
                 const int id = AddNode(shaderGraph, kind, name, position);
+                util::UseFirstDeclaration(shaderGraph, id);
+                if (kind == Kind::Assign)
+                {
+                    const auto assignable = graph::GetAssignableVariables(shaderGraph, *graph::FindShaderGraphNode(shaderGraph, id));
+                    if (!assignable.empty())
+                    {
+                        graph::SetAssignedVariable(shaderGraph, id, assignable.front());
+                    }
+                }
                 if (kind == Kind::Variable && name == "value")
                 {
                     auto* node = graph::FindShaderGraphNode(shaderGraph, id);
@@ -461,7 +537,7 @@ namespace se::editor::ui
         {
             for (const auto* matrix : { "model", "view", "proj", "inverseModel" })
             {
-                inputs.emplace_back(std::string("Matrix ") + matrix, AddNodeOption(Kind::Matrix, matrix, position));
+                inputs.emplace_back(std::string("Uniform ") + matrix, add(Kind::Uniform, matrix, { "mat4", "internal" }));
             }
         }
 
@@ -506,10 +582,9 @@ namespace se::editor::ui
         };
 
         const Menu statements = {
-            { "Local Variable", add(Kind::Declare, "value", { "float", "" }) },
             { "Assign", AddNodeOption(Kind::Assign, "=", position) },
             { "If", AddNodeOption(Kind::If, "", position) },
-            { "For", add(Kind::For, "i", { "int", "+=" }) },
+            { "For", add(Kind::For, "i", { "int", "+=", "<" }) },
             { "Return", AddNodeOption(Kind::Return, "", position) },
             { "Scope", AddNodeOption(Kind::Scope, "", position) },
             { "Evaluate", AddNodeOption(Kind::Evaluate, "", position) }
@@ -608,16 +683,7 @@ namespace se::editor::ui
                 return;
             }
 
-            std::string spaced = text;
-            std::ranges::replace(spaced, ',', ' ');
-            std::istringstream stream(spaced);
-            float values[] = { node->value.x, node->value.y, node->value.z, node->value.w };
-            float value = 0.f;
-            for (int i = 0; i < 4 && stream >> value; ++i)
-            {
-                values[i] = value;
-            }
-            node->value = { values[0], values[1], values[2], values[3] };
+            util::SetShaderConstantValue(*node, text);
         });
     }
 
@@ -694,9 +760,36 @@ namespace se::editor::ui
                 RenameFunction(std::string(node->name), values.fields[i]);
                 continue;
             }
+            const bool assignTarget = node->kind == Kind::Assign && properties.labels[i] == "variable";
+            const bool afterTarget = node->kind == Kind::Assign && properties.labels.front() == "variable";
             Modify([&](graph::ShaderGraph& shaderGraph)
             {
-                graph::SetNodeField(*graph::FindShaderGraphNode(shaderGraph, nodeId), static_cast<int>(i), values.fields[i]);
+                if (assignTarget)
+                {
+                    graph::SetAssignedVariable(shaderGraph, nodeId, values.fields[i]);
+                    return;
+                }
+                const int field = static_cast<int>(i) - (afterTarget ? 1 : 0);
+                auto* target = graph::FindShaderGraphNode(shaderGraph, nodeId);
+                const bool named = target->kind == Kind::Uniform || target->kind == Kind::Setting ||
+                    target->kind == Kind::TextureSample || target->kind == Kind::TextureCompare;
+                if (named && properties.labels[i] == "name")
+                {
+                    util::SetNodeDeclaration(shaderGraph, nodeId, values.fields[i]);
+                    return;
+                }
+                graph::SetNodeField(*target, field, values.fields[i]);
+
+                const auto& label = properties.labels[i];
+                const bool setting = target->kind == Kind::Setting;
+                const bool declares = setting || target->kind == Kind::Uniform || target->kind == Kind::TextureSample ||
+                    target->kind == Kind::TextureCompare;
+                if (declares && (label == "type" || label == "flags" || label == "size"))
+                {
+                    const auto kind = label == "type" ? util::DeclarationField::Type
+                        : label == "flags" ? util::DeclarationField::Flags : util::DeclarationField::Size;
+                    util::SetShaderDeclaration(shaderGraph, setting, std::string(target->name), kind, values.fields[i]);
+                }
             });
         }
         if (values.parameters != properties.shown.parameters)

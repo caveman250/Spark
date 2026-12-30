@@ -182,7 +182,12 @@ namespace se::ui::util
             const float top = origin.y + std::round(NodeGraphContainer::StartTop * metrics.unit);
             const float startRight = left + std::round(NodeGraphContainer::StartWidth * metrics.unit);
             const float startBottom = top + std::round(NodeGraphContainer::StartHeight * metrics.unit);
+            const float dataBottom = startBottom + (i == 0 ? static_cast<float>(node.startOutputs.size()) * metrics.rowHeight : 0.f);
             canvas.rank = NodeGraphRank::Detail;
+            if (dataBottom > startBottom)
+            {
+                AddRect(canvas, { 0.2f, 0.2f, 0.22f, 1.f }, left, startBottom, startRight, dataBottom);
+            }
             AddRect(canvas, node.colour, left, top, startRight, startBottom);
             const auto& label = i < node.sectionLabels.size() ? node.sectionLabels[i] : node.sectionPins[i];
             AddText(canvas, graph, metrics, text, label, left + 9.f * metrics.unit, (top + startBottom) * 0.5f);
@@ -211,6 +216,16 @@ namespace se::ui::util
             {
                 canvas.rank = NodeGraphRank::Detail;
                 AddPin(canvas, pinColour, *pin, 6.f * metrics.unit);
+            }
+        }
+        for (const auto& data : node.startOutputs)
+        {
+            if (const auto pin = util::FindNodeGraphPin(graph, metrics, node.id, data, true))
+            {
+                canvas.rank = NodeGraphRank::Detail;
+                AddPin(canvas, pinColour, *pin, 6.f * metrics.unit);
+                const float width = static_cast<float>(data.size()) * metrics.advance;
+                AddText(canvas, graph, metrics, dim, data, pin->x - padding - width, pin->y);
             }
         }
         for (const bool output : { false, true })

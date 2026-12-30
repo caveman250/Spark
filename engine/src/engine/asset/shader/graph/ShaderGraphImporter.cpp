@@ -181,13 +181,6 @@ namespace se::asset::shader::graph
         ImportExpression Uniform(const std::string& name)
         {
             const auto& uniform = uniforms.at(name);
-            const bool matrix = graph.stage == ShaderType::Vertex && uniform.type == "mat4" && uniform.flags == "internal" &&
-                uniform.size.empty() && (name == "model" || name == "view" || name == "proj" || name == "inverseModel");
-            if (matrix)
-            {
-                return { Add(Kind::Matrix, name), "value" };
-            }
-
             ImportExpression index = {};
             const bool indexed = !uniform.size.empty() && Accept("[");
             if (indexed)
@@ -349,7 +342,7 @@ namespace se::asset::shader::graph
             return left;
         }
 
-        int Declare(const std::string& flags)
+        int Declare()
         {
             const std::string type = Take();
             const std::string name = Take();
@@ -360,8 +353,15 @@ namespace se::asset::shader::graph
                 value = Expression();
             }
             Expect(";");
-            const int id = Add(Kind::Declare, name, { type, flags });
+            const int id = AddDeclaration(type, name);
             Connect(value, id, "value");
+            return id;
+        }
+
+        int AddDeclaration(const std::string& type, const std::string& name)
+        {
+            const int id = Add(Kind::Assign, "=", { name });
+            graph.nodes.back().types = { "declare " + type };
             return id;
         }
 
@@ -415,17 +415,40 @@ namespace se::asset::shader::graph
                 Expect("=");
                 const auto start = Expression();
                 Expect(";");
-                const auto condition = Expression();
+                const size_t header = graph.nodes.size();
+                static const std::unordered_set<std::string> comparisons = { "<", "<=", ">", ">=" };
+                if (Peek() != name || !comparisons.contains(Peek(1)))
+                {
+                    error = std::format("A for loop condition must compare {} with a limit, such as {} < 4", name, name);
+                    return 0;
+                }
+                Take();
+                const std::string compare = Take();
+                const auto end = Expression();
                 Expect(";");
                 Expect(name);
                 const std::string op = Take();
                 const auto step = Expression();
                 Expect(")");
-                const int id = Add(Kind::For, name, { type, op });
+                const auto isIterator = [&name](const auto& node) { return node.kind == Kind::Variable && node.name == name; };
+                if (std::any_of(graph.nodes.begin() + static_cast<std::ptrdiff_t>(header), graph.nodes.end(), isIterator))
+                {
+                    error = std::format("A for loop limit and step cannot use the loop variable {}", name);
+                    return 0;
+                }
+                const int id = Add(Kind::For, name, { type, op, compare });
                 Connect(start, id, "start");
-                Connect(condition, id, "condition");
+                Connect(end, id, "end");
                 Connect(step, id, "step");
                 Block(id, "body");
+                for (auto& link : graph.links)
+                {
+                    if (link.fromNode > id && isIterator(graph.nodes[link.fromNode - 1]))
+                    {
+                        link.fromNode = id;
+                        link.fromPin = "index";
+                    }
+                }
                 return id;
             }
             if (Accept("return"))
@@ -448,11 +471,11 @@ namespace se::asset::shader::graph
             }
             if (Accept("const"))
             {
-                return Declare("const");
+                return Declare();
             }
             if (types.contains(Peek()) && Peek(1) != "(")
             {
-                return Declare("");
+                return Declare();
             }
 
             const auto target = Expression();
@@ -599,6 +622,16 @@ namespace se::asset::shader::graph
         }
     };
 
+    static bool IsDeclaration(const ShaderGraphNode& node)
+    {
+        return node.kind == Kind::Assign && !node.types.empty() && node.types.front().starts_with("declare ");
+    }
+
+    static std::string DeclaredType(const ShaderGraphNode& node)
+    {
+        return IsDeclaration(node) ? node.types.front().substr(std::string_view("declare ").size()) : std::string{};
+    }
+
     struct MainBuilder
     {
         Importer& importer;
@@ -689,7 +722,7 @@ namespace se::asset::shader::graph
                     Node(id).name = name;
                 }
             }
-            locals.push_back(importer.Add(Kind::Declare, name, { port.type, "" }));
+            locals.push_back(importer.AddDeclaration(port.type, name));
             return name;
         }
 
@@ -777,7 +810,8 @@ namespace se::asset::shader::graph
                 return false;
             }
             const auto first = std::ranges::find_if(statements, [this, &name](const int id) { return SubtreeReferences(id, name); });
-            if (first == statements.end() || Node(*first).kind != Kind::Assign || Node(*first).name != "=")
+            if (first == statements.end() || Node(*first).kind != Kind::Assign || Node(*first).name != "=" ||
+                IsDeclaration(Node(*first)))
             {
                 return false;
             }
@@ -881,7 +915,7 @@ namespace se::asset::shader::graph
 
             const bool dataflow = std::ranges::all_of(chain, [this](const int id)
             {
-                return Node(id).kind == Kind::Declare && Source(id, "value") != 0;
+                return IsDeclaration(Node(id)) && Source(id, "value") != 0;
             });
             if (dataflow)
             {
@@ -915,12 +949,12 @@ namespace se::asset::shader::graph
             });
             const int source = value->fromNode;
             const std::string pin = value->fromPin;
-            if (Node(declaration).ports.front() == "float" && Node(source).kind == Kind::Constant && Node(source).name == "int")
+            if (DeclaredType(Node(declaration)) == "float" && Node(source).kind == Kind::Constant && Node(source).name == "int")
             {
                 Node(source).name = "float";
             }
 
-            for (const int variable : Variables(Node(declaration).name, true))
+            for (const int variable : Variables(Node(declaration).ports.front(), true))
             {
                 for (auto& link : graph.links)
                 {
@@ -940,7 +974,7 @@ namespace se::asset::shader::graph
         {
             const auto isExpression = [](const Kind kind)
             {
-                return kind != Kind::Entry && kind != Kind::Output && kind != Kind::FunctionEntry && kind != Kind::Declare &&
+                return kind != Kind::Entry && kind != Kind::Output && kind != Kind::FunctionEntry &&
                     kind != Kind::Assign && kind != Kind::If && kind != Kind::For && kind != Kind::Return &&
                     kind != Kind::Scope && kind != Kind::Evaluate;
             };
@@ -1192,9 +1226,9 @@ namespace se::asset::shader::graph
                 case Kind::Combine: return node.name;
                 case Kind::Uniform:
                 case Kind::Setting: return GetNodePort(node, 0);
-                case Kind::Matrix: return "mat4";
                 case Kind::TextureSample: return value.pin == "rgba" ? "vec4" : value.pin == "rgb" ? "vec3" : "float";
                 case Kind::TextureCompare: return "float";
+                case Kind::For: return GetNodePort(node, 0);
                 case Kind::Split: return TypeOf(Source(node.id, "value")).starts_with("ivec") ? "int" : "float";
                 case Kind::Member:
                     return node.name.size() == 1 ? "float" : "vec" + std::to_string(node.name.size());
@@ -1207,10 +1241,13 @@ namespace se::asset::shader::graph
                     }
                     for (const auto& other : graph.nodes)
                     {
-                        if ((other.kind == Kind::Declare || other.kind == Kind::For) && other.name == node.name &&
-                            other.function == node.function)
+                        if (other.function != node.function)
                         {
-                            return GetNodePort(other, 0);
+                            continue;
+                        }
+                        if (IsDeclaration(other) && other.ports.front() == node.name)
+                        {
+                            return DeclaredType(other);
                         }
                     }
                     return PortType(node.name);
@@ -1482,6 +1519,10 @@ namespace se::asset::shader::graph
 
         ImportExpression Clone(const ImportExpression& value)
         {
+            if (Node(value.node).kind == Kind::For)
+            {
+                return value;
+            }
             ShaderGraphNode node = Node(value.node);
             node.id = static_cast<int>(graph.nodes.size()) + 1;
             graph.nodes.push_back(node);
@@ -1522,8 +1563,9 @@ namespace se::asset::shader::graph
                 if (Reads(value, Node(base.node).name))
                 {
                     const auto name = std::format("swizzle_{}", id);
-                    const int declare = Add(Kind::Declare, name, function);
-                    Node(declare).ports = { type, "" };
+                    const int declare = Add(Kind::Assign, "=", function);
+                    Node(declare).ports = { name };
+                    Node(declare).types = { "declare " + type };
                     for (auto& link : graph.links)
                     {
                         if (link.toNode == id && link.toPin == "in")
@@ -1572,6 +1614,97 @@ namespace se::asset::shader::graph
             }
         }
 
+        void ShareInputs()
+        {
+            std::set<int> written = {};
+            for (const auto& node : graph.nodes)
+            {
+                if (node.kind != Kind::Assign)
+                {
+                    continue;
+                }
+                for (int id = Source(node.id, "target").node; id != 0;)
+                {
+                    written.insert(id);
+                    id = Source(id, Node(id).kind == Kind::Index ? "array" : "value").node;
+                }
+            }
+
+            const auto isStatement = [](const Kind kind)
+            {
+                return kind == Kind::Assign || kind == Kind::If || kind == Kind::For || kind == Kind::Return || kind == Kind::Evaluate ||
+                    kind == Kind::Scope || kind == Kind::Output;
+            };
+            for (int root = 1, count = static_cast<int>(graph.nodes.size()); root <= count; ++root)
+            {
+                if (!isStatement(Node(root).kind))
+                {
+                    continue;
+                }
+
+                std::set<int> visited = { root };
+                std::vector<int> ordered = {};
+                std::function<void(int)> visit = [&](const int id)
+                {
+                    for (const auto& link : graph.links)
+                    {
+                        if (link.toNode == id && link.toPin != "in" && link.toPin != "target" &&
+                            !isStatement(Node(link.fromNode).kind) && visited.insert(link.fromNode).second)
+                        {
+                            visit(link.fromNode);
+                        }
+                    }
+                    ordered.push_back(id);
+                };
+                visit(root);
+
+                std::map<std::string, int> shared = {};
+                for (const int id : ordered)
+                {
+                    const auto& node = Node(id);
+                    const auto kind = node.kind;
+                    const bool input = kind == Kind::Variable || kind == Kind::Uniform || kind == Kind::Setting ||
+                        kind == Kind::Split || kind == Kind::Member || kind == Kind::Index;
+                    if (!input || written.contains(id))
+                    {
+                        continue;
+                    }
+
+                    std::set<std::string> inputs = {};
+                    for (const auto& link : graph.links)
+                    {
+                        if (link.toNode == id)
+                        {
+                            inputs.insert(std::format("{} {} {}", link.toPin, link.fromNode, link.fromPin));
+                        }
+                    }
+                    auto key = std::format("{} {} {}", static_cast<int>(kind), node.name, node.function);
+                    for (const auto& part : node.ports)
+                    {
+                        key += " " + part;
+                    }
+                    for (const auto& part : inputs)
+                    {
+                        key += " " + part;
+                    }
+
+                    const auto [existing, added] = shared.try_emplace(key, id);
+                    if (added)
+                    {
+                        continue;
+                    }
+                    for (auto& link : graph.links)
+                    {
+                        if (link.fromNode == id && visited.contains(link.toNode))
+                        {
+                            link.fromNode = existing->second;
+                        }
+                    }
+                    orphans.insert(id);
+                }
+            }
+        }
+
         void RemoveOrphans()
         {
             std::set<int> removed = {};
@@ -1582,7 +1715,8 @@ namespace se::asset::shader::graph
                 pending.pop_back();
                 const auto kind = Node(id).kind;
                 const bool expression = kind == Kind::Constant || kind == Kind::Member || kind == Kind::Split || kind == Kind::Combine ||
-                    kind == Kind::Operator || kind == Kind::Variable || kind == Kind::Call;
+                    kind == Kind::Operator || kind == Kind::Variable || kind == Kind::Call || kind == Kind::Uniform ||
+                    kind == Kind::Setting || kind == Kind::Index;
                 if (!expression || removed.contains(id) ||
                     std::ranges::any_of(graph.links, [id](const auto& link) { return link.fromNode == id; }))
                 {
@@ -1636,6 +1770,7 @@ namespace se::asset::shader::graph
             Members();
             Constructors();
             SwizzleAssignments();
+            ShareInputs();
             RemoveOrphans();
         }
     };
@@ -1660,42 +1795,49 @@ namespace se::asset::shader::graph
         return { size.x, size.y };
     }
 
-    static int ExpressionDepth(LayoutContext& context, const int id)
+    static void AssignLevels(LayoutContext& context, const int id, const size_t level, std::map<int, size_t>& levels)
     {
-        int depth = 0;
-        for (const auto& pin : GetInputPins(NodeAt(context, id), context.statements))
+        const auto [it, added] = levels.try_emplace(id, level);
+        if (!added && it->second >= level)
         {
-            if (const auto it = context.inputs.find({ id, pin }); pin != "in" && it != context.inputs.end())
-            {
-                depth = std::max(depth, ExpressionDepth(context, it->second) + 1);
-            }
+            return;
         }
-        return depth;
-    }
-
-    static void CollectColumnWidths(LayoutContext& context, const int id, const size_t level, std::vector<float>& widths)
-    {
-        widths.resize(std::max(widths.size(), level + 1), 0.f);
-        widths[level] = std::max(widths[level], EstimateSize(context.graph, NodeAt(context, id), context.statements).x);
+        it->second = level;
         for (const auto& pin : GetInputPins(NodeAt(context, id), context.statements))
         {
-            if (const auto it = context.inputs.find({ id, pin }); pin != "in" && it != context.inputs.end())
+            if (const auto input = context.inputs.find({ id, pin }); pin != "in" && input != context.inputs.end())
             {
-                CollectColumnWidths(context, it->second, level + 1, widths);
+                AssignLevels(context, input->second, level + 1, levels);
             }
         }
     }
 
-    static float PlaceExpression(LayoutContext& context, const int id, const size_t level, const std::vector<float>& columns, const float y)
+    static std::vector<float> ColumnWidths(LayoutContext& context, const std::map<int, size_t>& levels)
     {
+        std::vector<float> widths = {};
+        for (const auto& [id, level] : levels)
+        {
+            widths.resize(std::max(widths.size(), level + 1), 0.f);
+            widths[level] = std::max(widths[level], EstimateSize(context.graph, NodeAt(context, id), context.statements).x);
+        }
+        return widths;
+    }
+
+    static float PlaceExpression(LayoutContext& context, const int id, const std::map<int, size_t>& levels,
+                                 const std::vector<float>& columns, const float y, std::set<int>& placed)
+    {
+        if (!placed.insert(id).second)
+        {
+            return y;
+        }
         auto& node = NodeAt(context, id);
-        node.position = { columns[level], y };
+        node.position = { columns[levels.at(id)], y };
         float bottom = y;
         for (const auto& pin : GetInputPins(node, context.statements))
         {
             if (const auto it = context.inputs.find({ id, pin }); pin != "in" && it != context.inputs.end())
             {
-                bottom = PlaceExpression(context, it->second, level + 1, columns, bottom);
+                bottom = PlaceExpression(context, it->second, levels, columns, bottom, placed);
             }
         }
         return std::max(bottom, y + EstimateSize(context.graph, node, context.statements).y + RowSpacing);
@@ -1722,8 +1864,9 @@ namespace se::asset::shader::graph
                 LayoutChain(context, id, section, { start + ColumnSpacing, ui::util::NodeGraphContainer::ContentTop });
             }
 
-            std::vector<float> widths = {};
-            CollectColumnWidths(context, id, 0, widths);
+            std::map<int, size_t> levels = {};
+            AssignLevels(context, id, 0, levels);
+            const auto widths = ColumnWidths(context, levels);
             std::vector<float> columns(widths.size(), 0.f);
             float offset = x;
             for (size_t level = widths.size(); level-- > 1;)
@@ -1739,11 +1882,12 @@ namespace se::asset::shader::graph
             const float rows = static_cast<float>(GetInputPins(node, context.statements).size());
             const float inputsTop = sections.empty() ? size.y : ui::util::NodeGraphContainer::HeaderHeight + rows * 22.f;
             float expressionBottom = origin.y + inputsTop + RowSpacing;
+            std::set<int> placed = {};
             for (const auto& input : GetInputPins(node, context.statements))
             {
                 if (const auto it = context.inputs.find({ id, input }); input != "in" && it != context.inputs.end())
                 {
-                    expressionBottom = PlaceExpression(context, it->second, 1, columns, expressionBottom);
+                    expressionBottom = PlaceExpression(context, it->second, levels, columns, expressionBottom, placed);
                 }
             }
 
@@ -1856,6 +2000,48 @@ namespace se::asset::shader::graph
         }
     }
 
+    static void RenumberShaderGraph(ShaderGraph& graph)
+    {
+        std::map<int, int> ids = {};
+        for (auto& node : graph.nodes)
+        {
+            const int id = static_cast<int>(ids.size()) + 1;
+            ids[node.id] = id;
+            node.id = id;
+        }
+        for (auto& node : graph.nodes)
+        {
+            node.parent = node.parent != 0 ? ids[node.parent] : 0;
+        }
+        for (auto& local : graph.locals)
+        {
+            local.parent = local.parent != 0 ? ids[local.parent] : 0;
+        }
+        std::erase_if(graph.links, [&ids](const auto& link) { return !ids.contains(link.fromNode) || !ids.contains(link.toNode); });
+        for (auto& link : graph.links)
+        {
+            link.fromNode = ids[link.fromNode];
+            link.toNode = ids[link.toNode];
+        }
+    }
+
+    static void SelectAssignTargets(ShaderGraph& graph)
+    {
+        std::vector<std::pair<int, std::string>> targets = {};
+        for (const auto& node : graph.nodes)
+        {
+            if (node.kind == Kind::Assign && CanSelectAssignTarget(graph, node))
+            {
+                targets.emplace_back(node.id, GetAssignedVariable(graph, node));
+            }
+        }
+        for (const auto& [id, name] : targets)
+        {
+            SetAssignedVariable(graph, id, name);
+        }
+        RenumberShaderGraph(graph);
+    }
+
     static void AssignShaderGraphScopes(ShaderGraph& graph)
     {
         for (auto& node : graph.nodes)
@@ -1959,6 +2145,117 @@ namespace se::asset::shader::graph
         }
     }
 
+    static std::optional<std::string> LiteralValue(const ShaderGraphNode& node, const std::string& type)
+    {
+        const bool promoted = type == "float" && node.name == "int";
+        if (node.kind != Kind::Constant || (node.name != type && !promoted))
+        {
+            return std::nullopt;
+        }
+        if (type == "bool")
+        {
+            return node.value.x != 0.f ? "true" : "false";
+        }
+        if (type == "int")
+        {
+            return std::to_string(static_cast<int>(node.value.x));
+        }
+        const auto number = [](const float value)
+        {
+            const auto text = std::format("{}", value);
+            return text.find_first_of(".en") == std::string::npos ? text + ".0" : text;
+        };
+        if (type == "float")
+        {
+            return number(node.value.x);
+        }
+        const float values[] = { node.value.x, node.value.y, node.value.z, node.value.w };
+        const int size = type == "vec2" ? 2 : type == "vec3" ? 3 : 4;
+        std::string ret = type + "(" + number(values[0]);
+        for (int i = 1; i < size; ++i)
+        {
+            ret += ", " + number(values[i]);
+        }
+        return ret + ")";
+    }
+
+    static void RemoveStatement(ShaderGraph& graph, const int id)
+    {
+        const auto next = std::ranges::find_if(graph.links, [id](const auto& link)
+        {
+            return link.fromNode == id && link.fromPin == "then" && link.toPin == "in";
+        });
+        const int target = next == graph.links.end() ? 0 : next->toNode;
+        for (auto& link : graph.links)
+        {
+            if (target != 0 && link.toNode == id && link.toPin == "in")
+            {
+                link.toNode = target;
+            }
+        }
+        std::erase_if(graph.links, [id](const auto& link) { return link.fromNode == id || link.toNode == id; });
+    }
+
+    static void DeclareLocalVariables(ShaderGraph& graph)
+    {
+        std::set<int> removed = {};
+        for (auto& node : graph.nodes)
+        {
+            if (!IsDeclaration(node))
+            {
+                continue;
+            }
+            ShaderGraphLocal local = {};
+            local.id = static_cast<int>(graph.locals.size()) + 1;
+            local.type = DeclaredType(node);
+            local.name = node.ports.front();
+            local.value = GetDefaultLocalValue(local.type);
+            local.function = node.function;
+            local.parent = node.parent;
+            local.section = node.parent != 0 ? node.section : std::string{};
+            node.types.clear();
+
+            const auto link = std::ranges::find_if(graph.links, [&node](const auto& other)
+            {
+                return other.toNode == node.id && other.toPin == "value";
+            });
+            std::optional<std::string> literal = {};
+            int source = 0;
+            if (link != graph.links.end())
+            {
+                source = link->fromNode;
+                if (const auto* constant = FindShaderGraphNode(graph, source))
+                {
+                    literal = LiteralValue(*constant, local.type);
+                }
+            }
+            local.value = literal.value_or(local.value);
+            const bool assigns = link != graph.links.end() && !literal;
+            graph.locals.push_back(std::move(local));
+            if (assigns)
+            {
+                continue;
+            }
+            RemoveStatement(graph, node.id);
+            removed.insert(node.id);
+            if (source != 0 && std::ranges::none_of(graph.links, [source](const auto& other) { return other.fromNode == source; }))
+            {
+                removed.insert(source);
+            }
+        }
+
+        std::erase_if(graph.nodes, [&removed](const auto& node) { return removed.contains(node.id); });
+        if (!HasStatements(graph))
+        {
+            std::erase_if(graph.links, [&graph](const auto& link)
+            {
+                const auto* target = FindShaderGraphNode(graph, link.toNode);
+                return link.toPin == "in" && target && target->kind == Kind::Output;
+            });
+        }
+        RenumberShaderGraph(graph);
+    }
+
     static void LayoutGraph(ShaderGraph& graph)
     {
         LayoutContext context = { .graph = graph, .statements = HasStatements(graph) };
@@ -1968,7 +2265,8 @@ namespace se::asset::shader::graph
             {
                 context.next[{ link.fromNode, link.fromPin }] = link.toNode;
             }
-            else if (graph.nodes[link.fromNode - 1].kind != Kind::Entry && graph.nodes[link.fromNode - 1].kind != Kind::FunctionEntry)
+            else if (graph.nodes[link.fromNode - 1].kind != Kind::Entry && graph.nodes[link.fromNode - 1].kind != Kind::FunctionEntry &&
+                     graph.nodes[link.fromNode - 1].kind != Kind::For)
             {
                 context.inputs[{ link.toNode, link.toPin }] = link.fromNode;
             }
@@ -2017,8 +2315,9 @@ namespace se::asset::shader::graph
             {
                 continue;
             }
-            std::vector<float> widths = {};
-            CollectColumnWidths(context, node.id, 0, widths);
+            std::map<int, size_t> levels = {};
+            AssignLevels(context, node.id, 0, levels);
+            const auto widths = ColumnWidths(context, levels);
             std::vector<float> columns(widths.size(), 0.f);
             float offset = 20.f;
             for (size_t level = widths.size(); level-- > 0;)
@@ -2026,7 +2325,8 @@ namespace se::asset::shader::graph
                 columns[level] = offset;
                 offset += widths[level] + ColumnSpacing;
             }
-            y = PlaceExpression(context, node.id, 0, columns, y);
+            std::set<int> placed = {};
+            y = PlaceExpression(context, node.id, levels, columns, y, placed);
         }
     }
 
@@ -2066,7 +2366,9 @@ namespace se::asset::shader::graph
         }
         AssignShaderGraphFunctions(importer.graph);
         VectorCleanup{ .graph = importer.graph, .ports = importer.ports }.Run();
+        SelectAssignTargets(importer.graph);
         AssignShaderGraphScopes(importer.graph);
+        DeclareLocalVariables(importer.graph);
         LayoutGraph(importer.graph);
         RouteShaderGraphLinks(importer.graph);
         return std::move(importer.graph);
@@ -2110,18 +2412,7 @@ namespace se::asset::shader::graph
             return;
         }
 
-        std::map<int, int> ids = {};
-        for (auto& node : arranged.nodes)
-        {
-            ids[node.id] = static_cast<int>(ids.size()) + 1;
-            node.id = ids[node.id];
-        }
-        std::erase_if(arranged.links, [&ids](const auto& link) { return !ids.contains(link.fromNode) || !ids.contains(link.toNode); });
-        for (auto& link : arranged.links)
-        {
-            link.fromNode = ids[link.fromNode];
-            link.toNode = ids[link.toNode];
-        }
+        RenumberShaderGraph(arranged);
         AssignShaderGraphScopes(arranged);
         LayoutGraph(arranged);
         RouteShaderGraphLinks(arranged);

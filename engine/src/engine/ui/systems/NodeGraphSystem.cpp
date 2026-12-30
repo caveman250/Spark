@@ -81,6 +81,14 @@ namespace se::ui::systems
                     return { node->id, -1, section, true };
                 }
             }
+            for (const auto& data : node->startOutputs)
+            {
+                const auto pin = util::FindNodeGraphPin(graph, metrics, node->id, data, true);
+                if (pin && near(*pin))
+                {
+                    return { node->id, -1, data, true };
+                }
+            }
             for (const bool output : { false, true })
             {
                 const auto& pins = output ? node->outputs : node->inputs;
@@ -259,6 +267,10 @@ namespace se::ui::systems
         {
             return section ? to->parent == from->id && to->section == link.fromPin
                            : to->parent == from->parent && to->section == from->section;
+        }
+        if (std::ranges::contains(from->startOutputs, link.fromPin))
+        {
+            return from->id != to->id && util::IsNodeGraphWithin(graph, to->id, from->id);
         }
         return util::IsNodeGraphScopeVisible(graph, from->parent, from->section, to->id);
     }

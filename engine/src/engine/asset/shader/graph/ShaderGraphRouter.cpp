@@ -27,6 +27,7 @@ namespace se::asset::shader::graph
     static constexpr float LaneSpacing = 26.f;
     static constexpr float RiserSpacing = 18.f;
     static constexpr float DropSpacing = 14.f;
+    static constexpr float LoopLaneTop = 14.f;
 
     struct RouteRect
     {
@@ -352,11 +353,13 @@ namespace se::asset::shader::graph
         std::vector<RouteRect> rects = {};
         for (const auto& [key, start] : frames.starts)
         {
-            if (nodes.contains(key.first))
+            if (nodes.contains(key.first) && std::ranges::contains(GetSectionPins(*nodes.at(key.first)), key.second))
             {
+                const bool first = key.second == GetSectionPins(*nodes.at(key.first)).front();
+                const float data = first ? static_cast<float>(GetSectionDataPins(*nodes.at(key.first)).size()) * RowHeight : 0.f;
                 const float right = start.x;
                 const float top = start.y - Container::StartHeight * 0.5f;
-                bounds[-static_cast<int>(bounds.size()) - 1] = { right - Container::StartWidth, top, right, top + Container::StartHeight };
+                bounds[-static_cast<int>(bounds.size()) - 1] = { right - Container::StartWidth, top, right, top + Container::StartHeight + data };
             }
         }
         for (const auto& rect : bounds | std::views::values)
@@ -399,6 +402,24 @@ namespace se::asset::shader::graph
             math::Vec2 from = {};
             math::Vec2 to = {};
         };
+        const auto isLoopIndex = [&nodes](const ShaderGraphLink& link)
+        {
+            const auto from = nodes.find(link.fromNode);
+            return from != nodes.end() && std::ranges::contains(GetSectionDataPins(*from->second), link.fromPin);
+        };
+        std::map<std::pair<int, std::string>, int> uses = {};
+        for (const auto& link : graph.links)
+        {
+            if (isLoopIndex(link))
+            {
+                uses[{ link.fromNode, link.fromPin }]++;
+            }
+        }
+        const auto isBundled = [&](const ShaderGraphLink& link)
+        {
+            return isLong(link) || (isLoopIndex(link) && uses.at({ link.fromNode, link.fromPin }) > 1);
+        };
+
         std::vector<Wire> wires = {};
         for (size_t i = 0; i < graph.links.size(); ++i)
         {
@@ -411,7 +432,7 @@ namespace se::asset::shader::graph
             const auto to = pinPosition(link.toNode, link.toPin, false);
             const bool fromReroute = nodes[link.fromNode]->kind == Kind::Reroute;
             const bool toReroute = nodes[link.toNode]->kind == Kind::Reroute;
-            if (from && to && (isLong(link) || !IsCurveClear(*from, *to, fromReroute, toReroute, rects)))
+            if (from && to && (isBundled(link) || !IsCurveClear(*from, *to, fromReroute, toReroute, rects)))
             {
                 wires.push_back({ i, *from, *to });
             }
@@ -491,7 +512,7 @@ namespace se::asset::shader::graph
         for (const auto& wire : wires)
         {
             const auto& link = graph.links[wire.link];
-            if (!isLong(link))
+            if (!isBundled(link))
             {
                 continue;
             }
@@ -507,10 +528,19 @@ namespace se::asset::shader::graph
 
         std::set<size_t> routed = {};
         std::map<int, int> risers = {};
+        const auto isLoopTrunk = [&nodes](const Trunk& trunk)
+        {
+            return std::ranges::contains(GetSectionDataPins(*nodes.at(trunk.source.first)), trunk.source.second);
+        };
+        const size_t outer = trunks.size() - static_cast<size_t>(std::ranges::count_if(trunks, isLoopTrunk));
+        size_t stacked = 0;
         for (size_t i = 0; i < trunks.size(); ++i)
         {
             auto& trunk = trunks[i];
-            const float lane = laneTop - Clearance * 2.f - LaneSpacing * static_cast<float>(trunks.size() - 1 - i);
+            const float sectionTop = trunk.from.y - Container::StartTop - Container::StartHeight - RowHeight * 0.5f;
+            const float lane = isLoopTrunk(trunk)
+                ? sectionTop + LoopLaneTop
+                : laneTop - Clearance * 2.f - LaneSpacing * static_cast<float>(outer - 1 - stacked++);
             const float riser = trunk.from.x + Clearance + RiserSpacing * static_cast<float>(risers[trunk.source.first]++);
 
             const auto dropX = [&](const Wire& wire)
@@ -522,6 +552,7 @@ namespace se::asset::shader::graph
             };
             std::ranges::stable_sort(trunk.wires, {}, dropX);
 
+            consumer = graph.links[trunk.wires.front().link].toNode;
             auto tail = addReroute({ riser, lane }, trunk.source, trunk.source);
             float tailX = riser;
             for (const auto& wire : trunk.wires)
@@ -548,7 +579,7 @@ namespace se::asset::shader::graph
                 routed.insert(wire.link);
             }
         }
-        laneTop -= Clearance * 2.f + LaneSpacing * static_cast<float>(trunks.size());
+        laneTop -= Clearance * 2.f + LaneSpacing * static_cast<float>(outer);
 
         for (const auto& wire : wires)
         {
@@ -743,6 +774,11 @@ namespace se::asset::shader::graph
             {
                 errors[to->id] = std::format("{}: the {} pin is linked to a node inside it", GetNodeTitle(*to), link.toPin);
             }
+            else if (std::ranges::contains(GetSectionDataPins(*from), link.fromPin) && !within(to->id, from->id))
+            {
+                errors[from->id] = std::format("{}: the {} pin is used outside the loop", GetNodeTitle(*from), link.fromPin);
+                errors[to->id] = errors[from->id];
+            }
             else if (link.fromPin == "then" && !GetSectionPins(*from).empty() && within(to->id, from->id))
             {
                 errors[from->id] = std::format("{}: the then pin is linked to a node inside it", GetNodeTitle(*from));
@@ -775,6 +811,14 @@ namespace se::asset::shader::graph
                                                     origin.y + Container::StartTop + Container::StartHeight * 0.5f };
                 sections.push_back({ node.id, pin, { origin.x, origin.y, origin.x + extent.x, origin.y + extent.y } });
             }
+            const auto data = GetSectionDataPins(node);
+            for (size_t i = 0; i < data.size(); ++i)
+            {
+                const auto origin = GetShaderSectionOrigin(graph, node, GetSectionPins(node).front(), statements);
+                frames.starts[{ node.id, data[i] }] = { origin.x + Container::StartLeft + Container::StartWidth,
+                                                        origin.y + Container::StartTop + Container::StartHeight +
+                                                            (static_cast<float>(i) + 0.5f) * RowHeight };
+            }
         }
 
         ShaderGraph world = graph;
@@ -792,6 +836,19 @@ namespace se::asset::shader::graph
             RouteFunction(world, function, statements, frames);
         }
 
+        const auto within = [&graph](const int node, const int container)
+        {
+            const auto* current = FindNode(graph, node);
+            for (size_t i = 0; current && i <= graph.nodes.size(); ++i)
+            {
+                if (current->id == container)
+                {
+                    return true;
+                }
+                current = FindNode(graph, current->parent);
+            }
+            return false;
+        };
         const size_t existing = graph.nodes.size();
         for (size_t i = 0; i < existing; ++i)
         {
@@ -805,6 +862,8 @@ namespace se::asset::shader::graph
         {
             auto node = world.nodes[i];
             const auto [source, consumer] = frames.wires.at(node.id);
+            const auto* origin = FindNode(graph, source);
+            const bool fromLoop = origin && origin->kind == Kind::For;
             const math::Vec2 centre = { node.position.x + RerouteHalfWidth, node.position.y + RerouteHalfHeight };
             const Section* scope = nullptr;
             float area = std::numeric_limits<float>::max();
@@ -813,7 +872,8 @@ namespace se::asset::shader::graph
                 const auto& rect = section.rect;
                 const float size = (rect.right - rect.left) * (rect.bottom - rect.top);
                 if (size < area && centre.x >= rect.left && centre.x < rect.right && centre.y >= rect.top && centre.y < rect.bottom &&
-                    IsScopeVisible(graph, section.node, section.pin, source) && IsScopeVisible(graph, section.node, section.pin, consumer))
+                    (fromLoop ? within(section.node, source) : IsScopeVisible(graph, section.node, section.pin, source)) &&
+                    IsScopeVisible(graph, section.node, section.pin, consumer))
                 {
                     scope = &section;
                     area = size;

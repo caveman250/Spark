@@ -2,6 +2,7 @@
 
 #include "engine/Application.h"
 #include "engine/ecs/components/TransformComponent.h"
+#include "engine/ui/util/RectTransformUtil.h"
 #include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
@@ -124,12 +125,25 @@ namespace se::editor::ui
         m_ScrollBoxContent = world->CreateEntity("Vertical Box");
         auto verticalBox = world->AddComponent<se::ui::components::VerticalBoxComponent>(m_ScrollBoxContent);
         verticalBox->spacing = 5;
-        verticalBox->paddingLeft = 2;
-        verticalBox->paddingRight = 15;
         world->AddComponent<se::ui::components::WidgetComponent>(m_ScrollBoxContent);
         auto verticalBoxTransform = world->AddComponent<se::ui::components::RectTransformComponent>(m_ScrollBoxContent);
         verticalBoxTransform->anchors = { 0.f, 1.f, 0.f, 0.f };
-        world->AddChild(scrollBox.scrollViewEntity, m_ScrollBoxContent);
+
+        const auto createBox = [&](const ecs::Id& parent)
+        {
+            const ecs::Id box = world->CreateEntity("Vertical Box");
+            world->AddComponent<se::ui::components::VerticalBoxComponent>(box)->spacing = 5;
+            world->AddComponent<se::ui::components::WidgetComponent>(box);
+            world->AddComponent<se::ui::components::RectTransformComponent>(box)->anchors = { 0.f, 1.f, 0.f, 0.f };
+            world->AddChild(parent, box);
+            return box;
+        };
+        const ecs::Id scrolled = createBox(scrollBox.scrollViewEntity);
+        auto* scrolledBox = world->GetComponent<se::ui::components::VerticalBoxComponent>(scrolled);
+        scrolledBox->paddingLeft = 2;
+        scrolledBox->paddingRight = 15;
+        world->AddChild(scrolled, m_ScrollBoxContent);
+        m_Footer = createBox(scrolled);
 
         m_Valid = true;
     }
@@ -203,6 +217,7 @@ namespace se::editor::ui
             }
 
             scrollBoxTransform->needsLayout = true;
+            se::ui::util::InvalidateParent(m_ScrollBoxContent, nullptr);
         }
     }
 

@@ -48,6 +48,7 @@ namespace se::asset::shader::graph
         int temporaries = 0;
         bool allowTemps = false;
         bool inMain = false;
+        std::map<int, GraphValue> loops = {};
     };
 
     static int ComponentCount(const std::string& type)
@@ -442,6 +443,24 @@ namespace se::asset::shader::graph
         return GraphValue{ value.text + "." + member, count == 1 ? component : (integer ? "ivec" : "vec") + std::to_string(count) };
     }
 
+    static std::optional<GraphValue> VariableValue(GraphContext& context, const std::string& name)
+    {
+        for (const auto* ports : { context.entry, context.output })
+        {
+            const std::string prefix = ports == context.entry ? "in_" : "out_";
+            if (ports && name.starts_with(prefix) && std::ranges::contains(ports->ports, name.substr(prefix.size())))
+            {
+                if (!DeclarePort(context, *ports, name.substr(prefix.size())))
+                {
+                    return std::nullopt;
+                }
+                return GraphValue{ name, GetPortType(context.graph, *ports, name.substr(prefix.size())) };
+            }
+        }
+        const auto type = context.variables.find(name);
+        return GraphValue{ name, type == context.variables.end() ? "" : type->second };
+    }
+
     static std::optional<GraphValue> EmitBase(GraphContext& context, const ShaderGraphNode& node, const std::string& pin)
     {
         switch (node.kind)
@@ -464,23 +483,7 @@ namespace se::asset::shader::graph
                 }
                 return GraphValue{ parameter->name, parameter->type };
             }
-            case Kind::Variable:
-            {
-                for (const auto* ports : { context.entry, context.output })
-                {
-                    const std::string prefix = ports == context.entry ? "in_" : "out_";
-                    if (ports && node.name.starts_with(prefix) && std::ranges::contains(ports->ports, node.name.substr(prefix.size())))
-                    {
-                        if (!DeclarePort(context, *ports, node.name.substr(prefix.size())))
-                        {
-                            return std::nullopt;
-                        }
-                        return GraphValue{ node.name, GetPortType(context.graph, *ports, node.name.substr(prefix.size())) };
-                    }
-                }
-                const auto type = context.variables.find(node.name);
-                return GraphValue{ node.name, type == context.variables.end() ? "" : type->second };
-            }
+            case Kind::Variable: return VariableValue(context, node.name);
             case Kind::Constant:
             {
                 if (node.name == "int")
@@ -514,18 +517,6 @@ namespace se::asset::shader::graph
                     return std::nullopt;
                 }
                 return GraphValue{ *name, type };
-            }
-            case Kind::Matrix:
-            {
-                if (context.graph.stage != ShaderType::Vertex)
-                {
-                    return Fail(context, "Matrices are only available in vertex shaders");
-                }
-                if (!DeclareUniform(context, node.name, "mat4", "internal", ""))
-                {
-                    return std::nullopt;
-                }
-                return GraphValue{ node.name, "mat4" };
             }
             case Kind::Setting:
             {
@@ -665,8 +656,33 @@ namespace se::asset::shader::graph
             kind == Kind::TextureSample || kind == Kind::TextureCompare;
     }
 
+    static int CountUses(const ShaderGraph& graph, const int id, const size_t depth = 0)
+    {
+        int uses = 0;
+        for (const auto& link : graph.links)
+        {
+            if (link.fromNode != id || link.toPin == "in")
+            {
+                continue;
+            }
+            const auto target = std::ranges::find(graph.nodes, link.toNode, &ShaderGraphNode::id);
+            const bool passes = target != graph.nodes.end() && (target->kind == Kind::Split || target->kind == Kind::Member);
+            uses += passes && depth < graph.nodes.size() ? CountUses(graph, link.toNode, depth + 1) : 1;
+        }
+        return uses;
+    }
+
     static std::optional<GraphValue> Emit(GraphContext& context, const ShaderGraphNode& node, const std::string& pin)
     {
+        if (node.kind == Kind::For)
+        {
+            const auto loop = context.loops.find(node.id);
+            if (loop == context.loops.end())
+            {
+                return Fail(context, "For: the index pin can only be used inside its loop");
+            }
+            return loop->second;
+        }
         std::optional<GraphValue> value = {};
         if (const auto temp = context.temps.find(node.id); temp != context.temps.end())
         {
@@ -708,17 +724,42 @@ namespace se::asset::shader::graph
         context.allowTemps = true;
     }
 
-    static std::string DeclareStatement(GraphContext& context, const ShaderGraphNode& node)
+    static std::string LoopName(const GraphContext& context, const ShaderGraphNode& node)
     {
-        const auto type = GetNodePort(node, 0);
-        std::string ret = GetNodePort(node, 1).contains("const") ? "const " : "";
-        ret += type + " " + node.name;
-        if (const auto value = Input(context, node, "value", false))
+        const std::string base = node.name.empty() ? "i" : node.name;
+        const auto taken = [&context, &node](const std::string& name)
         {
-            ret += " = " + (value->intLiteral && type == "float" ? value->text + ".0" : value->text);
+            return context.variables.contains(name) ||
+                std::ranges::any_of(context.graph.locals,
+                                    [&](const auto& local) { return local.function == node.function && local.name == name; }) ||
+                std::ranges::any_of(context.loops, [&name](const auto& loop) { return loop.second.text == name; });
+        };
+        std::string name = base;
+        for (int i = 1; taken(name); ++i)
+        {
+            name = std::format("{}_{}", base, i);
         }
-        context.variables[node.name] = type;
-        return ret + ";";
+        return name;
+    }
+
+    static void DeclareLocals(GraphContext& context, const std::string& function, const int container, const std::string& section,
+                              const std::string& indent, std::string& out)
+    {
+        for (const auto& local : context.graph.locals)
+        {
+            if (local.function != function || local.parent != container || (container != 0 && local.section != section))
+            {
+                continue;
+            }
+            const auto value = local.value.find_first_not_of(' ') == std::string::npos ? GetDefaultLocalValue(local.type) : local.value;
+            if (!IsIdentifier(local.name) || value.contains(';'))
+            {
+                context.error = std::format("Local variable '{}' needs a valid name and a single value", local.name);
+                return;
+            }
+            out += indent + local.type + " " + local.name + (value.empty() ? "" : " = " + value) + ";\n";
+            context.variables[local.name] = local.type;
+        }
     }
 
     static void EmitOutputs(GraphContext& context, const std::string& indent, std::string& out)
@@ -772,6 +813,7 @@ namespace se::asset::shader::graph
             const auto block = [&](const std::string& blockPin)
             {
                 out += indent + "{\n";
+                DeclareLocals(context, node.function, node.id, blockPin, indent + "    ", out);
                 context.visiting.insert(node.id);
                 EmitChain(context, node.id, blockPin, indent + "    ", out);
                 context.visiting.erase(node.id);
@@ -786,12 +828,9 @@ namespace se::asset::shader::graph
             BeginStatement(context, indent);
             switch (node.kind)
             {
-                case Kind::Declare:
-                    line(DeclareStatement(context, node));
-                    break;
                 case Kind::Assign:
                 {
-                    const auto target = Input(context, node, "target");
+                    const auto target = node.ports.empty() ? Input(context, node, "target") : VariableValue(context, node.ports[0]);
                     const auto value = Input(context, node, "value");
                     if (target && value)
                     {
@@ -813,18 +852,26 @@ namespace se::asset::shader::graph
                     break;
                 case Kind::For:
                 {
-                    const auto type = GetNodePort(node, 0);
                     const auto start = Input(context, node, "start");
-                    context.variables[node.name] = type;
                     context.temps.clear();
                     context.allowTemps = false;
-                    const auto condition = Input(context, node, "condition");
+                    const auto end = Input(context, node, "end");
                     const auto step = Input(context, node, "step");
-                    if (start && condition && step)
+                    if (start && end && step)
                     {
-                        line(std::format("for ({} {} = {}; {}; {} {} {})", type, node.name, start->text, condition->text,
-                                         node.name, GetNodePort(node, 1), step->text));
+                        std::string type = GetNodePort(node, 0).empty() ? "int" : GetNodePort(node, 0);
+                        type = type == "int" && start->type == "float" ? "float" : type;
+                        const auto name = LoopName(context, node);
+                        const auto literal = [&type](const GraphValue& value)
+                        {
+                            return value.intLiteral && type == "float" ? value.text + ".0" : value.text;
+                        };
+                        line(std::format("for ({} {} = {}; {} {} {}; {} {} {})", type, name, literal(*start), name,
+                                         GetNodePort(node, 2).empty() ? "<" : GetNodePort(node, 2), literal(*end), name,
+                                         GetNodePort(node, 1), literal(*step)));
+                        context.loops[node.id] = GraphValue{ name, type };
                         block("body");
+                        context.loops.erase(node.id);
                     }
                     break;
                 }
@@ -873,12 +920,16 @@ namespace se::asset::shader::graph
             ordered.push_back(&node);
             if (node.kind == Kind::Entry) context.entry = &node;
             if (node.kind == Kind::Output) context.output = &node;
-            if (node.kind == Kind::Declare || node.kind == Kind::For || node.kind == Kind::Uniform || node.kind == Kind::Setting)
+            if (node.kind == Kind::For || node.kind == Kind::Uniform || node.kind == Kind::Setting)
             {
                 context.usedNames.insert(node.name);
             }
         }
         std::ranges::sort(ordered, {}, &ShaderGraphNode::id);
+        for (const auto& local : graph.locals)
+        {
+            context.usedNames.insert(local.name);
+        }
         for (const auto& link : graph.links)
         {
             if (link.toPin == "in")
@@ -887,7 +938,14 @@ namespace se::asset::shader::graph
                 continue;
             }
             context.inputs[{ link.toNode, link.toPin }] = &link;
-            context.consumers[link.fromNode]++;
+        }
+
+        for (const auto& link : graph.links)
+        {
+            if (context.inputs.contains({ link.toNode, link.toPin }))
+            {
+                context.consumers[link.fromNode] = CountUses(graph, link.fromNode);
+            }
         }
 
         if (!context.output && std::ranges::none_of(graph.nodes, [](const auto& node) { return node.kind == Kind::FunctionEntry; }))
@@ -966,6 +1024,7 @@ namespace se::asset::shader::graph
                 context.variables[parameters[i].name] = parameters[i].type;
             }
             functions += ")\n{\n";
+            DeclareLocals(context, node->function, 0, {}, "    ", functions);
             EmitChain(context, node->id, "then", "    ", functions);
             functions += "}\n";
         }
@@ -976,6 +1035,7 @@ namespace se::asset::shader::graph
             context.variables = globals;
             context.inMain = true;
             main = "\nvoid main()\n{\n";
+            DeclareLocals(context, {}, 0, {}, "    ", main);
             if (context.entry)
             {
                 EmitChain(context, context.entry->id, "then", "    ", main);

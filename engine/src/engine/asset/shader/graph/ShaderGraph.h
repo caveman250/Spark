@@ -19,11 +19,9 @@ namespace se::asset::shader::graph
         Function,
         Split,
         Combine,
-        Matrix,
         Setting,
         TextureCompare,
         FunctionEntry,
-        Declare,
         Assign,
         If,
         For,
@@ -95,6 +93,49 @@ namespace se::asset::shader::graph
         std::string value = {};
     };
 
+    struct ShaderGraphDeclaration : reflect::ObjectBase
+    {
+        SPARK_CLASS()
+
+        SPARK_MEMBER(Serialized)
+        std::string type = {};
+
+        SPARK_MEMBER(Serialized)
+        std::string name = {};
+
+        SPARK_MEMBER(Serialized)
+        std::string flags = {};
+
+        SPARK_MEMBER(Serialized)
+        std::string size = {};
+    };
+
+    struct ShaderGraphLocal : reflect::ObjectBase
+    {
+        SPARK_CLASS()
+
+        SPARK_MEMBER(Serialized)
+        int id = 0;
+
+        SPARK_MEMBER(Serialized)
+        std::string type = {};
+
+        SPARK_MEMBER(Serialized)
+        std::string name = {};
+
+        SPARK_MEMBER(Serialized)
+        std::string value = {};
+
+        SPARK_MEMBER(Serialized)
+        std::string function = {};
+
+        SPARK_MEMBER(Serialized)
+        int parent = 0;
+
+        SPARK_MEMBER(Serialized)
+        std::string section = {};
+    };
+
     struct ShaderGraphLink : reflect::ObjectBase
     {
         SPARK_CLASS()
@@ -127,5 +168,14 @@ namespace se::asset::shader::graph
 
         SPARK_MEMBER(Serialized)
         std::vector<ShaderGraphConstant> constants = {};
+
+        SPARK_MEMBER(Serialized)
+        std::vector<ShaderGraphLocal> locals = {};
+
+        SPARK_MEMBER(Serialized)
+        std::vector<ShaderGraphDeclaration> uniforms = {};
+
+        SPARK_MEMBER(Serialized)
+        std::vector<ShaderGraphDeclaration> settings = {};
     };
 }

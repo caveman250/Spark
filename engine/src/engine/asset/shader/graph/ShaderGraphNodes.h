@@ -44,12 +44,18 @@ namespace se::asset::shader::graph
     std::vector<std::string> GetInputPins(const ShaderGraphNode& node, bool hasStatements = false);
     std::vector<std::string> GetOutputPins(const ShaderGraphNode& node, bool hasStatements = false);
     std::vector<std::string> GetVisibleVariables(const ShaderGraph& graph, const ShaderGraphNode& node);
+    std::vector<std::string> GetAssignableVariables(const ShaderGraph& graph, const ShaderGraphNode& node);
+    bool CanSelectAssignTarget(const ShaderGraph& graph, const ShaderGraphNode& node);
+    std::string GetAssignedVariable(const ShaderGraph& graph, const ShaderGraphNode& node);
+    void SetAssignedVariable(ShaderGraph& graph, int node, const std::string& name);
     std::vector<std::string> GetSectionPins(const ShaderGraphNode& node);
+    std::vector<std::string> GetSectionDataPins(const ShaderGraphNode& node);
     std::string GetSectionLabel(const std::string& pin);
     std::string GetNodeTitle(const ShaderGraphNode& node);
     std::vector<std::pair<std::string, std::string>> GetNodeFields(const ShaderGraphNode& node);
     void SetNodeField(ShaderGraphNode& node, int field, const std::string& text);
     bool HasStatements(const ShaderGraph& graph);
+    std::string GetDefaultLocalValue(const std::string& type);
     std::string GetNodePort(const ShaderGraphNode& node, size_t index);
     std::string GetPortType(const ShaderGraph& graph, const ShaderGraphNode& node, const std::string& port);
 

@@ -52,6 +52,7 @@ namespace se::editor::ui
         const PropertiesTarget& GetTarget() const { return m_Target; }
 
         const ecs::Id& GetWindow() const { return m_Window; }
+        const ecs::Id& GetFooter() const { return m_Footer; }
     private:
         void AddEntityProperties(const ecs::Id& entity,
                                  ecs::World* world,
@@ -72,6 +73,7 @@ namespace se::editor::ui
         std::vector<const void*> m_TargetComponents = {};
         ecs::Id m_Window;
         ecs::Id m_ScrollBoxContent;
+        ecs::Id m_Footer;
         bool m_Valid = false;
         bool m_OpenComponentPickerRequested = false;
         ecs::Id m_ComponentPickerEntity = ecs::InvalidEntity;

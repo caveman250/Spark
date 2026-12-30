@@ -75,6 +75,8 @@ namespace se::editor::ui
         ShaderDepthSamplerType samplerType = ShaderDepthSamplerType::Sampler2DDepth;
         std::vector<ShaderParameterProperty> parameters = {};
         std::deque<bool> ports = {};
+        bool internal = false;
+        bool shared = false;
         ShaderNodeValues source = {};
         ShaderNodeValues shown = {};
     };

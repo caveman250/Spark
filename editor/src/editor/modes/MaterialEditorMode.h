@@ -4,6 +4,7 @@
 #include "editor/ui/PropertiesWindow.h"
 #include "editor/ui/ShaderDocumentWindow.h"
 #include "editor/ui/ShaderNodeProperties.h"
+#include "editor/ui/ShaderVariablesPanel.h"
 #include "editor/ui/util/SearchPopupUtil.h"
 
 namespace se::render
@@ -92,6 +93,7 @@ namespace se::editor::modes
         std::map<std::string, std::shared_ptr<ui::ShaderNodePropertyCache>> m_NodePropertyCaches = {};
         std::unique_ptr<ui::PropertiesWindow> m_NodePropertiesWindow = nullptr;
         std::string m_NodePropertiesKey = {};
+        std::unique_ptr<ui::ShaderVariablesPanel> m_ShaderVariables = nullptr;
         bool m_WindowIsGraph = false;
         bool m_SaveRequested = false;
         bool m_CloseRequested = false;

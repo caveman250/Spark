@@ -268,6 +268,17 @@ namespace se::ui::util
                                   origin.y + std::round((NodeGraphContainer::StartTop + NodeGraphContainer::StartHeight * 0.5f) * metrics.unit));
             }
         }
+        if (output)
+        {
+            if (const auto data = std::ranges::find(node->startOutputs, pin); data != node->startOutputs.end())
+            {
+                const auto origin = GetNodeGraphSectionOrigin(graph, metrics, *node, 0);
+                const float row = static_cast<float>(data - node->startOutputs.begin()) + 0.5f;
+                return math::Vec2(origin.x + std::round((NodeGraphContainer::StartLeft + NodeGraphContainer::StartWidth) * metrics.unit),
+                                  origin.y + std::round((NodeGraphContainer::StartTop + NodeGraphContainer::StartHeight) * metrics.unit) +
+                                      row * metrics.rowHeight);
+            }
+        }
         const auto& pins = output ? node->outputs : node->inputs;
         const auto it = std::ranges::find(pins, pin);
         if (it == pins.end())

@@ -2,6 +2,8 @@
 
 #include "ShaderDocumentWindow.h"
 #include "ShaderNodeProperties.h"
+#include "util/ShaderGraphDeclarationsUtil.h"
+#include "util/ShaderGraphLocalsUtil.h"
 #include "engine/asset/shader/graph/ShaderGraph.h"
 #include "engine/asset/shader/graph/ShaderGraphNodes.h"
 #include "engine/ui/components/NodeGraphComponent.h"
@@ -21,6 +23,15 @@ namespace se::editor::ui
         void AddConstant();
         void SetConstant(size_t index, const asset::shader::graph::ShaderGraphConstant& constant);
         void RemoveConstant(size_t index);
+
+        std::vector<util::ShaderDeclaration> GetDeclarations() const;
+        void AddDeclaration(bool setting);
+        void SetDeclaration(bool setting, const std::string& name, util::DeclarationField field, const std::string& value);
+        void RemoveDeclaration(bool setting, const std::string& name);
+        std::vector<util::LocalScope> GetLocalScopes() const;
+        void AddLocal(int container, const std::string& section);
+        void SetLocal(int local, util::LocalField field, const std::string& text);
+        void RemoveLocal(int local);
 
         void SetPropertyCache(std::shared_ptr<ShaderNodePropertyCache> cache) { m_Properties = std::move(cache); }
         std::pair<std::string, PropertyList> GetSelectionProperties(const std::string& currentKey);

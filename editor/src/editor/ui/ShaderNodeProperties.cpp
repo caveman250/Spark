@@ -1,5 +1,6 @@
 #include "ShaderNodeProperties.h"
 
+#include "util/ShaderGraphDeclarationsUtil.h"
 #include "engine/asset/shader/graph/ShaderGraphNodes.h"
 #include "engine/reflect/TypeResolver.h"
 
@@ -24,6 +25,16 @@ namespace se::editor::ui
         return label == "type" || label == "returns";
     }
 
+    static bool IsDeclaringKind(const Kind kind)
+    {
+        return kind == Kind::Uniform || kind == Kind::Setting || kind == Kind::TextureSample || kind == Kind::TextureCompare;
+    }
+
+    static bool IsVariableField(const ShaderNodeProperties& properties, const size_t field)
+    {
+        return (IsDeclaringKind(properties.kind) && properties.labels[field] == "name") || properties.kind == Kind::Variable || (properties.kind == Kind::Assign && properties.labels[field] == "variable");
+    }
+
     ShaderNodeValues ReadShaderNode(const graph::ShaderGraph& shaderGraph, const graph::ShaderGraphNode& node,
                                     ShaderNodeProperties& properties)
     {
@@ -39,6 +50,11 @@ namespace se::editor::ui
             {
                 properties.variable.options.push_back(node.name);
             }
+        }
+
+        if (IsDeclaringKind(node.kind))
+        {
+            properties.variable.options = util::GetDeclarationOptions(shaderGraph, node);
         }
 
         if (node.kind == Kind::Entry || node.kind == Kind::Output)
@@ -67,6 +83,17 @@ namespace se::editor::ui
         {
             return other.kind == Kind::FunctionEntry && other.name == node.name;
         });
+        if (graph::CanSelectAssignTarget(shaderGraph, node))
+        {
+            const auto current = graph::GetAssignedVariable(shaderGraph, node);
+            properties.variable.options = graph::GetAssignableVariables(shaderGraph, node);
+            if (!current.empty() && !std::ranges::contains(properties.variable.options, current))
+            {
+                properties.variable.options.push_back(current);
+            }
+            properties.labels.emplace_back("variable");
+            values.fields.push_back(current);
+        }
         if (node.kind != Kind::Constant && !userCall)
         {
             for (const auto& [label, value] : graph::GetNodeFields(node))
@@ -91,9 +118,14 @@ namespace se::editor::ui
         for (size_t i = 0; i < values.fields.size(); ++i)
         {
             properties.text[i] = values.fields[i];
-            if (properties.kind == Kind::Variable)
+            if (IsVariableField(properties, i))
             {
                 properties.variable.name = values.fields[i];
+            }
+            if (properties.labels[i] == "flags")
+            {
+                properties.internal = values.fields[i] == "internal";
+                properties.shared = values.fields[i] == "shared";
             }
             if (IsTypeLabel(properties.labels[i]))
             {
@@ -132,9 +164,15 @@ namespace se::editor::ui
         ShaderNodeValues values = {};
         for (size_t i = 0; i < properties.labels.size(); ++i)
         {
-            if (properties.kind == Kind::Variable)
+            if (IsVariableField(properties, i))
             {
                 values.fields.push_back(properties.variable.name);
+            }
+            else if (properties.labels[i] == "flags")
+            {
+                const bool wasInternal = i < properties.source.fields.size() && properties.source.fields[i] == "internal";
+                const bool shared = properties.shared && !(properties.internal && !wasInternal);
+                values.fields.emplace_back(shared ? "shared" : properties.internal ? "internal" : "");
             }
             else if (!IsTypeLabel(properties.labels[i]))
             {
@@ -178,9 +216,17 @@ namespace se::editor::ui
         for (size_t i = 0; i < properties.labels.size(); ++i)
         {
             const auto& label = properties.labels[i];
-            if (properties.kind == Kind::Variable)
+            if (IsVariableField(properties, i))
             {
                 add(label, reflect::TypeResolver<ShaderVariableProperty>::Get(), &properties.variable);
+            }
+            else if (label == "flags")
+            {
+                add("internal", reflect::TypeResolver<bool>::Get(), &properties.internal);
+                if (properties.kind != Kind::Setting)
+                {
+                    add("shared", reflect::TypeResolver<bool>::Get(), &properties.shared);
+                }
             }
             else if (!IsTypeLabel(label))
             {

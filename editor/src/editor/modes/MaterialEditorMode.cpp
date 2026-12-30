@@ -430,6 +430,9 @@ namespace se::editor::modes
                     m_Editor->SplitRightPanel(m_NodePropertiesWindow->GetWindow());
                 }
                 m_NodePropertiesKey.clear();
+                auto& propertiesWindow = m_NodePropertiesWindow ? *m_NodePropertiesWindow : m_Editor->GetPropertiesWindow();
+                m_ShaderVariables = std::make_unique<ui::ShaderVariablesPanel>(m_Editor, graphWindow);
+                m_ShaderVariables->ConstructUI(propertiesWindow.GetFooter());
             }
             m_Editor->ShowViewportDocument(m_ShaderWindow->GetWindow(), !IsShaderAsset());
             DestroyEmptyDocument();
@@ -490,6 +493,10 @@ namespace se::editor::modes
         {
             m_NodePropertiesWindow->Update();
         }
+        if (m_ShaderVariables)
+        {
+            m_ShaderVariables->Update();
+        }
     }
 
     void MaterialEditorMode::CloseNodeProperties()
@@ -497,6 +504,12 @@ namespace se::editor::modes
         if (!m_WindowIsGraph)
         {
             return;
+        }
+
+        if (m_ShaderVariables)
+        {
+            m_ShaderVariables->DestroyUI();
+            m_ShaderVariables = nullptr;
         }
 
         if (m_NodePropertiesWindow)

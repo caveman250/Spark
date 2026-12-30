@@ -33,6 +33,7 @@ namespace se::ui::components
         std::string section = {};
         std::vector<std::string> sectionPins = {};
         std::vector<std::string> sectionLabels = {};
+        std::vector<std::string> startOutputs = {};
         float width = 0.f;
         std::vector<float> sectionHeights = {};
         bool error = false;
