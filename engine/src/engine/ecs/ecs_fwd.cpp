@@ -43,6 +43,10 @@ namespace se::ecs
     {
 #if SPARK_EDITOR
         auto* app = Application::Get();
+        if (!app->HasEditorUI())
+        {
+            return false;
+        }
         auto* world = app->GetWorld();
         auto editor = app->GetEditor();
         if (*entity.scene == editor->GetEditorScene())

@@ -32,12 +32,14 @@ namespace se::editor::ui
 
         bool m_Valid = false;
         bool m_PlayPressed = false;
+        bool m_MultiplayerPressed = false;
         bool m_UIVisible = true;
         ecs::Id m_Window = {};
         ecs::Id m_Viewport = {};
         ecs::Id m_PlayPauseBg = {};
         ecs::Id m_PlayButton = {};
         ecs::Id m_PauseButton = {};
+        ecs::Id m_MultiplayerButton = {};
         ecs::Id m_ExitButton = {};
         ecs::Id m_UIVisibleCheckBox = {};
         std::vector<ecs::Id> m_ToolbarEntities = {};

@@ -147,8 +147,21 @@ namespace se::editor
         EditorShortcutsManager::RegisterStandaloneShortcuts();
     }
 
+    void Editor::InitWithoutUI()
+    {
+        m_HasUI = false;
+        m_GameMode = true;
+        editor_InitClassReflection();
+        m_EditorScene = Application::Get()->GetWorld()->CreateScene("Editor");
+    }
+
     void Editor::Update()
     {
+        if (!m_HasUI)
+        {
+            return;
+        }
+
         if (m_StandaloneProfiler)
         {
             m_ProfilerWindow->Update();
@@ -255,6 +268,12 @@ namespace se::editor
     void Editor::Render()
     {
         auto* renderer = render::Renderer::Get<render::Renderer>();
+        if (!m_HasUI)
+        {
+            m_OffscreenRenderGroup = renderer->GetDefaultRenderGroup();
+            return;
+        }
+
         m_OffscreenRenderGroup = renderer->AllocRenderGroup(render::RenderStage::Main3D, 0);
         renderer->SetFrameBuffer(m_OffscreenRenderGroup, m_FrameBuffer);
         renderer->Submit<render::commands::Clear>(m_OffscreenRenderGroup, true, true, math::Vec4(0.1f, 0.1f, 0.1f, 1.0f));
@@ -272,6 +291,7 @@ namespace se::editor
 
     void Editor::Shutdown()
     {
+        StopMultiplayer();
         if (m_ProfilerWindow)
         {
             m_ProfilerWindow->DestroyUI();
@@ -824,6 +844,7 @@ namespace se::editor
 
         if (!m_GameMode)
         {
+            StopMultiplayer();
             m_LoadedScene = world->ReloadSceneFromTemp(m_LoadedScene);
             world->UnloadDefaultScene();
             CreateEditorPlane();
@@ -839,6 +860,43 @@ namespace se::editor
             m_OutlineWindow->StoreSceneLayout();
             world->SaveSceneToTemp(m_LoadedScene);
         }
+    }
+
+    void Editor::StartMultiplayer()
+    {
+        if (m_GameMode || m_LoadedScene == ecs::InvalidEntity)
+        {
+            return;
+        }
+
+        auto* app = Application::Get();
+        ToggleGameMode();
+        if (!app->StartNetworkSession(net::NetworkRole::Server))
+        {
+            ToggleGameMode();
+            return;
+        }
+        m_Multiplayer = true;
+
+        const auto map = std::format("/tmp/editor_scene_{}", m_ScenePath.substr(m_ScenePath.find_last_of('/') + 1));
+        m_ClientProcess = Process::LaunchSelf({ "-noeditor", "-client", "-map", map });
+        if (m_ClientProcess == Process::Invalid)
+        {
+            debug::Log::Error("Editor: could not launch the client");
+        }
+    }
+
+    void Editor::StopMultiplayer()
+    {
+        if (!m_Multiplayer)
+        {
+            return;
+        }
+
+        m_Multiplayer = false;
+        Process::Terminate(m_ClientProcess);
+        m_ClientProcess = Process::Invalid;
+        Application::Get()->StopNetworkSession();
     }
 
     void Editor::SaveAll()

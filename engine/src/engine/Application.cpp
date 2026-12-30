@@ -54,6 +54,30 @@ namespace se
         return std::ranges::find(m_Arguments, argument) != m_Arguments.end();
     }
 
+    std::string Application::GetArgumentValue(const std::string_view argument) const
+    {
+        const auto it = std::ranges::find(m_Arguments, argument);
+        return it != m_Arguments.end() && std::next(it) != m_Arguments.end() ? *std::next(it) : std::string();
+    }
+
+    bool Application::HasEditorUI() const
+    {
+#if SPARK_EDITOR
+        return !HasArgument("-noeditor");
+#else
+        return false;
+#endif
+    }
+
+    bool Application::HasNetworking()
+    {
+#if SPARK_NETWORKING
+        return true;
+#else
+        return false;
+#endif
+    }
+
     void Application::Init()
     {
         threads::ThreadPool::Get().Start();
@@ -97,7 +121,14 @@ namespace se
         engine_InitSystems(&m_World);
 
 #if SPARK_EDITOR
-        InitEditor();
+        if (HasEditorUI())
+        {
+            InitEditor();
+        }
+        else
+        {
+            m_Editor.InitWithoutUI();
+        }
 #endif
 
         CreateInitialObservers();
@@ -105,6 +136,39 @@ namespace se
         m_World.Init();
 
         ConnectToProfiler();
+        StartNetworking();
+    }
+
+    void Application::StartNetworking()
+    {
+        const bool host = HasArgument("-host");
+        if (HasNetworking() && !HasEditorUI() && (host || HasArgument("-client")))
+        {
+            StartNetworkSession(host ? net::NetworkRole::Server : net::NetworkRole::Client);
+        }
+    }
+
+    bool Application::StartNetworkSession(const net::NetworkRole role)
+    {
+        auto* session = m_World.GetSingletonComponent<net::singleton_components::NetworkSessionComponent>();
+        session->onPeerConnected = [this](const net::PeerId peer) { OnPeerConnected(peer); };
+        session->onPeerDisconnected = [this](const net::PeerId peer) { OnPeerDisconnected(peer); };
+
+        return net::util::NetworkUtil::Connect(session, { .role = role });
+    }
+
+    void Application::StopNetworkSession()
+    {
+        net::util::NetworkUtil::Disconnect(m_World.GetSingletonComponent<net::singleton_components::NetworkSessionComponent>());
+    }
+
+    void Application::OnPeerDisconnected(const net::PeerId peer)
+    {
+        const auto* session = m_World.GetSingletonComponent<net::singleton_components::NetworkSessionComponent>();
+        for (const auto& entity : net::util::NetworkUtil::GetEntitiesOwnedBy(session, peer))
+        {
+            m_World.DestroyEntity(entity);
+        }
     }
 
     void Application::ConnectToProfiler()
@@ -148,6 +212,7 @@ namespace se
 
     void Application::Shutdown()
     {
+        StopNetworkSession();
         m_ProfilerClient.Stop();
 #if SPARK_EDITOR
         m_Editor.Shutdown();
@@ -159,10 +224,12 @@ namespace se
     math::IntVec2 Application::GetGameViewportSize()
     {
 #if SPARK_EDITOR
-        return render::Renderer::Get<render::Renderer>()->GetFrameBufferSize(m_Editor.GetFrameBuffer()) * m_PrimaryWindow->GetContentScale();
-#else
-        return math::IntVec2(m_PrimaryWindow->GetWidth(), m_PrimaryWindow->GetHeight());
+        if (HasEditorUI())
+        {
+            return render::Renderer::Get<render::Renderer>()->GetFrameBufferSize(m_Editor.GetFrameBuffer()) * m_PrimaryWindow->GetContentScale();
+        }
 #endif
+        return math::IntVec2(m_PrimaryWindow->GetWidth(), m_PrimaryWindow->GetHeight());
     }
 
     void Application::Update()
@@ -173,13 +240,11 @@ namespace se
         m_DeltaTime = elapsed_seconds.count();
         m_TimeLastFrame = now;
 
-#if !SPARK_EDITOR
-        if (m_DefaultMapPending)
+        if (m_DefaultMapPending && !HasEditorUI())
         {
             m_DefaultMapPending = false;
             LoadDefaultMap();
         }
-#endif
 
         net::util::NetworkUtil::Receive(m_World);
         m_World.Update();
@@ -202,17 +267,21 @@ namespace se
         m_World.Render();
     }
 
-#if !SPARK_EDITOR
     void Application::LoadDefaultMap()
     {
-        const auto& gameMap = project::ProjectSettings::Get().defaultGameMap;
-        if (gameMap.IsSet() && io::VFS::Get().Exists(gameMap.GetAssetPath()))
+        std::string map = GetArgumentValue("-map");
+        if (map.empty())
         {
-            m_World.LoadScene(gameMap.GetAssetPath());
+            const auto& gameMap = project::ProjectSettings::Get().defaultGameMap;
+            map = gameMap.IsSet() ? gameMap.GetAssetPath() : std::string();
+        }
+
+        if (!map.empty() && io::VFS::Get().Exists(map))
+        {
+            m_World.LoadScene(map);
             m_World.ProcessAllPending();
         }
     }
-#endif
 
     void Application::LoadPrefs()
     {

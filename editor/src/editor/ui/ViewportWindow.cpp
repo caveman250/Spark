@@ -72,6 +72,14 @@ namespace se::editor::ui
             m_PlayPressed = false;
         }
 
+        if (m_MultiplayerPressed)
+        {
+            editor->StartMultiplayer();
+            UpdatePlayButtonTexture();
+            UpdatePauseButtonTexture();
+            m_MultiplayerPressed = false;
+        }
+
         if (const bool paused = editor->GetModeManager().GetMode().IsPaused(); paused != m_LastPaused)
         {
             m_LastPaused = paused;
@@ -148,8 +156,8 @@ namespace se::editor::ui
         m_PlayButton = world->CreateEntity(editor->GetEditorScene(), "Editor Play Button");
         auto playButtonRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_PlayButton);
         playButtonRect->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.f, .bottom = 0.f };
-        playButtonRect->minX = -25;
-        playButtonRect->maxX = -5;
+        playButtonRect->minX = -35;
+        playButtonRect->maxX = -15;
         playButtonRect->minY = 2;
         playButtonRect->maxY = 22;
         auto playButton = world->AddComponent<se::ui::components::ButtonComponent>(m_PlayButton);
@@ -162,11 +170,29 @@ namespace se::editor::ui
         });
         world->AddChild(playPauseBg, m_PlayButton);
 
+        m_MultiplayerButton = world->CreateEntity(editor->GetEditorScene(), "Editor Multiplayer Button");
+        auto multiplayerButtonRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_MultiplayerButton);
+        multiplayerButtonRect->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.f, .bottom = 0.f };
+        multiplayerButtonRect->minX = -10;
+        multiplayerButtonRect->maxX = 10;
+        multiplayerButtonRect->minY = 2;
+        multiplayerButtonRect->maxY = 22;
+        world->AddComponent<se::ui::components::WidgetComponent>(m_MultiplayerButton);
+        auto multiplayerButton = world->AddComponent<se::ui::components::ButtonComponent>(m_MultiplayerButton);
+        multiplayerButton->image = "/engine_assets/textures/editor_play_multiplayer.sass";
+        multiplayerButton->pressedImage = "/engine_assets/textures/editor_play_multiplayer_pressed.sass";
+        multiplayerButton->hoveredImage = "/engine_assets/textures/editor_play_multiplayer_hovered.sass";
+        multiplayerButton->onReleased.Subscribe([this](input::MouseButton, bool)
+        {
+            m_MultiplayerPressed = true;
+        });
+        world->AddChild(playPauseBg, m_MultiplayerButton);
+
         m_PauseButton = world->CreateEntity(editor->GetEditorScene(), "Editor Play Button");
         auto pauseButtonRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_PauseButton);
         pauseButtonRect->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.f, .bottom = 0.f };
-        pauseButtonRect->minX = 5;
-        pauseButtonRect->maxX = 25;
+        pauseButtonRect->minX = 15;
+        pauseButtonRect->maxX = 35;
         pauseButtonRect->minY = 2;
         pauseButtonRect->maxY = 22;
         auto pauseButton = world->AddComponent<se::ui::components::ButtonComponent>(m_PauseButton);
@@ -248,6 +274,7 @@ namespace se::editor::ui
         {
             { m_PlayPauseBg, !editingAsset },
             { m_ExitButton, editingAsset && !editor->HasViewportDocument() },
+            { m_MultiplayerButton, Application::HasNetworking() && !editor->InGameMode() },
         };
 
         for (const auto& [entity, visible] : visibilities)

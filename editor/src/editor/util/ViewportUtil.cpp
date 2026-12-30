@@ -16,8 +16,12 @@ namespace se::editor::util
                                                  int mouseY)
     {
         auto app = Application::Get();
-        auto editor = app->GetEditor();
+        if (!app->HasEditorUI())
+        {
+            return { mouseX, mouseY };
+        }
 
+        auto editor = app->GetEditor();
         se::ui::Rect viewportRect = editor->GetViewportRect();
         math::IntVec2 renderTargetSize = render::Renderer::Get<render::Renderer>()->GetFrameBufferSize(editor->GetFrameBuffer());
         math::Vec2 relative = math::Vec2(static_cast<float>(mouseX - viewportRect.topLeft.x) / viewportRect.size.x,
@@ -30,6 +34,11 @@ namespace se::editor::util
                            int mouseY)
     {
         auto app = Application::Get();
+        if (!app->HasEditorUI())
+        {
+            return true;
+        }
+
         auto editor = app->GetEditor();
         se::ui::Rect viewportRect = editor->GetViewportRect();
         return mouseX <= viewportRect.topLeft.x + viewportRect.size.x &&

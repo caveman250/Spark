@@ -174,3 +174,12 @@ function(setup_spark_target target is_library unity_conf_dir)
     link_editor_libs(${target})
     include(PCH)
 endfunction()
+
+function(setup_spark_networking target)
+    target_compile_definitions(Spark PUBLIC SPARK_NETWORKING=1)
+
+    if (NOT USE_EDITOR)
+        add_custom_target(${target}Host COMMAND $<TARGET_FILE:${target}> -host DEPENDS ${target} USES_TERMINAL VERBATIM)
+        add_custom_target(${target}Client COMMAND $<TARGET_FILE:${target}> -client DEPENDS ${target} USES_TERMINAL VERBATIM)
+    endif()
+endfunction()

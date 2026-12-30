@@ -22,7 +22,7 @@ namespace se::ui::systems
         {
             it = groups.insert(std::make_pair(layer, renderer->AllocRenderGroup(render::RenderStage::UI, layer.layer))).first;
 #if SPARK_EDITOR
-            if (!layer.editor)
+            if (!layer.editor && Application::Get()->HasEditorUI())
             {
                 editor::Editor* editor = Application::Get()->GetEditor();
                 renderer->SetFrameBuffer(it->second, prefab ? editor->GetAssetFrameBuffer() : editor->GetFrameBuffer());

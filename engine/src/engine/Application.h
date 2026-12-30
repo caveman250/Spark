@@ -2,6 +2,7 @@
 
 #include "spark.h"
 #include "engine/ecs/World.h"
+#include "engine/net/NetworkTypes.h"
 #include "engine/profiling/ProfilerClient.h"
 #include "math/IntVec2.h"
 
@@ -21,6 +22,11 @@ namespace se
         static Application* Get();
         void SetArguments(int argc, char* argv[]);
         bool HasArgument(std::string_view argument) const;
+        std::string GetArgumentValue(std::string_view argument) const;
+        bool HasEditorUI() const;
+        static bool HasNetworking();
+        bool StartNetworkSession(net::NetworkRole role);
+        void StopNetworkSession();
         float GetDeltaTime() const { return m_DeltaTime; }
 
         virtual void Init();
@@ -46,16 +52,18 @@ namespace se
         virtual std::string GetPrefsPath() const { return HasArgument("-client") ? "/save/app_prefs_client.json" : "/save/app_prefs.json"; }
         virtual void ConnectToProfiler();
 
+        virtual void OnPeerConnected([[maybe_unused]] net::PeerId peer) {}
+        virtual void OnPeerDisconnected(net::PeerId peer);
+
 #if SPARK_EDITOR
         virtual void InitEditor() { m_Editor.Init(); }
 #endif
 
     private:
+        void StartNetworking();
         void LoadPrefs();
         void SavePrefs();
-#if !SPARK_EDITOR
         void LoadDefaultMap();
-#endif
 
         std::vector<std::string> m_Arguments;
         IWindow* m_PrimaryWindow = nullptr;
@@ -67,9 +75,7 @@ namespace se
 
         std::chrono::time_point<std::chrono::system_clock> m_TimeLastFrame = {};
         float m_DeltaTime = {};
-#if !SPARK_EDITOR
         bool m_DefaultMapPending = true;
-#endif
 
         static Application* s_Instance;
 

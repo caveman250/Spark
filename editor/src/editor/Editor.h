@@ -11,6 +11,7 @@
 #include "thumbnails/ThumbnailCache.h"
 #include "ui/OutlineWindow.h"
 #include "engine/ecs/World.h"
+#include "platform/Process.h"
 
 namespace se::asset
 {
@@ -45,6 +46,7 @@ namespace se::editor
     public:
         void Init();
         void InitStandaloneProfiler();
+        void InitWithoutUI();
         void Update();
         void Render();
         void Shutdown();
@@ -106,6 +108,7 @@ namespace se::editor
         void OnViewportSizeChanged(int x, int y);
 
         void ToggleGameMode();
+        void StartMultiplayer();
         bool InGameMode() const { return m_GameMode; }
 
         GizmoManager& GetGizmoManager() { return m_GizmoManager; }
@@ -126,6 +129,7 @@ namespace se::editor
 
     private:
         void SaveScene();
+        void StopMultiplayer();
         void LoadDefaultMap();
         void CreateEditorPlane();
         float CreateMainMenuBar();
@@ -185,6 +189,9 @@ namespace se::editor
         bool m_GameMode = false;
         bool m_DefaultMapPending = true;
         bool m_StandaloneProfiler = false;
+        bool m_HasUI = true;
+        bool m_Multiplayer = false;
+        int64_t m_ClientProcess = Process::Invalid;
 
         // cut/copy/paste
         ecs::Id m_EntityToCopy = ecs::InvalidEntity;
