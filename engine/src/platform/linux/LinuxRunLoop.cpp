@@ -144,8 +144,9 @@ namespace se::linux
                 }
                 case SDL_MOUSEMOTION:
                 {
-                    inputComp->mouseX = ev.motion.x;
-                    inputComp->mouseY = ev.motion.y;
+                    const auto* window = static_cast<Window*>(m_Window);
+                    inputComp->mouseX = window->ToPixels(ev.motion.x);
+                    inputComp->mouseY = window->ToPixels(ev.motion.y);
                     break;
                 }
                 case SDL_MOUSEWHEEL:
@@ -162,9 +163,15 @@ namespace se::linux
                 case SDL_WINDOWEVENT:
                     switch (ev.window.event)
                     {
-                        case SDL_WINDOWEVENT_RESIZED:
-                            m_Window->OnResize(ev.window.data1, ev.window.data2);
+                        case SDL_WINDOWEVENT_SIZE_CHANGED:
+                            static_cast<Window*>(m_Window)->UpdateContentScale();
                             break;
+                        case SDL_WINDOWEVENT_RESIZED:
+                        {
+                            const auto* window = static_cast<Window*>(m_Window);
+                            m_Window->OnResize(window->ToLogical(ev.window.data1), window->ToLogical(ev.window.data2));
+                            break;
+                        }
                         case SDL_WINDOWEVENT_MOVED:
                             m_Window->OnMove(ev.window.data1, ev.window.data2);
                             break;
