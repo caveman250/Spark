@@ -2,8 +2,15 @@
 
 #include "Socket.h"
 
+#if SPARK_PLATFORM_WINDOWS
+#include <ws2tcpip.h>
+#endif
+
 #if !SPARK_PLATFORM_WINDOWS
 #include <arpa/inet.h>
+#include <cerrno>
+#include <fcntl.h>
+#include <netinet/tcp.h>
 #include <netinet/in.h>
 #include <sys/select.h>
 #include <sys/socket.h>
@@ -47,6 +54,32 @@ namespace se::net
             address.sin_port = htons(port);
             address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
             return address;
+        }
+
+        bool ParseAddress(const std::string& text, const uint16_t port, sockaddr_in& address)
+        {
+            address = LoopbackAddress(port);
+            return ::inet_pton(AF_INET, text.c_str(), &address.sin_addr) == 1;
+        }
+
+        bool WouldBlock()
+        {
+#if SPARK_PLATFORM_WINDOWS
+            return WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+            return errno == EWOULDBLOCK || errno == EAGAIN || errno == EINTR;
+#endif
+        }
+
+        void SetBlocking(const NativeSocket socket, const bool blocking)
+        {
+#if SPARK_PLATFORM_WINDOWS
+            u_long nonBlocking = blocking ? 0 : 1;
+            ::ioctlsocket(socket, FIONBIO, &nonBlocking);
+#else
+            const int flags = ::fcntl(socket, F_GETFL, 0);
+            ::fcntl(socket, F_SETFL, blocking ? flags & ~O_NONBLOCK : flags | O_NONBLOCK);
+#endif
         }
     }
 
@@ -120,6 +153,94 @@ namespace se::net
             result.Close();
         }
         return result;
+    }
+
+    Socket Socket::Connect(const std::string& address, const uint16_t port, const int timeoutMilliseconds)
+    {
+        auto result = Create();
+        sockaddr_in target = {};
+        if (!result.IsOpen() || !ParseAddress(address, port, target))
+        {
+            return {};
+        }
+
+        result.Configure();
+        const auto handle = Native(result.m_Handle);
+        SetBlocking(handle, false);
+        if (::connect(handle, reinterpret_cast<const sockaddr*>(&target), sizeof(target)) != 0)
+        {
+            fd_set writable;
+            FD_ZERO(&writable);
+            FD_SET(handle, &writable);
+            fd_set failed = writable;
+            timeval timeout = {};
+            timeout.tv_sec = timeoutMilliseconds / 1000;
+            timeout.tv_usec = (timeoutMilliseconds % 1000) * 1000;
+
+            int error = 0;
+            socklen_t errorSize = sizeof(error);
+            if (::select(static_cast<int>(result.m_Handle) + 1, nullptr, &writable, &failed, &timeout) <= 0 ||
+                ::getsockopt(handle, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &errorSize) != 0 ||
+                error != 0)
+            {
+                return {};
+            }
+        }
+        SetBlocking(handle, true);
+        return result;
+    }
+
+    Socket Socket::Listen(const std::string& address, const uint16_t port)
+    {
+        auto result = Create();
+        sockaddr_in local = {};
+        if (!result.IsOpen() || !ParseAddress(address, port, local))
+        {
+            return {};
+        }
+
+#if !SPARK_PLATFORM_WINDOWS
+        const int enable = 1;
+        ::setsockopt(Native(result.m_Handle), SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(enable));
+#endif
+        if (::bind(Native(result.m_Handle), reinterpret_cast<const sockaddr*>(&local), sizeof(local)) != 0 ||
+            ::listen(Native(result.m_Handle), 8) != 0)
+        {
+            result.Close();
+        }
+        return result;
+    }
+
+    void Socket::SetNonBlocking() const
+    {
+        SetBlocking(Native(m_Handle), false);
+        const int enable = 1;
+        ::setsockopt(Native(m_Handle), IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&enable), sizeof(enable));
+    }
+
+    intptr_t Socket::SendSome(const void* data, const size_t size) const
+    {
+#ifdef MSG_NOSIGNAL
+        constexpr int flags = MSG_NOSIGNAL;
+#else
+        constexpr int flags = 0;
+#endif
+        const auto sent = ::send(Native(m_Handle), static_cast<const char*>(data), static_cast<int>(size), flags);
+        if (sent >= 0)
+        {
+            return sent;
+        }
+        return WouldBlock() ? 0 : -1;
+    }
+
+    intptr_t Socket::ReceiveSome(void* data, const size_t size) const
+    {
+        const auto received = ::recv(Native(m_Handle), static_cast<char*>(data), static_cast<int>(size), 0);
+        if (received > 0)
+        {
+            return received;
+        }
+        return received < 0 && WouldBlock() ? 0 : -1;
     }
 
     Socket Socket::Accept() const

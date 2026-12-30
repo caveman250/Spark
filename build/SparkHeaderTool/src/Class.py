@@ -1,4 +1,5 @@
 import os
+import sys
 from dataclasses import dataclass
 from enum import Enum
 from src import Log
@@ -9,6 +10,8 @@ from src import Namespace
 class Member:
     name: str
     serialized: bool
+    replicated: bool
+    owner_authority: bool
     full_type_name: str
 
 @dataclass
@@ -501,8 +504,14 @@ def ProcessMember(line, next_line, class_stack, namespace_stack, class_list, usi
 
     name, member_type = GetMethodOrVariableType(next_line, namespace_stack, class_list, using_namespace_stack)
 
-    serialized = decorators.count("Serialized") > 0
-    class_stack[-1].members.append(Member(name, serialized, member_type))
+    decorators = [decorator.strip() for decorator in decorators]
+    serialized = "Serialized" in decorators
+    replicated = "Replicated" in decorators
+    owner_authority = "OwnerAuthority" in decorators
+    if owner_authority and not replicated:
+        Log.Error(f"Member {name}: OwnerAuthority requires Replicated")
+        sys.exit(1)
+    class_stack[-1].members.append(Member(name, serialized, replicated, owner_authority, member_type))
 
 def ProcessFunction(line, next_line, class_stack, namespace_stack, class_list, using_namespace_stack):
     start_index = len("SPARK_FUNCTION") + 1
@@ -831,9 +840,10 @@ def DefineSystemBegin(class_name):
     }}\n"""
     return ret
 
-def DefineMember(class_name, name, serialized):
-    bool_val = "true" if serialized else "false"
-    return f"            {{\"{name}\", se::reflect::TypeResolver<decltype({class_name}::{name})>::Get(), [](const void* obj){{ return (void*)&(({class_name}*)obj)->{name}; }},{bool_val}}},\n"
+def DefineMember(class_name, member):
+    name = member.name
+    flags = ",".join("true" if flag else "false" for flag in (member.serialized, member.replicated, member.owner_authority))
+    return f"            {{\"{name}\", se::reflect::TypeResolver<decltype({class_name}::{name})>::Get(), [](const void* obj){{ return (void*)&(({class_name}*)obj)->{name}; }},{flags}}},\n"
 
 def DefineFunction(class_name, name):
     return f"""            {{ 
@@ -1100,7 +1110,7 @@ def DefineClass(classobj, full_name, classes, base_class_map, template_instantia
     while current_type in classes:
         class_obj = classes[current_type]
         for member in class_obj.members:
-            contents += DefineMember(classobj.name, member.name, member.serialized)
+            contents += DefineMember(classobj.name, member)
         if current_type in base_class_map:
             current_type = base_class_map[current_type]
         else:
@@ -1165,7 +1175,7 @@ def DefineTemplateClass(classobj, full_name, classes, base_class_map, files_acco
     while current_type in classes:
         class_obj = classes[current_type]
         for member in class_obj.members:
-            contents += DefineMember(f"{classobj.name}<{template_types}>", member.name, member.serialized)
+            contents += DefineMember(f"{classobj.name}<{template_types}>", member)
         if current_type in base_class_map:
             current_type = base_class_map[current_type]
         else:

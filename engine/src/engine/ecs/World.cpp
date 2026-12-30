@@ -911,6 +911,12 @@ namespace se::ecs
             meta.flags = prefabEntity.flags;
             bits::SetFlag(meta.flags, IdFlags::PrefabEntity);
 
+            // The transform overrides place the prefab, children keep their offsets from it.
+            const bool isRoot = std::ranges::any_of(prefabEntity.components, [](Component* component)
+            {
+                return component->GetStaticComponentId() == components::RootComponent::GetComponentId();
+            });
+
             for (auto* component : prefabEntity.components)
             {
                 if (component->GetStaticComponentId() == components::RootComponent::GetComponentId())
@@ -922,7 +928,7 @@ namespace se::ecs
                 auto* reflect = component->GetReflectType();
                 void* tempData = TempStore().AllocUninitialized<Component>(reflect->size);
                 reflect->inplace_copy_constructor(tempData, component);
-                if (component->GetStaticComponentId() == components::TransformComponent::GetComponentId())
+                if (isRoot && component->GetStaticComponentId() == components::TransformComponent::GetComponentId())
                 {
                     auto* transform = static_cast<components::TransformComponent*>(tempData);
                     if (pos)
@@ -1495,6 +1501,11 @@ namespace se::ecs
             componentList.CommitComponent();
         }
 
+        if (entity.HasFlag(IdFlags::Replicated))
+        {
+            bits::SetFlag(*newEntity.flags, IdFlags::Replicated);
+        }
+
         DuplicateChildren(entity, newEntity);
 
         return newEntity;
@@ -1907,6 +1918,51 @@ namespace se::ecs
     void World::SetSceneOutline(const Id& scene, std::vector<SceneOutlineItem> outline)
     {
         m_SceneRecords.at(scene).outline = std::move(outline);
+    }
+
+    std::vector<Id> World::GetComponentIds(const Id& entity) const
+    {
+        const auto it = m_EntityRecords.find(entity);
+        if (it == m_EntityRecords.end())
+        {
+            return {};
+        }
+        const auto& types = it->second.archetype->typeVector;
+        return { types.begin(), types.end() };
+    }
+
+    std::vector<std::pair<std::string, Id>> World::GetPrefabInstances() const
+    {
+        std::vector<std::pair<std::string, Id>> instances;
+        for (const auto& [sceneId, scene] : m_SceneRecords)
+        {
+            for (const auto& record : scene.prefabs)
+            {
+                instances.emplace_back(record.prefab.GetAssetPath(), record.entity);
+            }
+        }
+        return instances;
+    }
+
+    void World::RefreshTransformParents()
+    {
+        const Id transformId = components::TransformComponent::GetComponentId();
+        for (const auto& [entity, record] : m_EntityRecords)
+        {
+            if (record.children.empty() || !HasComponent(entity, transformId))
+            {
+                continue;
+            }
+
+            const auto* parent = static_cast<const components::TransformComponent*>(GetComponent(entity, transformId));
+            for (const auto& child : record.children)
+            {
+                if (HasComponent(child, transformId))
+                {
+                    static_cast<components::TransformComponent*>(GetComponent(child, transformId))->parent = parent;
+                }
+            }
+        }
     }
 
     const std::vector<Id>& World::GetChildren(const Id& entity) const

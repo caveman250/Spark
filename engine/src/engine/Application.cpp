@@ -2,6 +2,8 @@
 #include "engine/ui/observers/ScrollBoxObserver.h"
 #include "engine/ui/singleton_components/UIRenderComponent.h"
 #include "input/InputComponent.h"
+#include "net/singleton_components/NetworkSessionComponent.h"
+#include "net/util/NetworkUtil.h"
 #include "platform/IWindow.h"
 #include "render/Renderer.h"
 #include "io/VFS.h"
@@ -123,6 +125,7 @@ namespace se
         m_World.AddSingletonComponent<render::singleton_components::MeshRenderComponent>();
         m_World.AddSingletonComponent<geo::singleton_components::CollisionComponent>();
         m_World.AddSingletonComponent<navigation::singleton_components::NavMeshComponent>();
+        m_World.AddSingletonComponent<net::singleton_components::NetworkSessionComponent>();
 
 #if SPARK_EDITOR
         m_World.AddSingletonComponent<editor::singleton_components::DragDropStateComponent>();
@@ -178,7 +181,9 @@ namespace se
         }
 #endif
 
+        net::util::NetworkUtil::Receive(m_World);
         m_World.Update();
+        net::util::NetworkUtil::Send(m_World);
 
 #if SPARK_EDITOR
         m_Editor.Update();
@@ -214,6 +219,11 @@ namespace se
         const auto prefsPath = GetPrefsPath();
         if (!io::VFS::Get().Exists(prefsPath))
         {
+            if (HasArgument("-client"))
+            {
+                m_WindowPosX = 0;
+                m_WindowPosY = 0;
+            }
             return;
         }
 

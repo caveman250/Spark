@@ -1,6 +1,7 @@
 #include "PropertiesWindow.h"
 
 #include "engine/Application.h"
+#include "engine/ecs/components/RootComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/ui/util/RectTransformUtil.h"
 #include "engine/ui/components/ButtonComponent.h"
@@ -48,6 +49,25 @@ namespace se::editor::ui
         for (const auto& editor: m_PropertyEditors)
         {
             editor->Update();
+        }
+
+        auto* world = Application::Get()->GetWorld();
+        for (auto& [id, replicated] : m_ReplicatedValues)
+        {
+            if (replicated.value == replicated.applied || !world->IsAlive(replicated.entity))
+            {
+                continue;
+            }
+
+            if (replicated.value)
+            {
+                bits::SetFlag(*replicated.entity.flags, ecs::IdFlags::Replicated);
+            }
+            else
+            {
+                bits::UnsetFlag(*replicated.entity.flags, ecs::IdFlags::Replicated);
+            }
+            replicated.applied = replicated.value;
         }
     }
 
@@ -241,6 +261,12 @@ namespace se::editor::ui
 
         bool isPrefabReference = bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity) && !m_Editor->GetModeManager().IsEditingPrefab();
 
+        // Only prefab roots are replicated, and instances take the setting from the prefab.
+        if (m_Editor->GetModeManager().IsEditingPrefab() && world->HasComponent<ecs::components::RootComponent>(entity))
+        {
+            AddReplicatedProperty(entity, world);
+        }
+
         for (auto component : selectedEntityRecord.archetype->typeVector)
         {
             if (isPrefabReference && component != ecs::components::TransformComponent::GetComponentId())
@@ -309,6 +335,28 @@ namespace se::editor::ui
             textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
             world->AddComponent<se::ui::components::WidgetComponent>(textEntity);
             world->AddChild(addComp, textEntity);
+        }
+    }
+
+    void PropertiesWindow::AddReplicatedProperty(const ecs::Id& entity, ecs::World* world)
+    {
+        auto& replicated = m_ReplicatedValues[entity.id];
+        replicated.entity = entity;
+        replicated.value = replicated.applied = entity.HasFlag(ecs::IdFlags::Replicated);
+
+        properties::PropertyEditorParams params = {
+            .name = "Replicated",
+            .type = reflect::TypeResolver<bool>::Get(),
+            .value = &replicated.value,
+            .anchors = {0.f, 1.f, 0.f, 0.f},
+            .collapsed = false,
+            .withBackground = true,
+            .constructTitle = true,
+        };
+        if (auto propEditor = properties::CreatePropertyEditor(params))
+        {
+            world->AddChild(m_ScrollBoxContent, propEditor->GetWidgetId());
+            m_PropertyEditors.push_back(propEditor);
         }
     }
 

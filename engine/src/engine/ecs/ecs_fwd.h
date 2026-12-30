@@ -9,6 +9,7 @@ namespace se::ecs
     {
         None = 0,
         PrefabEntity = 1,
+        Replicated = 2,
     };
 
     struct Id

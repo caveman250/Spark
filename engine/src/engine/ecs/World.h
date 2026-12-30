@@ -140,6 +140,11 @@ namespace se::ecs
         Id DuplicateEntity(const Id& entity);
         void DuplicateChildren(const Id& entity, const Id& newEntity);
         std::vector<Id> GetEntities() const;
+        std::vector<Id> GetComponentIds(const Id& entity) const;
+        // Asset path and root entity of every prefab instance in every scene.
+        std::vector<std::pair<std::string, Id>> GetPrefabInstances() const;
+        // TransformComponent::parent points into component storage, which moves when entities are added, removed or changed.
+        void RefreshTransformParents();
         std::vector<Id> GetRootEntities();
 #if SPARK_EDITOR
         void SetUIVisibility(bool visible);

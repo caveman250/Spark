@@ -67,11 +67,21 @@ namespace se::editor::ui
 
         void AddPropertyList(const PropertyList& list);
         std::vector<const void*> GetTargetComponents() const;
+        void AddReplicatedProperty(const ecs::Id& entity, ecs::World* world);
+
+        struct ReplicatedValue
+        {
+            ecs::Id entity;
+            bool value = false;
+            bool applied = false;
+        };
 
         PropertiesTarget m_Target = {};
         std::function<void()> m_OnClose = {};
         std::vector<const void*> m_TargetComponents = {};
         ecs::Id m_Window;
+        // Never erased, as undo actions keep pointers to the values.
+        std::unordered_map<uint64_t, ReplicatedValue> m_ReplicatedValues = {};
         ecs::Id m_ScrollBoxContent;
         ecs::Id m_Footer;
         bool m_Valid = false;

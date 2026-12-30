@@ -11,13 +11,13 @@ namespace se::ecs::components
     {
         SPARK_COMPONENT()
 
-        SPARK_MEMBER(Serialized)
+        SPARK_MEMBER(Serialized, Replicated)
         math::Vec3 pos = {};
 
-        SPARK_MEMBER(Serialized)
+        SPARK_MEMBER(Serialized, Replicated)
         math::Vec3 rot = {};
 
-        SPARK_MEMBER(Serialized)
+        SPARK_MEMBER(Serialized, Replicated)
         math::Vec3 scale = math::Vec3(1.f, 1.f, 1.f);
 
         SPARK_MEMBER()

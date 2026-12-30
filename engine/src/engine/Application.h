@@ -42,7 +42,8 @@ namespace se
         virtual void Update();
         virtual void Render();
 
-        virtual std::string GetPrefsPath() const { return "/save/app_prefs.json"; }
+        // Instances run side by side must not share a prefs file, as each one rewrites it.
+        virtual std::string GetPrefsPath() const { return HasArgument("-client") ? "/save/app_prefs_client.json" : "/save/app_prefs.json"; }
         virtual void ConnectToProfiler();
 
 #if SPARK_EDITOR

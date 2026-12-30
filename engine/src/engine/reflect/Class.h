@@ -11,6 +11,8 @@ namespace se::reflect
             Type* type;
             std::function<void*(const void*)> get;
             bool serialized;
+            bool replicated = false;
+            bool ownerAuthority = false;
         };
 
         struct Function
