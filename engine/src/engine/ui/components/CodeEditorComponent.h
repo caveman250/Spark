@@ -40,6 +40,7 @@ namespace se::ui::components
         math::Vec4 colour = {};
         bool isText = false;
         std::shared_ptr<render::MaterialInstance> material = nullptr;
+        int materialPixelSize = 0;
         render::VertexBufferHandle vertBuffer = {};
         render::IndexBufferHandle indexBuffer = {};
         bool visible = false;

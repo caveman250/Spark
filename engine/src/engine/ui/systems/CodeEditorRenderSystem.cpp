@@ -77,9 +77,10 @@ namespace se::ui::systems
                     {
                         continue;
                     }
-                    if (!layer.material)
+                    if (!layer.material || (layer.isText && layer.materialPixelSize != metrics->pixelSize))
                     {
                         layer.material = util::CreateCodeEditorMaterial(editor, layer.isText, metrics->pixelSize);
+                        layer.materialPixelSize = metrics->pixelSize;
                     }
 
                     layer.material->SetUniform("pos", 1, &pos);

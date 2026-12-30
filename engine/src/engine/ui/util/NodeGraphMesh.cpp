@@ -32,6 +32,7 @@ namespace se::ui::util
             if (index < canvas.previous.size() && canvas.previous[index].isText == isText)
             {
                 layer.material = canvas.previous[index].material;
+                layer.materialPixelSize = canvas.previous[index].materialPixelSize;
             }
             canvas.layers.push_back(layer);
             canvas.meshes.emplace_back();

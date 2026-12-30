@@ -75,9 +75,10 @@ namespace se::ui::systems
                     {
                         continue;
                     }
-                    if (!layer.material)
+                    if (!layer.material || (layer.isText && layer.materialPixelSize != metrics->pixelSize))
                     {
                         layer.material = util::CreateNodeGraphMaterial(graph, layer.isText, metrics->pixelSize);
+                        layer.materialPixelSize = metrics->pixelSize;
                     }
 
                     layer.material->SetUniform("pos", 1, &pos);
