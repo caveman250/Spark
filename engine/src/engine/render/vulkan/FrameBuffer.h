@@ -19,6 +19,7 @@ namespace se::render::vulkan
         void Bind() override;
         void UnBind() override;
         void Commit() override {}
+        void ReadPixels(std::vector<uint8_t>& outRgba) override;
 
         const std::shared_ptr<TextureResource>& GetColour() const { return m_Colour; }
         const std::shared_ptr<TextureResource>& GetDepth() const { return m_Depth; }

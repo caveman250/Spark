@@ -228,7 +228,9 @@ namespace se::render::vulkan
         allocateInfo.allocationSize = requirements.size;
         allocateInfo.memoryTypeIndex = FindMemoryType(requirements.memoryTypeBits,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-            usage == VK_BUFFER_USAGE_TRANSFER_SRC_BIT ? 0 : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            usage == VK_BUFFER_USAGE_TRANSFER_SRC_BIT ? 0
+                : usage == VK_BUFFER_USAGE_TRANSFER_DST_BIT ? VK_MEMORY_PROPERTY_HOST_CACHED_BIT
+                : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         VK_CHECK(vkAllocateMemory(m_Device, &allocateInfo, nullptr, &ret.memory));
         VK_CHECK(vkBindBufferMemory(m_Device, ret.buffer, ret.memory, 0));
         VK_CHECK(vkMapMemory(m_Device, ret.memory, 0, VK_WHOLE_SIZE, 0, reinterpret_cast<void**>(&ret.mapped)));

@@ -55,6 +55,15 @@ namespace se::render::vulkan
     {
         Renderer::Get<VulkanRenderer>()->EndTarget();
     }
+
+    void FrameBuffer::ReadPixels(std::vector<uint8_t>& outRgba)
+    {
+        outRgba.clear();
+        if (m_Colour)
+        {
+            Renderer::Get<VulkanRenderer>()->ReadPixels(*this, outRgba);
+        }
+    }
 }
 
 #endif

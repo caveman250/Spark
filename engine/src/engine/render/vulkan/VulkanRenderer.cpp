@@ -261,6 +261,68 @@ namespace se::render::vulkan
         }
 
         RecordAndPresent(frame, imageIndex);
+        CompleteReadbacks(frame);
+    }
+
+    void VulkanRenderer::ReadPixels(const FrameBuffer& source, std::vector<uint8_t>& outRgba)
+    {
+        EndPass();
+
+        const auto& colour = source.GetColour();
+        const auto size = source.GetSize();
+        Readback readback = {};
+        readback.pixels = &outRgba;
+        readback.size = static_cast<size_t>(size.x) * size.y * 4;
+        readback.swapRedBlue = colour->GetVkFormat() == VK_FORMAT_B8G8R8A8_UNORM;
+        readback.buffer = VulkanContext::Get().CreateBuffer(readback.size, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+
+        VulkanContext::TransitionImage(m_CommandBuffer, colour->GetImage(), VK_IMAGE_ASPECT_COLOR_BIT,
+                                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        VkBufferImageCopy copy = {};
+        copy.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+        copy.imageExtent = { static_cast<uint32_t>(size.x), static_cast<uint32_t>(size.y), 1 };
+        vkCmdCopyImageToBuffer(m_CommandBuffer, colour->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                               readback.buffer.buffer, 1, &copy);
+        VulkanContext::TransitionImage(m_CommandBuffer, colour->GetImage(), VK_IMAGE_ASPECT_COLOR_BIT,
+                                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+        auto barrier = VkStruct<VkMemoryBarrier2>(VK_STRUCTURE_TYPE_MEMORY_BARRIER_2);
+        barrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+        barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        barrier.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT;
+        barrier.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+        auto dependency = VkStruct<VkDependencyInfo>(VK_STRUCTURE_TYPE_DEPENDENCY_INFO);
+        dependency.memoryBarrierCount = 1;
+        dependency.pMemoryBarriers = &barrier;
+        vkCmdPipelineBarrier2(m_CommandBuffer, &dependency);
+
+        m_Readbacks.push_back(readback);
+    }
+
+    void VulkanRenderer::CompleteReadbacks(const FrameResources& frame)
+    {
+        if (m_Readbacks.empty())
+        {
+            return;
+        }
+
+        // Stalls, but readbacks are rare and have to be complete when this frame ends.
+        auto& context = VulkanContext::Get();
+        VK_CHECK(vkWaitForFences(context.GetDevice(), 1, &frame.complete, VK_TRUE, UINT64_MAX));
+        for (const auto& readback : m_Readbacks)
+        {
+            auto& pixels = *readback.pixels;
+            pixels.assign(readback.buffer.mapped, readback.buffer.mapped + readback.size);
+            if (readback.swapRedBlue)
+            {
+                for (size_t i = 0; i < pixels.size(); i += 4)
+                {
+                    std::swap(pixels[i], pixels[i + 2]);
+                }
+            }
+            context.DestroyBuffer(readback.buffer);
+        }
+        m_Readbacks.clear();
     }
 
     void VulkanRenderer::RecordAndPresent(FrameResources& frame, const uint32_t imageIndex)

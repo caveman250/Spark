@@ -44,6 +44,8 @@ namespace se::render::vulkan
 
         void BeginTarget(FrameBuffer* target);
         void EndTarget();
+        // outRgba is filled once the frame being recorded has been rendered, and must stay alive until then.
+        void ReadPixels(const FrameBuffer& source, std::vector<uint8_t>& outRgba);
         void Clear(bool colour, bool depth, const math::Vec4& value);
         void SetScissor(const std::optional<ui::Rect>& scissor) { m_Scissor = scissor; }
         void SetInstanceUniforms(MaterialInstancePlatformResources* uniforms) { m_InstanceUniforms = uniforms; }
@@ -66,6 +68,15 @@ namespace se::render::vulkan
             VkDeviceSize uniformOffset = 0;
         };
 
+        struct Readback
+        {
+            Buffer buffer;
+            std::vector<uint8_t>* pixels = nullptr;
+            size_t size = 0;
+            bool swapRedBlue = false;
+        };
+
+        void CompleteReadbacks(const FrameResources& frame);
         void CreateFrameResources();
         void CreateSurface();
         bool CreateSwapchain(const math::IntVec2& size);
@@ -79,6 +90,7 @@ namespace se::render::vulkan
 
         std::array<FrameResources, FrameCount> m_FrameResources = {};
         uint64_t m_FrameNumber = 0;
+        std::vector<Readback> m_Readbacks;
 
         VkSurfaceKHR m_Surface = VK_NULL_HANDLE;
         VkSwapchainKHR m_Swapchain = VK_NULL_HANDLE;
