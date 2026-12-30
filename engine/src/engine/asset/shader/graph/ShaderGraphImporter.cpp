@@ -4,6 +4,7 @@
 
 #include "ShaderGraphNodes.h"
 #include "ShaderGraphRouter.h"
+#include "engine/ui/util/NodeGraphLayout.h"
 #include "engine/asset/shader/compiler/Lexer.h"
 #include "engine/asset/shader/compiler/ShaderCompiler.h"
 
@@ -1653,9 +1654,9 @@ namespace se::asset::shader::graph
         return context.graph.nodes[id - 1];
     }
 
-    static math::Vec2 EstimateSize(const ShaderGraphNode& node, const bool statements)
+    static math::Vec2 EstimateSize(const ShaderGraph& graph, const ShaderGraphNode& node, const bool statements)
     {
-        const auto size = EstimateShaderNodeSize(node, statements);
+        const auto size = GetShaderNodeSize(graph, node, statements);
         return { size.x, size.y };
     }
 
@@ -1675,7 +1676,7 @@ namespace se::asset::shader::graph
     static void CollectColumnWidths(LayoutContext& context, const int id, const size_t level, std::vector<float>& widths)
     {
         widths.resize(std::max(widths.size(), level + 1), 0.f);
-        widths[level] = std::max(widths[level], EstimateSize(NodeAt(context, id), context.statements).x);
+        widths[level] = std::max(widths[level], EstimateSize(context.graph, NodeAt(context, id), context.statements).x);
         for (const auto& pin : GetInputPins(NodeAt(context, id), context.statements))
         {
             if (const auto it = context.inputs.find({ id, pin }); pin != "in" && it != context.inputs.end())
@@ -1697,7 +1698,7 @@ namespace se::asset::shader::graph
                 bottom = PlaceExpression(context, it->second, level + 1, columns, bottom);
             }
         }
-        return std::max(bottom, y + EstimateSize(node, context.statements).y + RowSpacing);
+        return std::max(bottom, y + EstimateSize(context.graph, node, context.statements).y + RowSpacing);
     }
 
     static math::Vec2 LayoutChain(LayoutContext& context, int id, std::string pin, const math::Vec2& origin)
@@ -1714,6 +1715,13 @@ namespace se::asset::shader::graph
             id = link->second;
             pin = "then";
 
+            const auto sections = GetSectionPins(NodeAt(context, id));
+            for (const auto& section : sections)
+            {
+                const float start = ui::util::NodeGraphContainer::StartLeft + ui::util::NodeGraphContainer::StartWidth;
+                LayoutChain(context, id, section, { start + ColumnSpacing, ui::util::NodeGraphContainer::ContentTop });
+            }
+
             std::vector<float> widths = {};
             CollectColumnWidths(context, id, 0, widths);
             std::vector<float> columns(widths.size(), 0.f);
@@ -1727,8 +1735,10 @@ namespace se::asset::shader::graph
 
             auto& node = NodeAt(context, id);
             node.position = { columns[0], origin.y };
-            float below = origin.y + EstimateSize(node, context.statements).y + RowSpacing;
-            float expressionBottom = below;
+            const auto size = EstimateSize(context.graph, node, context.statements);
+            const float rows = static_cast<float>(GetInputPins(node, context.statements).size());
+            const float inputsTop = sections.empty() ? size.y : ui::util::NodeGraphContainer::HeaderHeight + rows * 22.f;
+            float expressionBottom = origin.y + inputsTop + RowSpacing;
             for (const auto& input : GetInputPins(node, context.statements))
             {
                 if (const auto it = context.inputs.find({ id, input }); input != "in" && it != context.inputs.end())
@@ -1737,21 +1747,8 @@ namespace se::asset::shader::graph
                 }
             }
 
-            float right = columns[0] + widths[0] + ColumnSpacing;
-            float blockTop = expressionBottom + RowSpacing;
-            for (const auto* body : { "true", "false", "body" })
-            {
-                if (!context.next.contains({ id, body }))
-                {
-                    continue;
-                }
-                const auto extent = LayoutChain(context, id, body, { columns[0] + widths[0] + ColumnSpacing, blockTop });
-                right = std::max(right, extent.x);
-                blockTop = extent.y + RowSpacing;
-                expressionBottom = extent.y;
-            }
-            x = right;
-            bottom = std::max({ bottom, expressionBottom, below });
+            x = columns[0] + widths[0] + ColumnSpacing;
+            bottom = std::max({ bottom, expressionBottom, origin.y + size.y });
         }
         return { x, bottom };
     }
@@ -1814,7 +1811,7 @@ namespace se::asset::shader::graph
             for (const int id : ids)
             {
                 auto& node = NodeAt(context, id);
-                const auto size = EstimateSize(node, false);
+                const auto size = EstimateSize(context.graph, node, false);
                 node.position = { x, y };
                 context.placed.insert(id);
                 y += size.y + RowSpacing;
@@ -1855,6 +1852,109 @@ namespace se::asset::shader::graph
                         pending.push_back(node->id);
                     }
                 }
+            }
+        }
+    }
+
+    static void AssignShaderGraphScopes(ShaderGraph& graph)
+    {
+        for (auto& node : graph.nodes)
+        {
+            node.parent = 0;
+            node.section.clear();
+        }
+
+        std::set<int> statements = {};
+        std::map<std::pair<int, std::string>, int> next = {};
+        for (const auto& link : graph.links)
+        {
+            if (link.toPin == "in")
+            {
+                next[{ link.fromNode, link.fromPin }] = link.toNode;
+                statements.insert(link.toNode);
+            }
+        }
+        for (const auto& container : graph.nodes)
+        {
+            for (const auto& section : GetSectionPins(container))
+            {
+                std::set<int> seen = {};
+                std::pair<int, std::string> pin = { container.id, section };
+                for (auto it = next.find(pin); it != next.end() && seen.insert(it->second).second; it = next.find(pin))
+                {
+                    if (auto* node = FindShaderGraphNode(graph, it->second))
+                    {
+                        node->parent = container.id;
+                        node->section = section;
+                    }
+                    pin = { it->second, "then" };
+                }
+            }
+        }
+
+        using Scope = std::vector<std::pair<int, std::string>>;
+        const auto path = [&graph](const ShaderGraphNode& node)
+        {
+            Scope ret = {};
+            int parent = node.parent;
+            std::string section = node.section;
+            while (parent != 0 && ret.size() < graph.nodes.size())
+            {
+                ret.insert(ret.begin(), { parent, section });
+                const auto* container = FindShaderGraphNode(graph, parent);
+                section = container ? container->section : "";
+                parent = container ? container->parent : 0;
+            }
+            return ret;
+        };
+
+        std::map<int, Scope> scopes = {};
+        std::function<Scope(int)> resolve = [&](const int id) -> Scope
+        {
+            auto* node = FindShaderGraphNode(graph, id);
+            if (!node || node->kind == Kind::Entry || node->kind == Kind::FunctionEntry || node->kind == Kind::Output)
+            {
+                return {};
+            }
+            if (statements.contains(id))
+            {
+                return path(*node);
+            }
+            if (const auto it = scopes.find(id); it != scopes.end())
+            {
+                return it->second;
+            }
+            scopes[id] = {};
+            std::optional<Scope> common = {};
+            for (const auto& link : graph.links)
+            {
+                if (link.fromNode != id)
+                {
+                    continue;
+                }
+                const auto scope = resolve(link.toNode);
+                if (!common)
+                {
+                    common = scope;
+                    continue;
+                }
+                size_t length = 0;
+                while (length < common->size() && length < scope.size() && (*common)[length] == scope[length])
+                {
+                    ++length;
+                }
+                common->resize(length);
+            }
+            scopes[id] = common.value_or(Scope{});
+            return scopes[id];
+        };
+        for (auto& node : graph.nodes)
+        {
+            const auto scope = resolve(node.id);
+            if (!statements.contains(node.id) && !scope.empty())
+            {
+                node.parent = scope.back().first;
+                node.section = scope.back().second;
             }
         }
     }
@@ -1900,7 +2000,7 @@ namespace se::asset::shader::graph
                 continue;
             }
             node.position = { 20.f, y };
-            const auto size = EstimateSize(node, context.statements);
+            const auto size = EstimateSize(context.graph, node, context.statements);
             const auto extent = LayoutChain(context, id, "then", { 20.f + size.x + ColumnSpacing, y });
             y = std::max(extent.y, y + size.y) + RowSpacing * 4.f;
             if (!main)
@@ -1966,9 +2066,66 @@ namespace se::asset::shader::graph
         }
         AssignShaderGraphFunctions(importer.graph);
         VectorCleanup{ .graph = importer.graph, .ports = importer.ports }.Run();
+        AssignShaderGraphScopes(importer.graph);
         LayoutGraph(importer.graph);
         RouteShaderGraphLinks(importer.graph);
         return std::move(importer.graph);
+    }
+
+    static bool HasDataLoop(const ShaderGraph& graph)
+    {
+        std::map<int, int> state = {};
+        std::function<bool(int)> visit = [&](const int id)
+        {
+            if (state[id] != 0)
+            {
+                return state[id] == 1;
+            }
+            state[id] = 1;
+            for (const auto& link : graph.links)
+            {
+                if (link.toNode == id && link.toPin != "in" && visit(link.fromNode))
+                {
+                    return true;
+                }
+            }
+            state[id] = 2;
+            return false;
+        };
+        return std::ranges::any_of(graph.nodes, [&visit](const ShaderGraphNode& node) { return visit(node.id); });
+    }
+
+    void ArrangeLegacyShaderGraph(ShaderGraph& graph)
+    {
+        ShaderGraph arranged = CollapseReroutes(graph);
+        const bool legacy = std::ranges::any_of(arranged.links, [&arranged](const ShaderGraphLink& link)
+        {
+            const auto from = std::ranges::find(arranged.nodes, link.fromNode, &ShaderGraphNode::id);
+            const auto to = std::ranges::find(arranged.nodes, link.toNode, &ShaderGraphNode::id);
+            return link.toPin == "in" && from != arranged.nodes.end() && to != arranged.nodes.end() &&
+                std::ranges::contains(GetSectionPins(*from), link.fromPin) && to->parent != from->id;
+        });
+        if (!legacy || HasDataLoop(arranged))
+        {
+            return;
+        }
+
+        std::map<int, int> ids = {};
+        for (auto& node : arranged.nodes)
+        {
+            ids[node.id] = static_cast<int>(ids.size()) + 1;
+            node.id = ids[node.id];
+        }
+        std::erase_if(arranged.links, [&ids](const auto& link) { return !ids.contains(link.fromNode) || !ids.contains(link.toNode); });
+        for (auto& link : arranged.links)
+        {
+            link.fromNode = ids[link.fromNode];
+            link.toNode = ids[link.toNode];
+        }
+        AssignShaderGraphScopes(arranged);
+        LayoutGraph(arranged);
+        RouteShaderGraphLinks(arranged);
+        graph = std::move(arranged);
     }
 }
 

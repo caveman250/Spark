@@ -207,6 +207,103 @@ namespace se::asset::shader::graph
         }
     }
 
+    std::vector<std::string> GetVisibleVariables(const ShaderGraph& graph, const ShaderGraphNode& node)
+    {
+        std::vector<std::string> ret = {};
+        const auto add = [&ret](const std::string& name)
+        {
+            if (!name.empty() && !std::ranges::contains(ret, name))
+            {
+                ret.push_back(name);
+            }
+        };
+        const auto find = [&graph](const int id) -> const ShaderGraphNode*
+        {
+            const auto it = std::ranges::find(graph.nodes, id, &ShaderGraphNode::id);
+            return it == graph.nodes.end() ? nullptr : &*it;
+        };
+
+        std::set<int> consumers = {};
+        std::vector<int> pending = { node.id };
+        while (!pending.empty())
+        {
+            const int id = pending.back();
+            pending.pop_back();
+            for (const auto& link : graph.links)
+            {
+                if (link.fromNode != id || link.toPin == "in")
+                {
+                    continue;
+                }
+                const auto* target = find(link.toNode);
+                if (target && target->kind == Kind::For && link.toPin != "start")
+                {
+                    add(target->name);
+                }
+                else if (target && GetSectionPins(*target).empty() && consumers.insert(target->id).second)
+                {
+                    pending.push_back(target->id);
+                }
+            }
+        }
+
+        int parent = node.parent;
+        std::string section = node.section;
+        for (size_t depth = 0; depth <= graph.nodes.size(); ++depth)
+        {
+            for (const auto& other : graph.nodes)
+            {
+                if (other.kind == Kind::Declare && other.function == node.function && other.parent == parent && other.section == section)
+                {
+                    add(other.name);
+                }
+            }
+            const auto* container = parent != 0 ? find(parent) : nullptr;
+            if (!container)
+            {
+                break;
+            }
+            if (container->kind == Kind::For)
+            {
+                add(container->name);
+            }
+            parent = container->parent;
+            section = container->section;
+        }
+
+        for (const auto& other : graph.nodes)
+        {
+            if (other.kind == Kind::FunctionEntry && other.function == node.function)
+            {
+                for (const auto& parameter : GetParameters(other))
+                {
+                    add(parameter.name);
+                }
+            }
+        }
+        for (const auto& constant : graph.constants)
+        {
+            add(constant.name);
+        }
+        return ret;
+    }
+
+    std::vector<std::string> GetSectionPins(const ShaderGraphNode& node)
+    {
+        switch (node.kind)
+        {
+            case Kind::If: return { "true", "false" };
+            case Kind::For:
+            case Kind::Scope: return { "body" };
+            default: return {};
+        }
+    }
+
+    std::string GetSectionLabel(const std::string& pin)
+    {
+        return pin == "true" ? "If" : pin == "false" ? "Else" : "Body";
+    }
+
     std::string GetNodeTitle(const ShaderGraphNode& node)
     {
         switch (node.kind)

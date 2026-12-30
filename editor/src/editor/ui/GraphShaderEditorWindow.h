@@ -46,6 +46,7 @@ namespace se::editor::ui
         void ShowMenu(Menu options);
         void ShowNodeMenu(int nodeId);
         void ShowAddMenu(const math::Vec2& position);
+        void DeleteNode(int nodeId);
         void SplitLink(const se::ui::components::NodeGraphLink& link, const math::Vec2& position);
         void CommitField(int nodeId, const std::string& text);
         void SyncProperties();
@@ -65,6 +66,8 @@ namespace se::editor::ui
         bool m_ViewDirty = false;
         std::string m_Function = {};
         std::string m_ViewFunction = {};
+        int m_AddParent = 0;
+        std::string m_AddSection = {};
         std::shared_ptr<ShaderNodePropertyCache> m_Properties = std::make_shared<ShaderNodePropertyCache>();
     };
 }

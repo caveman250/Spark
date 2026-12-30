@@ -64,6 +64,21 @@ namespace se::asset::shader::graph
 
         SPARK_MEMBER(Serialized)
         std::string function = {};
+
+        SPARK_MEMBER(Serialized)
+        int parent = 0;
+
+        SPARK_MEMBER(Serialized)
+        std::string section = {};
+
+        SPARK_MEMBER(Serialized)
+        float width = 0.f;
+
+        SPARK_MEMBER(Serialized)
+        float height = 0.f;
+
+        SPARK_MEMBER(Serialized)
+        float elseHeight = 0.f;
     };
 
     struct ShaderGraphConstant : reflect::ObjectBase

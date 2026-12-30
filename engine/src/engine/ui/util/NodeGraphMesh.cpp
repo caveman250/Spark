@@ -107,12 +107,89 @@ namespace se::ui::util
         }
     }
 
+    static void AddFrame(NodeGraphCanvas& canvas, const NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
+                         const NodeGraphNode& node, const math::Vec2& position, const math::Vec2& size)
+    {
+        const bool selected = graph.selected == node.id;
+        const math::Vec4 red = { 0.9f, 0.15f, 0.15f, 1.f };
+        const float border = (node.error ? 3.f : selected ? 2.f : 1.f) * metrics.unit;
+        const math::Vec4 borderColour = node.error ? red : selected ? math::Vec4(1.f, 0.7f, 0.2f, 1.f) : math::Vec4(0.05f, 0.05f, 0.05f, 1.f);
+        const float right = position.x + size.x;
+        const float bottom = position.y + size.y;
+        AddRect(canvas, borderColour, position.x - border, position.y - border, right + border, bottom + border);
+        AddRect(canvas, { 0.2f, 0.2f, 0.22f, 1.f }, position.x, position.y, right, bottom);
+        AddRect(canvas, node.error ? math::Vec4(0.6f, 0.12f, 0.12f, 1.f) : node.colour, position.x, position.y, right,
+                position.y + metrics.headerHeight);
+    }
+
+    static void AddContainer(NodeGraphCanvas& canvas, const NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
+                             const NodeGraphNode& node)
+    {
+        const math::Vec4 text = { 0.9f, 0.9f, 0.9f, 1.f };
+        const auto position = util::GetNodeGraphNodePosition(graph, metrics, node);
+        const auto size = util::GetNodeGraphNodeSize(graph, metrics, node);
+        const float right = position.x + size.x;
+        const float bottom = position.y + size.y;
+        AddFrame(canvas, graph, metrics, node, position, size);
+        AddText(canvas, graph, metrics, text, node.title, position.x + 9.f * metrics.unit, position.y + metrics.headerHeight * 0.5f);
+
+        for (size_t i = 0; i < node.sectionPins.size(); ++i)
+        {
+            const auto origin = util::GetNodeGraphSectionOrigin(graph, metrics, node, i);
+            const auto section = util::GetNodeGraphSectionSize(graph, metrics, node, i);
+            AddRect(canvas, { 0.14f, 0.14f, 0.155f, 1.f }, origin.x, origin.y, origin.x + section.x, origin.y + section.y);
+
+            const float left = origin.x + std::round(NodeGraphContainer::StartLeft * metrics.unit);
+            const float top = origin.y + std::round(NodeGraphContainer::StartTop * metrics.unit);
+            const float startRight = left + std::round(NodeGraphContainer::StartWidth * metrics.unit);
+            const float startBottom = top + std::round(NodeGraphContainer::StartHeight * metrics.unit);
+            AddRect(canvas, node.colour, left, top, startRight, startBottom);
+            const auto& label = i < node.sectionLabels.size() ? node.sectionLabels[i] : node.sectionPins[i];
+            AddText(canvas, graph, metrics, text, label, left + 9.f * metrics.unit, (top + startBottom) * 0.5f);
+        }
+
+        const math::Vec4 grip = { 0.55f, 0.57f, 0.6f, 1.f };
+        for (int i = 1; i <= 3; ++i)
+        {
+            const float offset = static_cast<float>(i) * 4.f * metrics.unit;
+            const float thickness = std::max(1.f, 1.5f * metrics.unit);
+            AddQuad(canvas, grip, { right - offset - thickness, bottom }, { right - offset, bottom },
+                    { right, bottom - offset }, { right, bottom - offset - thickness });
+        }
+    }
+
+    static void AddContainerPins(NodeGraphCanvas& canvas, const NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
+                                 const NodeGraphNode& node)
+    {
+        const math::Vec4 dim = { 0.65f, 0.67f, 0.7f, 1.f };
+        const math::Vec4 pinColour = { 0.55f, 0.8f, 0.55f, 1.f };
+        const float padding = 9.f * metrics.unit;
+        for (const auto& section : node.sectionPins)
+        {
+            if (const auto pin = util::FindNodeGraphPin(graph, metrics, node.id, section, true))
+            {
+                AddPin(canvas, pinColour, *pin, 6.f * metrics.unit);
+            }
+        }
+        for (const bool output : { false, true })
+        {
+            const auto& pins = output ? node.outputs : node.inputs;
+            for (int i = 0; i < static_cast<int>(pins.size()); ++i)
+            {
+                const auto pin = util::GetNodeGraphPinPosition(graph, metrics, node, i, output);
+                AddPin(canvas, pinColour, pin, 6.f * metrics.unit);
+                const float width = static_cast<float>(pins[i].size()) * metrics.advance;
+                AddText(canvas, graph, metrics, dim, pins[i], output ? pin.x - padding - width : pin.x + padding, pin.y);
+            }
+        }
+    }
+
     static void AddNode(NodeGraphCanvas& canvas, const NodeGraphComponent& graph, const NodeGraphMetrics& metrics, const NodeGraphNode& node)
     {
         const math::Vec4 text = { 0.9f, 0.9f, 0.9f, 1.f };
         const math::Vec4 dim = { 0.65f, 0.67f, 0.7f, 1.f };
         const auto position = util::GetNodeGraphNodePosition(graph, metrics, node);
-        const auto size = util::GetNodeGraphNodeSize(metrics, node);
+        const auto size = util::GetNodeGraphNodeSize(graph, metrics, node);
         const float right = position.x + size.x;
         const float bottom = position.y + size.y;
         const float padding = 9.f * metrics.unit;
@@ -128,11 +205,7 @@ namespace se::ui::util
             return;
         }
 
-        const float border = (graph.selected == node.id ? 2.f : 1.f) * metrics.unit;
-        const math::Vec4 borderColour = graph.selected == node.id ? math::Vec4(1.f, 0.7f, 0.2f, 1.f) : math::Vec4(0.05f, 0.05f, 0.05f, 1.f);
-        AddRect(canvas, borderColour, position.x - border, position.y - border, right + border, bottom + border);
-        AddRect(canvas, { 0.2f, 0.2f, 0.22f, 1.f }, position.x, position.y, right, bottom);
-        AddRect(canvas, node.colour, position.x, position.y, right, position.y + metrics.headerHeight);
+        AddFrame(canvas, graph, metrics, node, position, size);
 
         const auto rowCentre = [&](const size_t row)
         {
@@ -199,22 +272,6 @@ namespace se::ui::util
             AddRect(canvas, gridColour, 0.f, y, width, y + 1.f);
         }
 
-        const auto pinPosition = [&](const int id, const std::string& pin, const bool output) -> std::optional<math::Vec2>
-        {
-            const auto node = std::ranges::find(graph.nodes, id, &NodeGraphNode::id);
-            if (node == graph.nodes.end())
-            {
-                return std::nullopt;
-            }
-            const auto& pins = output ? node->outputs : node->inputs;
-            const auto it = std::ranges::find(pins, pin);
-            if (it == pins.end())
-            {
-                return std::nullopt;
-            }
-            return util::GetNodeGraphPinPosition(graph, metrics, *node, static_cast<int>(it - pins.begin()), output);
-        };
-
         const auto isReroute = [&graph](const int id)
         {
             const auto node = std::ranges::find(graph.nodes, id, &NodeGraphNode::id);
@@ -222,24 +279,45 @@ namespace se::ui::util
         };
 
         const math::Vec4 linkColour = { 0.75f, 0.75f, 0.78f, 1.f };
+        std::vector<const NodeGraphNode*> containers = {};
+        for (const auto& node : graph.nodes)
+        {
+            if (!node.sectionPins.empty())
+            {
+                containers.push_back(&node);
+            }
+        }
+        std::ranges::stable_sort(containers, {}, [&graph](const NodeGraphNode* node) { return util::GetNodeGraphDepth(graph, *node); });
+        for (const auto* node : containers)
+        {
+            AddContainer(canvas, graph, metrics, *node);
+        }
+
         for (const auto& link : graph.links)
         {
-            const auto from = pinPosition(link.fromNode, link.fromPin, true);
-            const auto to = pinPosition(link.toNode, link.toPin, false);
+            const auto from = util::FindNodeGraphPin(graph, metrics, link.fromNode, link.fromPin, true);
+            const auto to = util::FindNodeGraphPin(graph, metrics, link.toNode, link.toPin, false);
             if (from && to)
             {
                 AddCurve(canvas, linkColour, *from, *to, metrics.unit, isReroute(link.fromNode), isReroute(link.toNode));
             }
         }
 
+        for (const auto* node : containers)
+        {
+            AddContainerPins(canvas, graph, metrics, *node);
+        }
         for (const auto& node : graph.nodes)
         {
-            AddNode(canvas, graph, metrics, node);
+            if (node.sectionPins.empty())
+            {
+                AddNode(canvas, graph, metrics, node);
+            }
         }
 
         if (graph.drag == NodeGraphDrag::Link)
         {
-            if (const auto pin = pinPosition(graph.linkNode, graph.linkPin, graph.linkFromOutput))
+            if (const auto pin = util::FindNodeGraphPin(graph, metrics, graph.linkNode, graph.linkPin, graph.linkFromOutput))
             {
                 const auto from = graph.linkFromOutput ? *pin : graph.mouse;
                 const auto to = graph.linkFromOutput ? graph.mouse : *pin;

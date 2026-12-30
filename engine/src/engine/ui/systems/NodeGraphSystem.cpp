@@ -30,11 +30,31 @@ namespace se::ui::systems
         bool output = false;
     };
 
+    static std::vector<const NodeGraphNode*> HitOrder(const NodeGraphComponent& graph)
+    {
+        std::vector<const NodeGraphNode*> ret = {};
+        std::vector<const NodeGraphNode*> containers = {};
+        for (auto node = graph.nodes.rbegin(); node != graph.nodes.rend(); ++node)
+        {
+            (node->sectionPins.empty() ? ret : containers).push_back(&*node);
+        }
+        std::ranges::stable_sort(containers, std::greater<>{}, [&graph](const NodeGraphNode* node)
+        {
+            return util::GetNodeGraphDepth(graph, *node);
+        });
+        ret.insert(ret.end(), containers.begin(), containers.end());
+        return ret;
+    }
+
     static NodeGraphHit HitTest(const NodeGraphComponent& graph, const NodeGraphMetrics& metrics)
     {
         const float pinRadius = 9.f * metrics.unit;
         const auto mouse = graph.mouse;
-        for (auto node = graph.nodes.rbegin(); node != graph.nodes.rend(); ++node)
+        const auto near = [&mouse, pinRadius](const math::Vec2& pin)
+        {
+            return std::abs(mouse.x - pin.x) <= pinRadius && std::abs(mouse.y - pin.y) <= pinRadius;
+        };
+        for (const auto* node : HitOrder(graph))
         {
             if (node->reroute)
             {
@@ -52,13 +72,20 @@ namespace se::ui::systems
                 return { node->id, -1, output ? node->outputs.front() : node->inputs.front(), output };
             }
 
+            for (const auto& section : node->sectionPins)
+            {
+                const auto pin = util::FindNodeGraphPin(graph, metrics, node->id, section, true);
+                if (pin && near(*pin))
+                {
+                    return { node->id, -1, section, true };
+                }
+            }
             for (const bool output : { false, true })
             {
                 const auto& pins = output ? node->outputs : node->inputs;
                 for (int i = 0; i < static_cast<int>(pins.size()); ++i)
                 {
-                    const auto pin = util::GetNodeGraphPinPosition(graph, metrics, *node, i, output);
-                    if (std::abs(mouse.x - pin.x) <= pinRadius && std::abs(mouse.y - pin.y) <= pinRadius)
+                    if (near(util::GetNodeGraphPinPosition(graph, metrics, *node, i, output)))
                     {
                         return { node->id, -1, pins[i], output };
                     }
@@ -66,13 +93,27 @@ namespace se::ui::systems
             }
 
             const auto position = util::GetNodeGraphNodePosition(graph, metrics, *node);
-            const auto size = util::GetNodeGraphNodeSize(metrics, *node);
-            if (mouse.x >= position.x && mouse.x < position.x + size.x && mouse.y >= position.y && mouse.y < position.y + size.y)
+            const auto size = util::GetNodeGraphNodeSize(graph, metrics, *node);
+            if (mouse.x < position.x || mouse.x >= position.x + size.x || mouse.y < position.y || mouse.y >= position.y + size.y)
             {
-                const float row = (mouse.y - position.y - metrics.headerHeight) / metrics.rowHeight;
-                const int field = row >= 0.f && row < static_cast<float>(node->fields.size()) ? static_cast<int>(row) : -1;
-                return { node->id, field };
+                continue;
             }
+            if (!node->sectionPins.empty())
+            {
+                for (size_t i = 0; i < node->sectionPins.size(); ++i)
+                {
+                    const auto origin = util::GetNodeGraphSectionOrigin(graph, metrics, *node, i);
+                    const auto section = util::GetNodeGraphSectionSize(graph, metrics, *node, i);
+                    if (mouse.x >= origin.x && mouse.x < origin.x + section.x && mouse.y >= origin.y && mouse.y < origin.y + section.y)
+                    {
+                        return {};
+                    }
+                }
+                return { node->id };
+            }
+            const float row = (mouse.y - position.y - metrics.headerHeight) / metrics.rowHeight;
+            const int field = row >= 0.f && row < static_cast<float>(node->fields.size()) ? static_cast<int>(row) : -1;
+            return { node->id, field };
         }
         return {};
     }
@@ -80,27 +121,12 @@ namespace se::ui::systems
     static std::optional<NodeGraphLink> HitTestLink(const NodeGraphComponent& graph, const NodeGraphMetrics& metrics)
     {
         constexpr int segments = 48;
-        const auto pinPosition = [&](const int id, const std::string& pin, const bool output) -> std::optional<math::Vec2>
-        {
-            const auto node = std::ranges::find(graph.nodes, id, &NodeGraphNode::id);
-            if (node == graph.nodes.end())
-            {
-                return std::nullopt;
-            }
-            const auto& pins = output ? node->outputs : node->inputs;
-            const auto it = std::ranges::find(pins, pin);
-            if (it == pins.end())
-            {
-                return std::nullopt;
-            }
-            return util::GetNodeGraphPinPosition(graph, metrics, *node, static_cast<int>(it - pins.begin()), output);
-        };
 
         const float radius = 6.f * metrics.unit;
         for (const auto& link : graph.links)
         {
-            const auto from = pinPosition(link.fromNode, link.fromPin, true);
-            const auto to = pinPosition(link.toNode, link.toPin, false);
+            const auto from = util::FindNodeGraphPin(graph, metrics, link.fromNode, link.fromPin, true);
+            const auto to = util::FindNodeGraphPin(graph, metrics, link.toNode, link.toPin, false);
             if (!from || !to)
             {
                 continue;
@@ -151,8 +177,10 @@ namespace se::ui::systems
         graph.clickedLinkTime = now;
         if (doubleClick)
         {
-            const math::Vec2 position = { (graph.mouse.x - graph.pan.x) / metrics.unit, (graph.mouse.y - graph.pan.y) / metrics.unit };
-            graph.events.push_back({ NodeGraphEventKind::LinkSplitRequested, -1, -1, {}, position, *link });
+            const auto section = util::FindNodeGraphSection(util::GetNodeGraphSections(graph, metrics), graph.mouse);
+            const auto origin = section.node != 0 ? section.min : graph.pan;
+            const math::Vec2 local = { (graph.mouse.x - origin.x) / metrics.unit, (graph.mouse.y - origin.y) / metrics.unit };
+            graph.events.push_back({ NodeGraphEventKind::LinkSplitRequested, -1, -1, {}, local, *link, section.node, section.section });
         }
         return doubleClick;
     }
@@ -195,6 +223,83 @@ namespace se::ui::systems
         }
     }
 
+    static bool IsLinkScoped(const NodeGraphComponent& graph, NodeGraphLink link)
+    {
+        const auto find = [&graph](const int id) { return std::ranges::find(graph.nodes, id, &NodeGraphNode::id); };
+        const auto to = find(link.toNode);
+        auto from = find(link.fromNode);
+        for (size_t i = 0; from != graph.nodes.end() && from->reroute && i <= graph.nodes.size(); ++i)
+        {
+            const auto source = std::ranges::find(graph.links, from->id, &NodeGraphLink::toNode);
+            if (source == graph.links.end())
+            {
+                return true;
+            }
+            link.fromPin = source->fromPin;
+            from = find(source->fromNode);
+        }
+        if (from == graph.nodes.end() || to == graph.nodes.end())
+        {
+            return false;
+        }
+        if (to->reroute)
+        {
+            return true;
+        }
+        const bool intoItself = !to->sectionPins.empty() && util::IsNodeGraphWithin(graph, from->id, to->id);
+        const bool thenIntoItself = !from->sectionPins.empty() && link.fromPin == "then" && util::IsNodeGraphWithin(graph, to->id, from->id);
+        if (intoItself || thenIntoItself)
+        {
+            return true;
+        }
+        const bool section = std::ranges::contains(from->sectionPins, link.fromPin);
+        if (link.toPin == "in")
+        {
+            return section ? to->parent == from->id && to->section == link.fromPin
+                           : to->parent == from->parent && to->section == from->section;
+        }
+        return util::IsNodeGraphScopeVisible(graph, from->parent, from->section, to->id);
+    }
+
+    static void RemoveCrossingStatements(NodeGraphComponent& graph)
+    {
+        std::erase_if(graph.links, [&graph](const NodeGraphLink& link) { return link.toPin == "in" && !IsLinkScoped(graph, link); });
+    }
+
+    static void DropNode(NodeGraphComponent& graph, const NodeGraphMetrics& metrics)
+    {
+        const auto node = std::ranges::find(graph.nodes, graph.selected, &NodeGraphNode::id);
+        if (node == graph.nodes.end())
+        {
+            return;
+        }
+
+        const auto position = util::GetNodeGraphNodePosition(graph, metrics, *node);
+        auto sections = graph.dropTargets;
+        std::erase_if(sections, [&graph, &node](const auto& section) { return util::IsNodeGraphWithin(graph, section.node, node->id); });
+        for (auto& section : sections)
+        {
+            if (section.node == node->parent && section.section == node->section)
+            {
+                section.max = { section.max.x + 150.f * metrics.unit, section.max.y + 100.f * metrics.unit };
+            }
+        }
+
+        const auto target = util::FindNodeGraphSection(sections, graph.mouse);
+        if (target.node != node->parent || target.section != node->section)
+        {
+            node->parent = target.node;
+            node->section = target.section;
+            const auto origin = util::GetNodeGraphParentOrigin(graph, metrics, *node);
+            node->position = { (position.x - origin.x) / metrics.unit, (position.y - origin.y) / metrics.unit };
+        }
+        if (node->parent != 0)
+        {
+            node->position = { std::max(0.f, node->position.x), std::max(0.f, node->position.y) };
+        }
+        RemoveCrossingStatements(graph);
+    }
+
     static void FinishLink(NodeGraphComponent& graph, const NodeGraphMetrics& metrics)
     {
         auto hit = HitTest(graph, metrics);
@@ -212,9 +317,287 @@ namespace se::ui::systems
         NodeGraphLink link = graph.linkFromOutput
             ? NodeGraphLink{ graph.linkNode, graph.linkPin, hit.node, hit.pin }
             : NodeGraphLink{ hit.node, hit.pin, graph.linkNode, graph.linkPin };
+        if (!IsLinkScoped(graph, link))
+        {
+            return;
+        }
         std::erase_if(graph.links, [&link](const NodeGraphLink& l) { return l.toNode == link.toNode && l.toPin == link.toPin; });
         graph.links.push_back(link);
         Changed(graph);
+    }
+
+    struct NodeGraphResizeHit
+    {
+        const NodeGraphNode* node = nullptr;
+        bool width = false;
+        int section = -1;
+    };
+
+    static NodeGraphResizeHit FindResize(const NodeGraphComponent& graph, const NodeGraphMetrics& metrics, const NodeGraphHit& hit)
+    {
+        const auto over = std::ranges::find(graph.nodes, hit.node, &NodeGraphNode::id);
+        if (!hit.pin.empty() || (over != graph.nodes.end() && over->sectionPins.empty()))
+        {
+            return {};
+        }
+
+        const float reach = 7.f * metrics.unit;
+        const auto mouse = graph.mouse;
+        for (const auto* node : HitOrder(graph))
+        {
+            if (node->sectionPins.empty())
+            {
+                continue;
+            }
+            const auto position = util::GetNodeGraphNodePosition(graph, metrics, *node);
+            const auto size = util::GetNodeGraphNodeSize(graph, metrics, *node);
+            if (mouse.x < position.x || mouse.x > position.x + size.x + reach || mouse.y < position.y || mouse.y > position.y + size.y + reach)
+            {
+                continue;
+            }
+
+            const bool right = std::abs(mouse.x - position.x - size.x) <= reach;
+            const bool corner = mouse.x >= position.x + size.x - 3.f * reach && mouse.y >= position.y + size.y - 3.f * reach;
+            int section = -1;
+            for (size_t i = 0; i < node->sectionPins.size(); ++i)
+            {
+                const auto origin = util::GetNodeGraphSectionOrigin(graph, metrics, *node, i);
+                const float bottom = origin.y + util::GetNodeGraphSectionSize(graph, metrics, *node, i).y;
+                const bool last = i + 1 == node->sectionPins.size();
+                if (std::abs(mouse.y - bottom) <= reach || (last && (corner || std::abs(mouse.y - position.y - size.y) <= reach)))
+                {
+                    section = static_cast<int>(i);
+                    break;
+                }
+            }
+            if (right || corner || section >= 0)
+            {
+                return { node, right || corner, section };
+            }
+        }
+        return {};
+    }
+
+    static bool StartResize(NodeGraphComponent& graph, const NodeGraphMetrics& metrics, const NodeGraphHit& hit)
+    {
+        const auto [node, width, section] = FindResize(graph, metrics, hit);
+        if (!node)
+        {
+            return false;
+        }
+
+        const auto extent = util::GetNodeGraphSectionSize(graph, metrics, *node, section < 0 ? 0 : static_cast<size_t>(section));
+        graph.selected = node->id;
+        graph.drag = NodeGraphDrag::Resize;
+        graph.resizeWidth = width;
+        graph.resizeSection = section;
+        graph.resizeStart = graph.mouse;
+        graph.resizeSize = { extent.x / metrics.unit, extent.y / metrics.unit };
+        graph.resizeNextHeight = 0.f;
+        if (section >= 0 && static_cast<size_t>(section) + 1 < node->sectionPins.size())
+        {
+            graph.resizeNextHeight = util::GetNodeGraphSectionSize(graph, metrics, *node, section + 1).y / metrics.unit;
+        }
+        graph.resizePositions.clear();
+        graph.resizeSizes.clear();
+        for (const auto& other : graph.nodes)
+        {
+            const auto otherSize = util::GetNodeGraphNodeSize(graph, metrics, other);
+            graph.resizePositions[other.id] = other.position;
+            graph.resizeSizes[other.id] = { otherSize.x / metrics.unit, otherSize.y / metrics.unit };
+        }
+        return true;
+    }
+
+    static std::set<int> FindDownstream(const NodeGraphComponent& graph, const int container, std::set<int> pushed)
+    {
+        const auto& owner = *std::ranges::find(graph.nodes, container, &NodeGraphNode::id);
+        const auto sibling = [&graph, &owner](const int id)
+        {
+            const auto node = std::ranges::find(graph.nodes, id, &NodeGraphNode::id);
+            return node != graph.nodes.end() && id != owner.id && node->parent == owner.parent && node->section == owner.section;
+        };
+
+        std::vector<int> pending(pushed.begin(), pushed.end());
+        pending.push_back(container);
+        while (!pending.empty())
+        {
+            const int id = pending.back();
+            pending.pop_back();
+            for (const auto& link : graph.links)
+            {
+                if (link.fromNode == id && sibling(link.toNode) && pushed.insert(link.toNode).second)
+                {
+                    pending.push_back(link.toNode);
+                }
+            }
+        }
+
+        for (bool added = true; added;)
+        {
+            added = false;
+            for (const auto& link : graph.links)
+            {
+                if (!pushed.contains(link.toNode) || link.toPin == "in" || !sibling(link.fromNode) || pushed.contains(link.fromNode))
+                {
+                    continue;
+                }
+                const bool shared = std::ranges::any_of(graph.links, [&link, &pushed](const NodeGraphLink& other)
+                {
+                    return other.fromNode == link.fromNode && !pushed.contains(other.toNode);
+                });
+                if (!shared)
+                {
+                    pushed.insert(link.fromNode);
+                    added = true;
+                }
+            }
+        }
+        return pushed;
+    }
+
+    static void PushNeighbours(NodeGraphComponent& graph, const NodeGraphMetrics& metrics, int container)
+    {
+        for (size_t depth = 0; container != 0 && depth <= graph.nodes.size(); ++depth)
+        {
+            const auto owner = std::ranges::find(graph.nodes, container, &NodeGraphNode::id);
+            if (owner == graph.nodes.end())
+            {
+                return;
+            }
+            const auto size = util::GetNodeGraphNodeSize(graph, metrics, *owner);
+            const auto before = graph.resizeSizes[container];
+            const math::Vec2 growth = { std::max(0.f, std::round(size.x / metrics.unit - before.x)),
+                                        std::max(0.f, std::round(size.y / metrics.unit - before.y)) };
+            if (growth.x == 0.f && growth.y == 0.f)
+            {
+                return;
+            }
+
+            const auto origin = graph.resizePositions[container];
+            std::set<int> right = {};
+            std::set<int> below = {};
+            for (const auto& node : graph.nodes)
+            {
+                if (node.id == container || node.parent != owner->parent || node.section != owner->section)
+                {
+                    continue;
+                }
+                const auto position = graph.resizePositions[node.id];
+                if (position.x >= origin.x + before.x - 1.f)
+                {
+                    right.insert(node.id);
+                }
+                if (position.y >= origin.y + before.y - 1.f)
+                {
+                    below.insert(node.id);
+                }
+            }
+            if (growth.x > 0.f)
+            {
+                right = FindDownstream(graph, container, right);
+            }
+
+            for (auto& node : graph.nodes)
+            {
+                if (right.contains(node.id))
+                {
+                    node.position.x += growth.x;
+                }
+                if (below.contains(node.id))
+                {
+                    node.position.y += growth.y;
+                }
+            }
+            container = owner->parent;
+        }
+    }
+
+    static void Resize(NodeGraphComponent& graph, const NodeGraphMetrics& metrics)
+    {
+        const auto node = std::ranges::find(graph.nodes, graph.selected, &NodeGraphNode::id);
+        if (node == graph.nodes.end())
+        {
+            return;
+        }
+        for (auto& other : graph.nodes)
+        {
+            if (const auto it = graph.resizePositions.find(other.id); it != graph.resizePositions.end())
+            {
+                other.position = it->second;
+            }
+        }
+        if (graph.resizeWidth)
+        {
+            node->width = std::round(std::max(util::NodeGraphContainer::MinWidth,
+                                              graph.resizeSize.x + (graph.mouse.x - graph.resizeStart.x) / metrics.unit));
+        }
+        if (graph.resizeSection >= 0)
+        {
+            node->sectionHeights.resize(node->sectionPins.size(), 0.f);
+            node->sectionHeights[graph.resizeSection] = std::round(std::max(util::NodeGraphContainer::MinHeight,
+                graph.resizeSize.y + (graph.mouse.y - graph.resizeStart.y) / metrics.unit));
+            if (graph.resizeNextHeight > 0.f)
+            {
+                const float moved = util::GetNodeGraphSectionSize(graph, metrics, *node, graph.resizeSection).y / metrics.unit -
+                    graph.resizeSize.y;
+                node->sectionHeights[graph.resizeSection + 1] = std::round(std::max(util::NodeGraphContainer::MinHeight,
+                    graph.resizeNextHeight - moved));
+            }
+        }
+        PushNeighbours(graph, metrics, node->id);
+        graph.dragMoved = true;
+    }
+
+    static void FinishResize(NodeGraphComponent& graph, const NodeGraphMetrics& metrics)
+    {
+        const auto node = std::ranges::find(graph.nodes, graph.selected, &NodeGraphNode::id);
+        if (node == graph.nodes.end() || !graph.dragMoved)
+        {
+            return;
+        }
+        if (graph.resizeWidth)
+        {
+            node->width = std::round(util::GetNodeGraphSectionSize(graph, metrics, *node, 0).x / metrics.unit);
+        }
+        if (graph.resizeSection >= 0)
+        {
+            node->sectionHeights[graph.resizeSection] = std::round(
+                util::GetNodeGraphSectionSize(graph, metrics, *node, static_cast<size_t>(graph.resizeSection)).y / metrics.unit);
+            if (graph.resizeNextHeight > 0.f)
+            {
+                node->sectionHeights[graph.resizeSection + 1] = std::round(
+                    util::GetNodeGraphSectionSize(graph, metrics, *node, static_cast<size_t>(graph.resizeSection) + 1).y / metrics.unit);
+            }
+        }
+        Changed(graph);
+    }
+
+    static void UpdateCursor(NodeGraphComponent& graph, const NodeGraphMetrics& metrics, const bool hovered)
+    {
+        bool width = false;
+        bool height = false;
+        if (graph.drag == NodeGraphDrag::Resize)
+        {
+            width = graph.resizeWidth;
+            height = graph.resizeSection >= 0;
+        }
+        else if (graph.drag == NodeGraphDrag::None && hovered)
+        {
+            const auto resize = FindResize(graph, metrics, HitTest(graph, metrics));
+            width = resize.node && resize.width;
+            height = resize.node && resize.section >= 0;
+        }
+
+        const auto cursor = width && height ? MouseCursor::ResizeTopLeftBottomRight
+            : width ? MouseCursor::ResizeLeftRight
+            : height ? MouseCursor::ResizeUpDown
+            : MouseCursor::Arrow;
+        if (cursor != graph.cursor)
+        {
+            MouseCursorUtil::SetMouseCursor(cursor);
+            graph.cursor = cursor;
+        }
     }
 
     static void LeftPressed(NodeGraphComponent& graph, const NodeGraphMetrics& metrics)
@@ -228,6 +611,11 @@ namespace se::ui::systems
         if (!hit.pin.empty())
         {
             StartLink(graph, hit);
+            return;
+        }
+
+        if (StartResize(graph, metrics, hit))
+        {
             return;
         }
 
@@ -261,6 +649,7 @@ namespace se::ui::systems
         }
 
         const auto position = util::GetNodeGraphNodePosition(graph, metrics, *node);
+        graph.dropTargets = util::GetNodeGraphSections(graph, metrics);
         graph.drag = NodeGraphDrag::Node;
         graph.dragOffset = { graph.mouse.x - position.x, graph.mouse.y - position.y };
     }
@@ -303,8 +692,10 @@ namespace se::ui::systems
         }
 
         graph.selected = hit.node;
-        const math::Vec2 position = { (graph.mouse.x - graph.pan.x) / metrics.unit, (graph.mouse.y - graph.pan.y) / metrics.unit };
-        graph.events.push_back({ NodeGraphEventKind::ContextRequested, hit.node, -1, {}, position });
+        const auto section = util::FindNodeGraphSection(util::GetNodeGraphSections(graph, metrics), graph.mouse);
+        const auto origin = section.node != 0 ? section.min : graph.pan;
+        const math::Vec2 position = { (graph.mouse.x - origin.x) / metrics.unit, (graph.mouse.y - origin.y) / metrics.unit };
+        graph.events.push_back({ NodeGraphEventKind::ContextRequested, hit.node, -1, {}, position, {}, section.node, section.section });
     }
 
     static void DeleteSelected(NodeGraphComponent& graph)
@@ -329,8 +720,16 @@ namespace se::ui::systems
                 }
             }
         }
-        graph.nodes.erase(node);
-        std::erase_if(graph.links, [id](const NodeGraphLink& l) { return l.fromNode == id || l.toNode == id; });
+        std::set<int> removed = {};
+        for (const auto& other : graph.nodes)
+        {
+            if (util::IsNodeGraphWithin(graph, other.id, id))
+            {
+                removed.insert(other.id);
+            }
+        }
+        std::erase_if(graph.nodes, [&removed](const NodeGraphNode& n) { return removed.contains(n.id); });
+        std::erase_if(graph.links, [&removed](const NodeGraphLink& l) { return removed.contains(l.fromNode) || removed.contains(l.toNode); });
         graph.selected = -1;
         Changed(graph);
     }
@@ -460,6 +859,11 @@ namespace se::ui::systems
                 {
                     graph.focused = false;
                     keys.keyMask = input::Key::Unknown;
+                    if (graph.cursor != MouseCursor::Arrow)
+                    {
+                        MouseCursorUtil::SetMouseCursor(MouseCursor::Arrow);
+                        graph.cursor = MouseCursor::Arrow;
+                    }
                     continue;
                 }
 
@@ -514,29 +918,41 @@ namespace se::ui::systems
                         const auto node = std::ranges::find(graph.nodes, graph.selected, &NodeGraphNode::id);
                         if (node != graph.nodes.end())
                         {
+                            const auto origin = util::GetNodeGraphParentOrigin(graph, *metrics, *node);
                             node->position = {
-                                (graph.mouse.x - graph.dragOffset.x - graph.pan.x) / metrics->unit,
-                                (graph.mouse.y - graph.dragOffset.y - graph.pan.y) / metrics->unit
+                                (graph.mouse.x - graph.dragOffset.x - origin.x) / metrics->unit,
+                                (graph.mouse.y - graph.dragOffset.y - origin.y) / metrics->unit
                             };
                             graph.dragMoved = true;
                         }
+                    }
+                    else if (moved && graph.drag == NodeGraphDrag::Resize)
+                    {
+                        Resize(graph, *metrics);
                     }
                     graph.meshDirty |= moved;
 
                     if (!mouseDown)
                     {
-                        if (graph.drag == NodeGraphDrag::Link)
+                        if (graph.drag == NodeGraphDrag::Resize)
+                        {
+                            FinishResize(graph, *metrics);
+                        }
+                        else if (graph.drag == NodeGraphDrag::Link)
                         {
                             FinishLink(graph, *metrics);
                         }
                         else if (graph.drag == NodeGraphDrag::Node && graph.dragMoved)
                         {
+                            DropNode(graph, *metrics);
                             Changed(graph);
                         }
                         graph.drag = NodeGraphDrag::None;
                         graph.meshDirty = true;
                     }
                 }
+
+                UpdateCursor(graph, *metrics, mouse.hovered);
 
                 if (graph.focused)
                 {

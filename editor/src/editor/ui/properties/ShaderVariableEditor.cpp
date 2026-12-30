@@ -1,0 +1,62 @@
+#include "ShaderVariableEditor.h"
+
+#include "editor/Editor.h"
+#include "editor/Transactions.h"
+#include "editor/ui/ShaderNodeProperties.h"
+#include "engine/Application.h"
+#include "engine/ui/components/RectTransformComponent.h"
+#include "engine/ui/components/TextComponent.h"
+#include "engine/ui/util/ComboBoxUtil.h"
+
+namespace se::editor::ui::properties
+{
+    DEFINE_PROPERTY_EDITOR(se::editor::ui::ShaderVariableProperty, ShaderVariableEditor, ShaderVariableProperty);
+
+    void ShaderVariableEditor::ConstructUI(const PropertyEditorParams& params)
+    {
+        PropertyEditor::ConstructUI(params);
+
+        auto app = Application::Get();
+        auto world = app->GetWorld();
+
+        const auto& options = m_Value->options;
+        const auto selected = std::ranges::find(options, m_Value->name);
+        se::ui::util::ComboBoxParams comboBoxParams =
+        {
+            .fontSize = 14,
+            .options = options,
+            .onItemSelected = [value = &m_Value->name, options](int item)
+            {
+                Transactions::Get()->PushAction([value, next = options[item]]()
+                {
+                    *value = next;
+                },
+                [value, previous = *value]()
+                {
+                    *value = previous;
+                });
+            },
+            .selectedIndex = selected == options.end() ? 0 : static_cast<int>(selected - options.begin()),
+            .scene = app->GetEditor()->GetEditorScene(),
+        };
+
+        auto comboBox = se::ui::util::CreateComboBox(comboBoxParams);
+        m_ComboBoxText = comboBox.collapsedText;
+        m_Shown = m_Value->name;
+        comboBox.rectTransform->anchors = { .left = 0.35f, .right = 1.f, .top = 0.f, .bottom = 0.f };
+        world->AddChild(m_Content, comboBox.id);
+    }
+
+    void ShaderVariableEditor::Update()
+    {
+        if (m_Value->name == m_Shown)
+        {
+            return;
+        }
+        if (auto* text = Application::Get()->GetWorld()->GetComponent<se::ui::components::TextComponent>(m_ComboBoxText))
+        {
+            text->text = m_Value->name;
+            m_Shown = m_Value->name;
+        }
+    }
+}

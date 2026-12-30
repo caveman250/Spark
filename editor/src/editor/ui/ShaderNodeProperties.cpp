@@ -31,6 +31,15 @@ namespace se::editor::ui
         properties.kind = node.kind;
         properties.labels.clear();
         properties.portNames.clear();
+        properties.variable.options.clear();
+        if (node.kind == Kind::Variable)
+        {
+            properties.variable.options = graph::GetVisibleVariables(shaderGraph, node);
+            if (!std::ranges::contains(properties.variable.options, node.name))
+            {
+                properties.variable.options.push_back(node.name);
+            }
+        }
 
         if (node.kind == Kind::Entry || node.kind == Kind::Output)
         {
@@ -82,6 +91,10 @@ namespace se::editor::ui
         for (size_t i = 0; i < values.fields.size(); ++i)
         {
             properties.text[i] = values.fields[i];
+            if (properties.kind == Kind::Variable)
+            {
+                properties.variable.name = values.fields[i];
+            }
             if (IsTypeLabel(properties.labels[i]))
             {
                 if (properties.kind == Kind::TextureCompare)
@@ -119,7 +132,11 @@ namespace se::editor::ui
         ShaderNodeValues values = {};
         for (size_t i = 0; i < properties.labels.size(); ++i)
         {
-            if (!IsTypeLabel(properties.labels[i]))
+            if (properties.kind == Kind::Variable)
+            {
+                values.fields.push_back(properties.variable.name);
+            }
+            else if (!IsTypeLabel(properties.labels[i]))
             {
                 values.fields.push_back(properties.text[i]);
             }
@@ -161,7 +178,11 @@ namespace se::editor::ui
         for (size_t i = 0; i < properties.labels.size(); ++i)
         {
             const auto& label = properties.labels[i];
-            if (!IsTypeLabel(label))
+            if (properties.kind == Kind::Variable)
+            {
+                add(label, reflect::TypeResolver<ShaderVariableProperty>::Get(), &properties.variable);
+            }
+            else if (!IsTypeLabel(label))
             {
                 add(label, reflect::TypeResolver<std::string>::Get(), &properties.text[i]);
             }

@@ -619,7 +619,7 @@ namespace se::render::preview
         for (const auto& node : graph.nodes)
         {
             const auto position = ui::util::GetNodeGraphNodePosition(graph, *unscaled, node);
-            const auto nodeSize = ui::util::GetNodeGraphNodeSize(*unscaled, node);
+            const auto nodeSize = ui::util::GetNodeGraphNodeSize(graph, *unscaled, node);
             min = { std::min(min.x, position.x), std::min(min.y, position.y) };
             max = { std::max(max.x, position.x + nodeSize.x), std::max(max.y, position.y + nodeSize.y) };
         }

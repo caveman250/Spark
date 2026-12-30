@@ -3,6 +3,7 @@
 #include "editor/Editor.h"
 #include "editor/ui/util/ShaderGraphViewUtil.h"
 #include "engine/Application.h"
+#include "engine/asset/shader/graph/ShaderGraphImporter.h"
 #include "engine/asset/shader/graph/ShaderGraphNodes.h"
 #include "engine/input/InputComponent.h"
 #include "engine/ui/components/KeyInputComponent.h"
@@ -39,6 +40,7 @@ namespace se::editor::ui
     void GraphShaderEditorWindow::Open(const std::string& text)
     {
         m_Graph = graph::ParseShaderGraph(text).value_or(graph::ShaderGraph{});
+        graph::ArrangeLegacyShaderGraph(m_Graph);
         m_Text.reset();
         m_UndoStack.clear();
         m_RedoStack.clear();
@@ -202,7 +204,14 @@ namespace se::editor::ui
                                          const math::Vec2& position) const
     {
         const int id = graph::AddShaderGraphNode(shaderGraph, kind, name, position);
-        graph::FindShaderGraphNode(shaderGraph, id)->function = m_Function;
+        auto* node = graph::FindShaderGraphNode(shaderGraph, id);
+        node->function = m_Function;
+        node->parent = m_AddParent;
+        node->section = m_AddSection;
+        if (m_AddParent != 0)
+        {
+            node->position = { std::max(0.f, position.x), std::max(0.f, position.y) };
+        }
         return id;
     }
 
@@ -223,7 +232,7 @@ namespace se::editor::ui
                 bool first = true;
                 for (const auto& node : m_Graph.nodes)
                 {
-                    if (node.function == m_Function)
+                    if (node.function == m_Function && node.parent == 0)
                     {
                         corner.x = first ? node.position.x : std::min(corner.x, node.position.x);
                         corner.y = first ? node.position.y : std::min(corner.y, node.position.y);
@@ -251,6 +260,8 @@ namespace se::editor::ui
                         ApplyView(*view);
                         break;
                     case NodeGraphEventKind::ContextRequested:
+                        m_AddParent = event.parent;
+                        m_AddSection = event.section;
                         event.node < 0 ? ShowAddMenu(event.position) : ShowNodeMenu(event.node);
                         break;
                     case NodeGraphEventKind::FieldCommitted:
@@ -266,6 +277,8 @@ namespace se::editor::ui
                         Redo();
                         break;
                     case NodeGraphEventKind::LinkSplitRequested:
+                        m_AddParent = event.parent;
+                        m_AddSection = event.section;
                         SplitLink(event.link, event.position);
                         break;
                     default:
@@ -311,6 +324,14 @@ namespace se::editor::ui
                 if (auto* target = graph::FindShaderGraphNode(shaderGraph, node.id))
                 {
                     target->position = node.position;
+                    target->parent = node.parent;
+                    target->section = node.section;
+                    if (!node.sectionPins.empty())
+                    {
+                        target->width = node.width;
+                        target->height = node.sectionHeights.empty() ? 0.f : node.sectionHeights[0];
+                        target->elseHeight = node.sectionHeights.size() > 1 ? node.sectionHeights[1] : 0.f;
+                    }
                 }
             }
 
@@ -392,7 +413,16 @@ namespace se::editor::ui
         {
             Modify([&](graph::ShaderGraph& shaderGraph)
             {
-                AddNode(shaderGraph, kind, name, position);
+                const int id = AddNode(shaderGraph, kind, name, position);
+                if (kind == Kind::Variable && name == "value")
+                {
+                    auto* node = graph::FindShaderGraphNode(shaderGraph, id);
+                    const auto visible = graph::GetVisibleVariables(shaderGraph, *node);
+                    if (!visible.empty())
+                    {
+                        node->name = visible.front();
+                    }
+                }
             });
         };
     }
@@ -512,20 +542,38 @@ namespace se::editor::ui
             return;
         }
 
-        ShowMenu({ { "Delete", [this, nodeId]()
+        ShowMenu({ { "Delete", [this, nodeId]() { DeleteNode(nodeId); } } });
+    }
+
+    void GraphShaderEditorWindow::DeleteNode(const int nodeId)
+    {
+        Modify([nodeId](graph::ShaderGraph& shaderGraph)
         {
-            Modify([nodeId](graph::ShaderGraph& shaderGraph)
+            const auto* target = graph::FindShaderGraphNode(shaderGraph, nodeId);
+            if (!target)
             {
-                const auto* target = graph::FindShaderGraphNode(shaderGraph, nodeId);
-                if (target && target->kind == Kind::Reroute)
+                return;
+            }
+            if (target->kind == Kind::Reroute)
+            {
+                graph::RemoveRerouteNode(shaderGraph, nodeId);
+                return;
+            }
+            std::set<int> removed = { nodeId };
+            for (size_t previous = 0; previous != removed.size();)
+            {
+                previous = removed.size();
+                for (const auto& node : shaderGraph.nodes)
                 {
-                    graph::RemoveRerouteNode(shaderGraph, nodeId);
-                    return;
+                    if (removed.contains(node.parent))
+                    {
+                        removed.insert(node.id);
+                    }
                 }
-                std::erase_if(shaderGraph.nodes, [nodeId](const auto& n) { return n.id == nodeId; });
-                std::erase_if(shaderGraph.links, [nodeId](const auto& l) { return l.fromNode == nodeId || l.toNode == nodeId; });
-            });
-        } } });
+            }
+            std::erase_if(shaderGraph.nodes, [&removed](const auto& n) { return removed.contains(n.id); });
+            std::erase_if(shaderGraph.links, [&removed](const auto& l) { return removed.contains(l.fromNode) || removed.contains(l.toNode); });
+        });
     }
 
     void GraphShaderEditorWindow::SplitLink(const se::ui::components::NodeGraphLink& link, const math::Vec2& position)
@@ -589,8 +637,12 @@ namespace se::editor::ui
             ShowShaderNode(properties, values);
         }
 
-        const std::string key = std::format("{} {} {} {} {}", static_cast<const void*>(&properties), static_cast<int>(node->kind),
-                                            properties.labels.size(), properties.portNames.size(), graph::GetNodeTitle(*node));
+        std::string key = std::format("{} {} {} {} {}", static_cast<const void*>(&properties), static_cast<int>(node->kind),
+                                      properties.labels.size(), properties.portNames.size(), graph::GetNodeTitle(*node));
+        for (const auto& option : properties.variable.options)
+        {
+            key += " " + option;
+        }
         if (key == currentKey)
         {
             return { key, {} };

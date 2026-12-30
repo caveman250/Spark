@@ -3,6 +3,7 @@
 #if SPARK_EDITOR
 
 #include "ShaderGraphNodes.h"
+#include "ShaderGraphRouter.h"
 #include "engine/asset/shader/ast/TypeUtil.h"
 #include "engine/asset/shader/compiler/Builtins.h"
 #include "engine/asset/shader/compiler/ShaderCompiler.h"
@@ -858,6 +859,11 @@ namespace se::asset::shader::graph
 
     std::optional<std::string> GenerateShaderGraphSource(const ShaderGraph& authored, std::string& outError)
     {
+        if (const auto errors = ValidateShaderGraphScopes(authored); !errors.empty())
+        {
+            outError = errors.begin()->second;
+            return std::nullopt;
+        }
         const ShaderGraph graph = CollapseReroutes(authored);
         GraphContext context = { .graph = graph };
         std::vector<const ShaderGraphNode*> ordered = {};

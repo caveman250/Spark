@@ -45,6 +45,16 @@ namespace se::editor::ui
         std::string name = {};
     };
 
+    struct ShaderVariableProperty : reflect::ObjectBase
+    {
+        SPARK_CLASS()
+
+        SPARK_MEMBER(Serialized)
+        std::string name = {};
+
+        std::vector<std::string> options = {};
+    };
+
     struct ShaderNodeValues
     {
         std::vector<std::string> fields = {};
@@ -60,6 +70,7 @@ namespace se::editor::ui
         std::vector<std::string> labels = {};
         std::vector<std::string> portNames = {};
         std::deque<std::string> text = {};
+        ShaderVariableProperty variable = {};
         ShaderValueType type = ShaderValueType::Float;
         ShaderDepthSamplerType samplerType = ShaderDepthSamplerType::Sampler2DDepth;
         std::vector<ShaderParameterProperty> parameters = {};

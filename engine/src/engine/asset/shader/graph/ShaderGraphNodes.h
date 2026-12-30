@@ -43,6 +43,9 @@ namespace se::asset::shader::graph
     std::vector<ShaderParameter> GetParameters(const ShaderGraphNode& node);
     std::vector<std::string> GetInputPins(const ShaderGraphNode& node, bool hasStatements = false);
     std::vector<std::string> GetOutputPins(const ShaderGraphNode& node, bool hasStatements = false);
+    std::vector<std::string> GetVisibleVariables(const ShaderGraph& graph, const ShaderGraphNode& node);
+    std::vector<std::string> GetSectionPins(const ShaderGraphNode& node);
+    std::string GetSectionLabel(const std::string& pin);
     std::string GetNodeTitle(const ShaderGraphNode& node);
     std::vector<std::pair<std::string, std::string>> GetNodeFields(const ShaderGraphNode& node);
     void SetNodeField(ShaderGraphNode& node, int field, const std::string& text);

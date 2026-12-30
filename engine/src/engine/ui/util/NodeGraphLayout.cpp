@@ -38,16 +38,96 @@ namespace se::ui::util
         return metrics;
     }
 
-    math::Vec2 GetNodeGraphNodePosition(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics, const components::NodeGraphNode& node)
+    static const components::NodeGraphNode* FindNode(const components::NodeGraphComponent& graph, const int id)
     {
-        return { std::round(node.position.x * metrics.unit + graph.pan.x), std::round(node.position.y * metrics.unit + graph.pan.y) };
+        const auto it = std::ranges::find(graph.nodes, id, &components::NodeGraphNode::id);
+        return it == graph.nodes.end() ? nullptr : &*it;
     }
 
-    math::Vec2 GetNodeGraphNodeSize(const NodeGraphMetrics& metrics, const components::NodeGraphNode& node)
+    static float GetContainerColumn(const NodeGraphMetrics& metrics, const components::NodeGraphNode& container)
+    {
+        size_t characters = 0;
+        for (const auto& input : container.inputs)
+        {
+            characters = std::max(characters, input.size());
+        }
+        return std::round(std::max(NodeGraphContainer::PinColumn * metrics.unit, static_cast<float>(characters + 3) * metrics.advance));
+    }
+
+    static size_t GetSectionIndex(const components::NodeGraphNode& container, const std::string& section)
+    {
+        const auto it = std::ranges::find(container.sectionPins, section);
+        return it == container.sectionPins.end() ? 0 : static_cast<size_t>(it - container.sectionPins.begin());
+    }
+
+    math::Vec2 GetNodeGraphParentOrigin(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
+                                        const components::NodeGraphNode& node)
+    {
+        const auto* parent = node.parent != 0 ? FindNode(graph, node.parent) : nullptr;
+        return parent ? GetNodeGraphSectionOrigin(graph, metrics, *parent, GetSectionIndex(*parent, node.section)) : graph.pan;
+    }
+
+    math::Vec2 GetNodeGraphNodePosition(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics, const components::NodeGraphNode& node)
+    {
+        const auto origin = GetNodeGraphParentOrigin(graph, metrics, node);
+        return { std::round(node.position.x * metrics.unit + origin.x), std::round(node.position.y * metrics.unit + origin.y) };
+    }
+
+    math::Vec2 GetNodeGraphSectionSize(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
+                                       const components::NodeGraphNode& container, const size_t index)
+    {
+        const float height = index < container.sectionHeights.size() ? container.sectionHeights[index] : 0.f;
+        math::Vec2 size = { std::max(NodeGraphContainer::MinWidth, container.width) * metrics.unit,
+                            std::max(NodeGraphContainer::MinHeight, height) * metrics.unit };
+        for (const auto& child : graph.nodes)
+        {
+            const bool dragged = graph.drag == components::NodeGraphDrag::Node && child.id == graph.selected;
+            if (child.parent != container.id || child.reroute || dragged)
+            {
+                continue;
+            }
+            const auto childSize = GetNodeGraphNodeSize(graph, metrics, child);
+            size.x = std::max(size.x, (child.position.x + NodeGraphContainer::Padding) * metrics.unit + childSize.x);
+            if (GetSectionIndex(container, child.section) != index)
+            {
+                continue;
+            }
+            size.y = std::max(size.y, (child.position.y + NodeGraphContainer::Padding) * metrics.unit + childSize.y);
+        }
+        return { std::round(size.x), std::round(size.y) };
+    }
+
+    math::Vec2 GetNodeGraphSectionOrigin(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
+                                         const components::NodeGraphNode& container, const size_t index)
+    {
+        const auto position = GetNodeGraphNodePosition(graph, metrics, container);
+        float y = position.y + metrics.headerHeight;
+        for (size_t i = 0; i < index; ++i)
+        {
+            y += GetNodeGraphSectionSize(graph, metrics, container, i).y + std::round(NodeGraphContainer::SectionGap * metrics.unit);
+        }
+        return { position.x + GetContainerColumn(metrics, container), y };
+    }
+
+    math::Vec2 GetNodeGraphNodeSize(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
+                                    const components::NodeGraphNode& node)
     {
         if (node.reroute)
         {
             return { std::round(28.f * metrics.unit), std::round(16.f * metrics.unit) };
+        }
+
+        if (!node.sectionPins.empty())
+        {
+            float width = 0.f;
+            float height = metrics.headerHeight + std::round(4.f * metrics.unit);
+            for (size_t i = 0; i < node.sectionPins.size(); ++i)
+            {
+                const auto section = GetNodeGraphSectionSize(graph, metrics, node, i);
+                width = std::max(width, section.x);
+                height += section.y + (i > 0 ? std::round(NodeGraphContainer::SectionGap * metrics.unit) : 0.f);
+            }
+            return { GetContainerColumn(metrics, node) + width + std::round(NodeGraphContainer::ExitColumn * metrics.unit), height };
         }
 
         size_t characters = node.title.size();
@@ -63,7 +143,8 @@ namespace se::ui::util
             characters = std::max(characters, input + output + 4);
         }
 
-        const float width = std::max(130.f * metrics.unit, static_cast<float>(characters + 2) * metrics.advance);
+        const float width = std::max({ 130.f * metrics.unit, static_cast<float>(characters + 2) * metrics.advance,
+                                       node.width * metrics.unit });
         const float rows = static_cast<float>(node.fields.size() + pinRows);
         return { std::round(width), metrics.headerHeight + rows * metrics.rowHeight + std::round(4.f * metrics.unit) };
     }
@@ -74,14 +155,113 @@ namespace se::ui::util
         const auto position = GetNodeGraphNodePosition(graph, metrics, node);
         if (node.reroute)
         {
-            const auto size = GetNodeGraphNodeSize(metrics, node);
+            const auto size = GetNodeGraphNodeSize(graph, metrics, node);
             return { position.x + size.x * 0.5f, position.y + size.y * 0.5f };
         }
         const float row = static_cast<float>(node.fields.size() + index) + 0.5f;
         return {
-            position.x + (output ? GetNodeGraphNodeSize(metrics, node).x : 0.f),
+            position.x + (output ? GetNodeGraphNodeSize(graph, metrics, node).x : 0.f),
             position.y + metrics.headerHeight + row * metrics.rowHeight
         };
+    }
+
+    std::optional<math::Vec2> FindNodeGraphPin(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
+                                               const int id, const std::string& pin, const bool output)
+    {
+        const auto* node = FindNode(graph, id);
+        if (!node)
+        {
+            return std::nullopt;
+        }
+        if (output)
+        {
+            if (const auto section = std::ranges::find(node->sectionPins, pin); section != node->sectionPins.end())
+            {
+                const auto origin = GetNodeGraphSectionOrigin(graph, metrics, *node,
+                                                              static_cast<size_t>(section - node->sectionPins.begin()));
+                return math::Vec2(origin.x + std::round((NodeGraphContainer::StartLeft + NodeGraphContainer::StartWidth) * metrics.unit),
+                                  origin.y + std::round((NodeGraphContainer::StartTop + NodeGraphContainer::StartHeight * 0.5f) * metrics.unit));
+            }
+        }
+        const auto& pins = output ? node->outputs : node->inputs;
+        const auto it = std::ranges::find(pins, pin);
+        if (it == pins.end())
+        {
+            return std::nullopt;
+        }
+        return GetNodeGraphPinPosition(graph, metrics, *node, static_cast<int>(it - pins.begin()), output);
+    }
+
+    int GetNodeGraphDepth(const components::NodeGraphComponent& graph, const components::NodeGraphNode& node)
+    {
+        int depth = 0;
+        for (const auto* parent = FindNode(graph, node.parent); parent && depth < static_cast<int>(graph.nodes.size());
+             parent = FindNode(graph, parent->parent))
+        {
+            ++depth;
+        }
+        return depth;
+    }
+
+    bool IsNodeGraphWithin(const components::NodeGraphComponent& graph, const int node, const int container)
+    {
+        const auto* current = FindNode(graph, node);
+        for (size_t i = 0; current && i <= graph.nodes.size(); ++i)
+        {
+            if (current->id == container)
+            {
+                return true;
+            }
+            current = FindNode(graph, current->parent);
+        }
+        return false;
+    }
+
+    std::vector<components::NodeGraphDropTarget> GetNodeGraphSections(const components::NodeGraphComponent& graph,
+                                                                      const NodeGraphMetrics& metrics)
+    {
+        std::vector<components::NodeGraphDropTarget> ret = {};
+        for (const auto& node : graph.nodes)
+        {
+            for (size_t i = 0; i < node.sectionPins.size(); ++i)
+            {
+                const auto origin = GetNodeGraphSectionOrigin(graph, metrics, node, i);
+                const auto size = GetNodeGraphSectionSize(graph, metrics, node, i);
+                ret.push_back({ node.id, node.sectionPins[i], origin, { origin.x + size.x, origin.y + size.y },
+                                GetNodeGraphDepth(graph, node) + 1 });
+            }
+        }
+        return ret;
+    }
+
+    components::NodeGraphDropTarget FindNodeGraphSection(const std::vector<components::NodeGraphDropTarget>& sections,
+                                                         const math::Vec2& point)
+    {
+        components::NodeGraphDropTarget ret = {};
+        for (const auto& section : sections)
+        {
+            if (section.depth > ret.depth && point.x >= section.min.x && point.x < section.max.x &&
+                point.y >= section.min.y && point.y < section.max.y)
+            {
+                ret = section;
+            }
+        }
+        return ret;
+    }
+
+    bool IsNodeGraphScopeVisible(const components::NodeGraphComponent& graph, int parent, const std::string& section, const int node)
+    {
+        std::string current = section;
+        const auto* target = FindNode(graph, node);
+        for (size_t i = 0; target && i <= graph.nodes.size(); ++i)
+        {
+            if (parent == 0 || (target->parent == parent && target->section == current))
+            {
+                return true;
+            }
+            target = FindNode(graph, target->parent);
+        }
+        return false;
     }
 
     math::Vec2 GetNodeGraphCurvePoint(const math::Vec2& from, const math::Vec2& to, const float unit, const float t,

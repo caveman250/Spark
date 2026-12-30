@@ -1,6 +1,7 @@
 #include "ShaderGraphViewUtil.h"
 
 #include "engine/asset/shader/graph/ShaderGraphNodes.h"
+#include "engine/asset/shader/graph/ShaderGraphRouter.h"
 
 namespace se::editor::ui::util
 {
@@ -39,8 +40,8 @@ namespace se::editor::ui::util
             case Kind::TextureSample: return { 0.14f, 0.32f, 0.45f, 1.f };
             case Kind::Variable: return { 0.2f, 0.38f, 0.22f, 1.f };
             case Kind::FunctionEntry: return { 0.45f, 0.18f, 0.18f, 1.f };
-            case Kind::If:
-            case Kind::For:
+            case Kind::If: return { 0.42f, 0.2f, 0.42f, 1.f };
+            case Kind::For: return { 0.1f, 0.4f, 0.38f, 1.f };
             case Kind::Return:
             case Kind::Scope: return { 0.45f, 0.3f, 0.12f, 1.f };
             case Kind::Declare:
@@ -55,6 +56,7 @@ namespace se::editor::ui::util
         view.nodes.clear();
         std::set<int> shown = {};
         const bool statements = graph::HasStatements(shaderGraph);
+        const auto errors = graph::ValidateShaderGraphScopes(shaderGraph);
         for (const auto& node : shaderGraph.nodes)
         {
             if (node.function != function)
@@ -75,6 +77,21 @@ namespace se::editor::ui::util
             item.outputs = graph::GetOutputPins(node, statements);
             item.deletable = node.kind != Kind::Entry && node.kind != Kind::Output && node.kind != Kind::FunctionEntry;
             item.reroute = node.kind == Kind::Reroute;
+            item.parent = node.parent;
+            item.section = node.section;
+            item.sectionPins = graph::GetSectionPins(node);
+            item.width = item.sectionPins.empty() ? graph::EstimateShaderNodeSize(node, statements).x : node.width;
+            item.error = errors.contains(node.id);
+            item.sectionHeights = { node.height, node.elseHeight };
+            item.sectionHeights.resize(item.sectionPins.size());
+            for (const auto& pin : item.sectionPins)
+            {
+                item.sectionLabels.push_back(graph::GetSectionLabel(pin));
+            }
+            if (!item.sectionPins.empty())
+            {
+                item.outputs = { "then" };
+            }
             if (node.kind == Kind::Constant)
             {
                 item.fields.push_back({ "", FormatConstant(node), true });

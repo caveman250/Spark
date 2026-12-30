@@ -1,5 +1,6 @@
 #pragma once
 
+#include "platform/MouseCursorUtil.h"
 #include "CodeEditorComponent.h"
 #include "engine/asset/AssetReference.h"
 #include "engine/asset/font/Font.h"
@@ -28,6 +29,13 @@ namespace se::ui::components
         bool deletable = true;
         std::vector<std::string> outputLabels = {};
         bool reroute = false;
+        int parent = 0;
+        std::string section = {};
+        std::vector<std::string> sectionPins = {};
+        std::vector<std::string> sectionLabels = {};
+        float width = 0.f;
+        std::vector<float> sectionHeights = {};
+        bool error = false;
     };
 
     struct NodeGraphLink
@@ -58,6 +66,17 @@ namespace se::ui::components
         std::string text = {};
         math::Vec2 position = {};
         NodeGraphLink link = {};
+        int parent = 0;
+        std::string section = {};
+    };
+
+    struct NodeGraphDropTarget
+    {
+        int node = 0;
+        std::string section = {};
+        math::Vec2 min = {};
+        math::Vec2 max = {};
+        int depth = 0;
     };
 
     enum class NodeGraphDrag
@@ -65,7 +84,8 @@ namespace se::ui::components
         None,
         Pan,
         Node,
-        Link
+        Link,
+        Resize
     };
 
     struct NodeGraphComponent : ecs::Component
@@ -89,6 +109,15 @@ namespace se::ui::components
         math::Vec2 dragOffset = {};
         math::Vec2 mouse = {};
         bool dragMoved = false;
+        std::vector<NodeGraphDropTarget> dropTargets = {};
+        bool resizeWidth = false;
+        int resizeSection = -1;
+        math::Vec2 resizeStart = {};
+        math::Vec2 resizeSize = {};
+        float resizeNextHeight = 0.f;
+        MouseCursor cursor = MouseCursor::Arrow;
+        std::map<int, math::Vec2> resizePositions = {};
+        std::map<int, math::Vec2> resizeSizes = {};
         int linkNode = -1;
         std::string linkPin = {};
         bool linkFromOutput = true;

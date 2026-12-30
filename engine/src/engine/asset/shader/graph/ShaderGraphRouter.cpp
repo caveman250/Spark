@@ -10,6 +10,7 @@
 namespace se::asset::shader::graph
 {
     using Kind = ShaderGraphNodeKind;
+    using Container = ui::util::NodeGraphContainer;
 
     static constexpr float HeaderHeight = 24.f;
     static constexpr float RowHeight = 22.f;
@@ -84,6 +85,89 @@ namespace se::asset::shader::graph
 
         return { std::max(130.f, static_cast<float>(characters + 2) * CharacterWidth),
                  HeaderHeight + static_cast<float>(rows + FieldRows(node)) * RowHeight + 4.f };
+    }
+
+    static const ShaderGraphNode* FindNode(const ShaderGraph& graph, const int id)
+    {
+        const auto it = std::ranges::find(graph.nodes, id, &ShaderGraphNode::id);
+        return it == graph.nodes.end() ? nullptr : &*it;
+    }
+
+    static float GetContainerColumn(const ShaderGraphNode& node, const bool statements)
+    {
+        size_t characters = 0;
+        for (const auto& pin : GetInputPins(node, statements))
+        {
+            characters = std::max(characters, pin.size());
+        }
+        return std::max(Container::PinColumn, static_cast<float>(characters + 3) * CharacterWidth);
+    }
+
+    math::Vec2 GetShaderSectionSize(const ShaderGraph& graph, const ShaderGraphNode& container, const std::string& section,
+                                    const bool statements)
+    {
+        const float height = section == "false" ? container.elseHeight : container.height;
+        math::Vec2 size = { std::max(Container::MinWidth, container.width), std::max(Container::MinHeight, height) };
+        for (const auto& child : graph.nodes)
+        {
+            if (child.parent != container.id || child.kind == Kind::Reroute)
+            {
+                continue;
+            }
+            const auto childSize = GetShaderNodeSize(graph, child, statements);
+            size.x = std::max(size.x, child.position.x + childSize.x + Container::Padding);
+            if (child.section != section)
+            {
+                continue;
+            }
+            size.y = std::max(size.y, child.position.y + childSize.y + Container::Padding);
+        }
+        return size;
+    }
+
+    math::Vec2 GetShaderNodeSize(const ShaderGraph& graph, const ShaderGraphNode& node, const bool statements)
+    {
+        const auto sections = GetSectionPins(node);
+        if (sections.empty())
+        {
+            return EstimateShaderNodeSize(node, statements);
+        }
+        float width = 0.f;
+        float height = Container::HeaderHeight + 4.f;
+        for (size_t i = 0; i < sections.size(); ++i)
+        {
+            const auto size = GetShaderSectionSize(graph, node, sections[i], statements);
+            width = std::max(width, size.x);
+            height += size.y + (i > 0 ? Container::SectionGap : 0.f);
+        }
+        return { GetContainerColumn(node, statements) + width + Container::ExitColumn, height };
+    }
+
+    math::Vec2 GetShaderNodePosition(const ShaderGraph& graph, const ShaderGraphNode& node, const bool statements)
+    {
+        const auto* parent = node.parent != 0 ? FindNode(graph, node.parent) : nullptr;
+        if (!parent)
+        {
+            return node.position;
+        }
+        const auto origin = GetShaderSectionOrigin(graph, *parent, node.section, statements);
+        return { origin.x + node.position.x, origin.y + node.position.y };
+    }
+
+    math::Vec2 GetShaderSectionOrigin(const ShaderGraph& graph, const ShaderGraphNode& container, const std::string& section,
+                                      const bool statements)
+    {
+        const auto position = GetShaderNodePosition(graph, container, statements);
+        float y = position.y + Container::HeaderHeight;
+        for (const auto& pin : GetSectionPins(container))
+        {
+            if (pin == section)
+            {
+                break;
+            }
+            y += GetShaderSectionSize(graph, container, pin, statements).y + Container::SectionGap;
+        }
+        return { position.x + GetContainerColumn(container, statements), y };
     }
 
     static bool SegmentHits(const math::Vec2& from, const math::Vec2& to, const RouteRect& rect)
@@ -213,7 +297,14 @@ namespace se::asset::shader::graph
         return route;
     }
 
-    static void RouteFunction(ShaderGraph& graph, const std::string& function, const bool statements)
+    struct RouteFrames
+    {
+        std::map<int, RouteRect> nodes = {};
+        std::map<std::pair<int, std::string>, math::Vec2> starts = {};
+        std::map<int, std::pair<int, int>> wires = {};
+    };
+
+    static void RouteFunction(ShaderGraph& graph, const std::string& function, const bool statements, RouteFrames& frames)
     {
         const auto isLong = [&graph, &function](const ShaderGraphLink& link)
         {
@@ -249,12 +340,25 @@ namespace se::asset::shader::graph
             {
                 continue;
             }
-            const auto size = EstimateShaderNodeSize(node, statements);
             nodes[node.id] = &node;
-            bounds[node.id] = { node.position.x, node.position.y, node.position.x + size.x, node.position.y + size.y };
+            const auto& frame = frames.nodes.at(node.id);
+            if (GetSectionPins(node).empty())
+            {
+                bounds[node.id] = { node.position.x, node.position.y, node.position.x + (frame.right - frame.left),
+                                    node.position.y + (frame.bottom - frame.top) };
+            }
         }
 
         std::vector<RouteRect> rects = {};
+        for (const auto& [key, start] : frames.starts)
+        {
+            if (nodes.contains(key.first))
+            {
+                const float right = start.x;
+                const float top = start.y - Container::StartHeight * 0.5f;
+                bounds[-static_cast<int>(bounds.size()) - 1] = { right - Container::StartWidth, top, right, top + Container::StartHeight };
+            }
+        }
         for (const auto& rect : bounds | std::views::values)
         {
             rects.push_back({ rect.left + 2.f, rect.top + 2.f, rect.right - 2.f, rect.bottom - 2.f });
@@ -272,14 +376,21 @@ namespace se::asset::shader::graph
         const auto pinPosition = [&](const int id, const std::string& pin, const bool output) -> std::optional<math::Vec2>
         {
             const auto& node = *nodes.at(id);
-            const auto pins = output ? GetOutputPins(node, statements) : GetInputPins(node, statements);
+            if (const auto start = frames.starts.find({ id, pin }); output && start != frames.starts.end())
+            {
+                return start->second;
+            }
+            const bool container = !GetSectionPins(node).empty();
+            auto rect = bounds.contains(id) ? bounds.at(id) : frames.nodes.at(id);
+            const auto pins = output && container ? std::vector<std::string>{ "then" }
+                : output ? GetOutputPins(node, statements) : GetInputPins(node, statements);
             const auto it = std::ranges::find(pins, pin);
             if (it == pins.end())
             {
                 return std::nullopt;
             }
             const auto row = static_cast<float>(FieldRows(node) + (it - pins.begin()));
-            return math::Vec2(output ? bounds[id].right : bounds[id].left, bounds[id].top + HeaderHeight + (row + 0.5f) * RowHeight);
+            return math::Vec2(output ? rect.right : rect.left, rect.top + HeaderHeight + (row + 0.5f) * RowHeight);
         };
 
         struct Wire
@@ -316,12 +427,16 @@ namespace se::asset::shader::graph
         std::vector<Knot> knots = {};
         std::map<std::pair<int, std::string>, float> lanes = {};
         float laneTop = std::numeric_limits<float>::max();
-        for (const auto& rect : bounds | std::views::values)
+        for (const auto& [id, rect] : frames.nodes)
         {
-            laneTop = std::min(laneTop, rect.top);
+            if (nodes.contains(id))
+            {
+                laneTop = std::min(laneTop, rect.top);
+            }
         }
         std::vector<ShaderGraphNode> added = {};
         std::vector<ShaderGraphLink> links = {};
+        int consumer = 0;
         const auto addReroute = [&](const math::Vec2& position, const std::pair<int, std::string>& source,
                                     const std::pair<int, std::string>& previous) -> std::pair<int, std::string>
         {
@@ -339,6 +454,7 @@ namespace se::asset::shader::graph
             link.toNode = node.id;
             link.toPin = "value";
             links.push_back(link);
+            frames.wires[node.id] = { source.first, consumer };
             return { node.id, "value" };
         };
         const auto cornersAround = [&](const math::Vec2& from, const math::Vec2& to)
@@ -410,6 +526,7 @@ namespace se::asset::shader::graph
             float tailX = riser;
             for (const auto& wire : trunk.wires)
             {
+                consumer = graph.links[wire.link].toNode;
                 const float x = std::max(dropX(wire), riser);
                 if (x - tailX > RerouteHalfWidth * 2.f)
                 {
@@ -512,6 +629,7 @@ namespace se::asset::shader::graph
                 continue;
             }
 
+            consumer = graph.links[wire.link].toNode;
             std::pair<int, std::string> previous = source;
             const auto shared = std::ranges::find_if(route.rbegin(), route.rend(), [](const RoutePoint& point) { return point.reroute != 0; });
             auto first = route.begin();
@@ -532,9 +650,138 @@ namespace se::asset::shader::graph
         graph.links.insert(graph.links.end(), links.begin(), links.end());
     }
 
+    static bool IsScopeVisible(const ShaderGraph& graph, const int parent, const std::string& section, const int node)
+    {
+        const auto* target = FindNode(graph, node);
+        for (size_t i = 0; target && i <= graph.nodes.size(); ++i)
+        {
+            if (target->parent == parent && target->section == section)
+            {
+                return true;
+            }
+            target = FindNode(graph, target->parent);
+        }
+        return false;
+    }
+
+    std::map<int, std::string> ValidateShaderGraphScopes(const ShaderGraph& graph)
+    {
+        constexpr float tolerance = 2.f;
+        std::map<int, std::string> errors = {};
+        const auto within = [&graph](const int node, const int container)
+        {
+            const auto* current = FindNode(graph, node);
+            for (size_t i = 0; current && i <= graph.nodes.size(); ++i)
+            {
+                if (current->id == container)
+                {
+                    return true;
+                }
+                current = FindNode(graph, current->parent);
+            }
+            return false;
+        };
+
+        const bool statements = HasStatements(graph);
+        std::map<int, RouteRect> rects = {};
+        std::vector<const ShaderGraphNode*> containers = {};
+        for (const auto& node : graph.nodes)
+        {
+            if (node.kind == Kind::Reroute)
+            {
+                continue;
+            }
+            if (!GetSectionPins(node).empty())
+            {
+                containers.push_back(&node);
+            }
+        }
+        if (containers.empty())
+        {
+            return errors;
+        }
+        for (const auto& node : graph.nodes)
+        {
+            if (node.kind != Kind::Reroute)
+            {
+                const auto position = GetShaderNodePosition(graph, node, statements);
+                const auto size = GetShaderNodeSize(graph, node, statements);
+                rects[node.id] = { position.x, position.y, position.x + size.x, position.y + size.y };
+            }
+        }
+
+        for (const auto* container : containers)
+        {
+            const auto& outer = rects.at(container->id);
+            for (const auto& node : graph.nodes)
+            {
+                if (node.kind == Kind::Reroute || node.function != container->function || within(node.id, container->id) ||
+                    within(container->id, node.id))
+                {
+                    continue;
+                }
+                const auto& rect = rects.at(node.id);
+                if (rect.left < outer.right - tolerance && outer.left < rect.right - tolerance && rect.top < outer.bottom - tolerance &&
+                    outer.top < rect.bottom - tolerance)
+                {
+                    const auto message = std::format("{} overlaps {} without being inside it", GetNodeTitle(node), GetNodeTitle(*container));
+                    errors.try_emplace(container->id, message);
+                    errors.try_emplace(node.id, message);
+                }
+            }
+        }
+
+        for (const auto& link : CollapseReroutes(graph).links)
+        {
+            const auto* from = FindNode(graph, link.fromNode);
+            const auto* to = FindNode(graph, link.toNode);
+            if (!from || !to || from == to)
+            {
+                continue;
+            }
+            if (!GetSectionPins(*to).empty() && within(from->id, to->id))
+            {
+                errors[to->id] = std::format("{}: the {} pin is linked to a node inside it", GetNodeTitle(*to), link.toPin);
+            }
+            else if (link.fromPin == "then" && !GetSectionPins(*from).empty() && within(to->id, from->id))
+            {
+                errors[from->id] = std::format("{}: the then pin is linked to a node inside it", GetNodeTitle(*from));
+            }
+        }
+        return errors;
+    }
+
     void RouteShaderGraphLinks(ShaderGraph& graph)
     {
         const bool statements = HasStatements(graph);
+        RouteFrames frames = {};
+        struct Section
+        {
+            int node = 0;
+            std::string pin = {};
+            RouteRect rect = {};
+        };
+        std::vector<Section> sections = {};
+        for (const auto& node : graph.nodes)
+        {
+            const auto position = GetShaderNodePosition(graph, node, statements);
+            const auto size = GetShaderNodeSize(graph, node, statements);
+            frames.nodes[node.id] = { position.x, position.y, position.x + size.x, position.y + size.y };
+            for (const auto& pin : GetSectionPins(node))
+            {
+                const auto origin = GetShaderSectionOrigin(graph, node, pin, statements);
+                const auto extent = GetShaderSectionSize(graph, node, pin, statements);
+                frames.starts[{ node.id, pin }] = { origin.x + Container::StartLeft + Container::StartWidth,
+                                                    origin.y + Container::StartTop + Container::StartHeight * 0.5f };
+                sections.push_back({ node.id, pin, { origin.x, origin.y, origin.x + extent.x, origin.y + extent.y } });
+            }
+        }
+
+        ShaderGraph world = graph;
+        for (auto& node : world.nodes)
+        {
+            node.position = { frames.nodes[node.id].left, frames.nodes[node.id].top };
+        }
         std::set<std::string> functions = {};
         for (const auto& node : graph.nodes)
         {
@@ -542,8 +789,45 @@ namespace se::asset::shader::graph
         }
         for (const auto& function : functions)
         {
-            RouteFunction(graph, function, statements);
+            RouteFunction(world, function, statements, frames);
         }
+
+        const size_t existing = graph.nodes.size();
+        for (size_t i = 0; i < existing; ++i)
+        {
+            const auto kind = graph.nodes[i].kind;
+            if (graph.nodes[i].parent == 0 && (kind == Kind::Entry || kind == Kind::FunctionEntry))
+            {
+                graph.nodes[i].position = world.nodes[i].position;
+            }
+        }
+        for (size_t i = existing; i < world.nodes.size(); ++i)
+        {
+            auto node = world.nodes[i];
+            const auto [source, consumer] = frames.wires.at(node.id);
+            const math::Vec2 centre = { node.position.x + RerouteHalfWidth, node.position.y + RerouteHalfHeight };
+            const Section* scope = nullptr;
+            float area = std::numeric_limits<float>::max();
+            for (const auto& section : sections)
+            {
+                const auto& rect = section.rect;
+                const float size = (rect.right - rect.left) * (rect.bottom - rect.top);
+                if (size < area && centre.x >= rect.left && centre.x < rect.right && centre.y >= rect.top && centre.y < rect.bottom &&
+                    IsScopeVisible(graph, section.node, section.pin, source) && IsScopeVisible(graph, section.node, section.pin, consumer))
+                {
+                    scope = &section;
+                    area = size;
+                }
+            }
+            if (scope)
+            {
+                node.parent = scope->node;
+                node.section = scope->pin;
+                node.position = { node.position.x - scope->rect.left, node.position.y - scope->rect.top };
+            }
+            graph.nodes.push_back(node);
+        }
+        graph.links = world.links;
     }
 }
 
