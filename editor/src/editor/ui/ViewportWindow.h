@@ -26,6 +26,7 @@ namespace se::editor::ui
 
     private:
         void HandleDragDrop();
+        void UpdateModeVisibility() const;
         void UpdatePlayButtonTexture() const;
         void UpdatePauseButtonTexture() const;
 
@@ -34,8 +35,10 @@ namespace se::editor::ui
         bool m_UIVisible = true;
         ecs::Id m_Window = {};
         ecs::Id m_Viewport = {};
+        ecs::Id m_PlayPauseBg = {};
         ecs::Id m_PlayButton = {};
         ecs::Id m_PauseButton = {};
+        ecs::Id m_ExitButton = {};
         ecs::Id m_UIVisibleCheckBox = {};
         std::vector<ecs::Id> m_ToolbarEntities = {};
         se::ui::Rect m_ViewportRect = {};

@@ -97,6 +97,7 @@ namespace se::editor
         // The viewport must be inside the left split view.
         void ShowViewportDocument(const ecs::Id& window, bool showViewport = true);
         void HideViewportDocument();
+        bool HasViewportDocument() const { return m_ViewportDocument != ecs::InvalidEntity; }
         ui::OutlineWindow& GetOutlineWindow() const { return *m_OutlineWindow; }
         void SaveLoadedScene();
         se::ui::Rect GetViewportRect() const { return m_ViewportWindow && !m_ViewportHidden ? m_ViewportWindow->GetViewportScreenspaceRect() : se::ui::Rect{}; }

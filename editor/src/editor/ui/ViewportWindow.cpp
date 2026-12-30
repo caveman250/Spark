@@ -2,6 +2,7 @@
 #include "engine/render/Renderer.h"
 
 #include "editor/singleton_components/DragDropStateComponent.h"
+#include "editor/ui/util/ExitModeButtonUtil.h"
 #include "editor/util/ViewportUtil.h"
 #include "engine/Application.h"
 #include "engine/asset/AssetManager.h"
@@ -38,6 +39,8 @@ namespace se::editor::ui
         {
             return;
         }
+
+        UpdateModeVisibility();
 
         auto app = Application::Get();
         auto editor = app->GetEditor();
@@ -140,6 +143,7 @@ namespace se::editor::ui
         asset::AssetReference<asset::Texture> bgImage = "/engine_assets/textures/editor_play_pause_bg.sass";
         playPauseBgImage->materialInstance->SetUniform("Texture", 1, &bgImage);
         world->AddChild(titleArea, playPauseBg);
+        m_PlayPauseBg = playPauseBg;
 
         m_PlayButton = world->CreateEntity(editor->GetEditorScene(), "Editor Play Button");
         auto playButtonRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_PlayButton);
@@ -174,6 +178,9 @@ namespace se::editor::ui
             Application::Get()->GetEditor()->GetModeManager().GetMode().OnPausePressed();
         });
         world->AddChild(playPauseBg, m_PauseButton);
+
+        m_ExitButton = util::CreateExitModeButton(editor->GetEditorScene(), titleArea, "Viewport");
+        UpdateModeVisibility();
 
         ecs::Id titleBarTextEntity = world->CreateEntity(editor->GetEditorScene(), "TitleBarText");
         auto titleBarText = world->AddComponent<se::ui::components::TextComponent>(titleBarTextEntity);
@@ -212,7 +219,7 @@ namespace se::editor::ui
         innerTransform->maxY = 24;
         innerTransform->maxX = 6;
         world->AddChild(titleArea, m_UIVisibleCheckBox);
-        m_ToolbarEntities = { playPauseBg, titleBarTextEntity, m_UIVisibleCheckBox };
+        m_ToolbarEntities = { titleBarTextEntity, m_UIVisibleCheckBox };
     }
 
     void ViewportWindow::SetToolbarVisible(const bool visible)
@@ -229,6 +236,29 @@ namespace se::editor::ui
                 ? se::ui::Visibility::Visible
                 : se::ui::Visibility::Collapsed;
             widget->dirty = true;
+        }
+    }
+
+    void ViewportWindow::UpdateModeVisibility() const
+    {
+        auto* world = Application::Get()->GetWorld();
+        auto* editor = Application::Get()->GetEditor();
+        const bool editingAsset = editor->GetModeManager().IsEditingAsset();
+        const std::pair<ecs::Id, bool> visibilities[] =
+        {
+            { m_PlayPauseBg, !editingAsset },
+            { m_ExitButton, editingAsset && !editor->HasViewportDocument() },
+        };
+
+        for (const auto& [entity, visible] : visibilities)
+        {
+            auto* widget = world->GetComponent<se::ui::components::WidgetComponent>(entity);
+            const auto visibility = visible ? se::ui::Visibility::Visible : se::ui::Visibility::Collapsed;
+            if (widget->visibility != visibility)
+            {
+                widget->visibility = visibility;
+                widget->dirty = true;
+            }
         }
     }
 

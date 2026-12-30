@@ -1,5 +1,6 @@
 #include "MaterialEditorMode.h"
 
+#include "editor/ui/util/ExitModeButtonUtil.h"
 #include "editor/Editor.h"
 #include "editor/Transactions.h"
 #include "editor/ui/GraphShaderEditorWindow.h"
@@ -541,6 +542,7 @@ namespace se::editor::modes
                                                      m_Editor->GetEditorScene(),
                                                      {});
         windowTransform->anchors = { 0.f, 0.f, 0.f, 0.f };
+        ui::util::CreateExitModeButton(m_Editor->GetEditorScene(), titleArea, "");
         m_Editor->ShowViewportDocument(m_EmptyDocument);
     }
 

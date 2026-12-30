@@ -17,6 +17,7 @@ namespace se::editor::modes
 
         void EditAsset(const std::shared_ptr<asset::Asset>& asset);
         void ExitAssetMode();
+        void RequestExit() { m_ExitRequested = true; }
 
     private:
         void SetMode(std::unique_ptr<EditorMode> mode);
@@ -24,5 +25,6 @@ namespace se::editor::modes
         Editor* m_Editor = nullptr;
         std::unique_ptr<EditorMode> m_Mode = nullptr;
         ecs::Id m_AssetScene = ecs::InvalidEntity;
+        bool m_ExitRequested = false;
     };
 }

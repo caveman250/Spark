@@ -25,8 +25,9 @@ namespace se::editor::modes
 
     void EditorModeManager::Update()
     {
-        if (m_Mode->WantsExit())
+        if (m_Mode->WantsExit() || m_ExitRequested)
         {
+            m_ExitRequested = false;
             ExitAssetMode();
         }
         m_Mode->Update();
