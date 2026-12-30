@@ -46,8 +46,9 @@ namespace se::ui::systems
         return ret;
     }
 
-    static NodeGraphHit HitTest(const NodeGraphComponent& graph, const NodeGraphMetrics& metrics)
+    static NodeGraphHit HitTest(const NodeGraphComponent& graph, const NodeGraphMetrics& source)
     {
+        const auto metrics = util::CacheNodeGraphLayout(graph, source);
         const float pinRadius = 9.f * metrics.unit;
         const auto mouse = graph.mouse;
         const auto near = [&mouse, pinRadius](const math::Vec2& pin)
@@ -118,8 +119,9 @@ namespace se::ui::systems
         return {};
     }
 
-    static std::optional<NodeGraphLink> HitTestLink(const NodeGraphComponent& graph, const NodeGraphMetrics& metrics)
+    static std::optional<NodeGraphLink> HitTestLink(const NodeGraphComponent& graph, const NodeGraphMetrics& source)
     {
+        const auto metrics = util::CacheNodeGraphLayout(graph, source);
         constexpr int segments = 48;
 
         const float radius = 6.f * metrics.unit;
@@ -333,14 +335,9 @@ namespace se::ui::systems
         int section = -1;
     };
 
-    static NodeGraphResizeHit FindResize(const NodeGraphComponent& graph, const NodeGraphMetrics& metrics, const NodeGraphHit& hit)
+    static NodeGraphResizeHit FindResizeEdge(const NodeGraphComponent& graph, const NodeGraphMetrics& source)
     {
-        const auto over = std::ranges::find(graph.nodes, hit.node, &NodeGraphNode::id);
-        if (!hit.pin.empty() || (over != graph.nodes.end() && over->sectionPins.empty()))
-        {
-            return {};
-        }
-
+        const auto metrics = util::CacheNodeGraphLayout(graph, source);
         const float reach = 7.f * metrics.unit;
         const auto mouse = graph.mouse;
         for (const auto* node : HitOrder(graph))
@@ -378,10 +375,16 @@ namespace se::ui::systems
         return {};
     }
 
+    static bool BlocksResize(const NodeGraphComponent& graph, const NodeGraphHit& hit)
+    {
+        const auto over = std::ranges::find(graph.nodes, hit.node, &NodeGraphNode::id);
+        return !hit.pin.empty() || (over != graph.nodes.end() && over->sectionPins.empty());
+    }
+
     static bool StartResize(NodeGraphComponent& graph, const NodeGraphMetrics& metrics, const NodeGraphHit& hit)
     {
-        const auto [node, width, section] = FindResize(graph, metrics, hit);
-        if (!node)
+        const auto [node, width, section] = FindResizeEdge(graph, metrics);
+        if (!node || BlocksResize(graph, hit))
         {
             return false;
         }
@@ -400,9 +403,10 @@ namespace se::ui::systems
         }
         graph.resizePositions.clear();
         graph.resizeSizes.clear();
+        const auto cached = util::CacheNodeGraphLayout(graph, metrics);
         for (const auto& other : graph.nodes)
         {
-            const auto otherSize = util::GetNodeGraphNodeSize(graph, metrics, other);
+            const auto otherSize = util::GetNodeGraphNodeSize(graph, cached, other);
             graph.resizePositions[other.id] = other.position;
             graph.resizeSizes[other.id] = { otherSize.x / metrics.unit, otherSize.y / metrics.unit };
         }
@@ -584,7 +588,11 @@ namespace se::ui::systems
         }
         else if (graph.drag == NodeGraphDrag::None && hovered)
         {
-            const auto resize = FindResize(graph, metrics, HitTest(graph, metrics));
+            auto resize = FindResizeEdge(graph, metrics);
+            if (resize.node && BlocksResize(graph, HitTest(graph, metrics)))
+            {
+                resize = {};
+            }
             width = resize.node && resize.width;
             height = resize.node && resize.section >= 0;
         }
@@ -952,7 +960,10 @@ namespace se::ui::systems
                     }
                 }
 
-                UpdateCursor(graph, *metrics, mouse.hovered);
+                if (moved || graph.meshDirty)
+                {
+                    UpdateCursor(graph, *metrics, mouse.hovered);
+                }
 
                 if (graph.focused)
                 {

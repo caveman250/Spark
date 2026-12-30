@@ -616,10 +616,11 @@ namespace se::render::preview
 
         math::Vec2 min = { std::numeric_limits<float>::max(), std::numeric_limits<float>::max() };
         math::Vec2 max = { std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest() };
+        const auto cached = ui::util::CacheNodeGraphLayout(graph, *unscaled);
         for (const auto& node : graph.nodes)
         {
-            const auto position = ui::util::GetNodeGraphNodePosition(graph, *unscaled, node);
-            const auto nodeSize = ui::util::GetNodeGraphNodeSize(graph, *unscaled, node);
+            const auto position = ui::util::GetNodeGraphNodePosition(graph, cached, node);
+            const auto nodeSize = ui::util::GetNodeGraphNodeSize(graph, cached, node);
             min = { std::min(min.x, position.x), std::min(min.y, position.y) };
             max = { std::max(max.x, position.x + nodeSize.x), std::max(max.y, position.y + nodeSize.y) };
         }

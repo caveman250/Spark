@@ -44,6 +44,32 @@ namespace se::ui::util
         return it == graph.nodes.end() ? nullptr : &*it;
     }
 
+    NodeGraphMetrics CacheNodeGraphLayout(const components::NodeGraphComponent& graph, NodeGraphMetrics metrics)
+    {
+        metrics.cache = std::make_shared<NodeGraphLayoutCache>();
+        metrics.cache->nodes.reserve(graph.nodes.size());
+        for (const auto& node : graph.nodes)
+        {
+            metrics.cache->nodes.emplace(node.id, &node);
+            if (node.parent != 0)
+            {
+                metrics.cache->children[node.parent].push_back(&node);
+            }
+        }
+        return metrics;
+    }
+
+    const components::NodeGraphNode* FindNodeGraphNode(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
+                                                       const int id)
+    {
+        if (!metrics.cache)
+        {
+            return FindNode(graph, id);
+        }
+        const auto it = metrics.cache->nodes.find(id);
+        return it == metrics.cache->nodes.end() ? nullptr : it->second;
+    }
+
     static float GetContainerColumn(const NodeGraphMetrics& metrics, const components::NodeGraphNode& container)
     {
         size_t characters = 0;
@@ -63,38 +89,81 @@ namespace se::ui::util
     math::Vec2 GetNodeGraphParentOrigin(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
                                         const components::NodeGraphNode& node)
     {
-        const auto* parent = node.parent != 0 ? FindNode(graph, node.parent) : nullptr;
+        const auto* parent = node.parent != 0 ? FindNodeGraphNode(graph, metrics, node.parent) : nullptr;
         return parent ? GetNodeGraphSectionOrigin(graph, metrics, *parent, GetSectionIndex(*parent, node.section)) : graph.pan;
     }
 
     math::Vec2 GetNodeGraphNodePosition(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics, const components::NodeGraphNode& node)
     {
+        if (metrics.cache)
+        {
+            if (const auto it = metrics.cache->positions.find(&node); it != metrics.cache->positions.end())
+            {
+                return it->second;
+            }
+        }
         const auto origin = GetNodeGraphParentOrigin(graph, metrics, node);
-        return { std::round(node.position.x * metrics.unit + origin.x), std::round(node.position.y * metrics.unit + origin.y) };
+        const math::Vec2 position = { std::round(node.position.x * metrics.unit + origin.x),
+                                      std::round(node.position.y * metrics.unit + origin.y) };
+        if (metrics.cache)
+        {
+            metrics.cache->positions.emplace(&node, position);
+        }
+        return position;
     }
 
-    math::Vec2 GetNodeGraphSectionSize(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
-                                       const components::NodeGraphNode& container, const size_t index)
+    static math::Vec2 MeasureSection(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
+                                     const components::NodeGraphNode& container, const size_t index)
     {
         const float height = index < container.sectionHeights.size() ? container.sectionHeights[index] : 0.f;
         math::Vec2 size = { std::max(NodeGraphContainer::MinWidth, container.width) * metrics.unit,
                             std::max(NodeGraphContainer::MinHeight, height) * metrics.unit };
-        for (const auto& child : graph.nodes)
+        const auto include = [&](const components::NodeGraphNode& child)
         {
             const bool dragged = graph.drag == components::NodeGraphDrag::Node && child.id == graph.selected;
             if (child.parent != container.id || child.reroute || dragged)
             {
-                continue;
+                return;
             }
             const auto childSize = GetNodeGraphNodeSize(graph, metrics, child);
             size.x = std::max(size.x, (child.position.x + NodeGraphContainer::Padding) * metrics.unit + childSize.x);
             if (GetSectionIndex(container, child.section) != index)
             {
-                continue;
+                return;
             }
             size.y = std::max(size.y, (child.position.y + NodeGraphContainer::Padding) * metrics.unit + childSize.y);
+        };
+        if (!metrics.cache)
+        {
+            std::ranges::for_each(graph.nodes, include);
+        }
+        else if (const auto it = metrics.cache->children.find(container.id); it != metrics.cache->children.end())
+        {
+            for (const auto* child : it->second)
+            {
+                include(*child);
+            }
         }
         return { std::round(size.x), std::round(size.y) };
+    }
+
+    math::Vec2 GetNodeGraphSectionSize(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
+                                       const components::NodeGraphNode& container, const size_t index)
+    {
+        if (!metrics.cache)
+        {
+            return MeasureSection(graph, metrics, container, index);
+        }
+        if (const auto it = metrics.cache->sections.find(&container);
+            it != metrics.cache->sections.end() && index < it->second.size() && it->second[index])
+        {
+            return *it->second[index];
+        }
+        const auto size = MeasureSection(graph, metrics, container, index);
+        auto& sizes = metrics.cache->sections[&container];
+        sizes.resize(std::max(sizes.size(), index + 1));
+        sizes[index] = size;
+        return size;
     }
 
     math::Vec2 GetNodeGraphSectionOrigin(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
@@ -109,8 +178,8 @@ namespace se::ui::util
         return { position.x + GetContainerColumn(metrics, container), y };
     }
 
-    math::Vec2 GetNodeGraphNodeSize(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
-                                    const components::NodeGraphNode& node)
+    static math::Vec2 MeasureNode(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
+                                  const components::NodeGraphNode& node)
     {
         if (node.reroute)
         {
@@ -149,6 +218,22 @@ namespace se::ui::util
         return { std::round(width), metrics.headerHeight + rows * metrics.rowHeight + std::round(4.f * metrics.unit) };
     }
 
+    math::Vec2 GetNodeGraphNodeSize(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
+                                    const components::NodeGraphNode& node)
+    {
+        if (!metrics.cache)
+        {
+            return MeasureNode(graph, metrics, node);
+        }
+        if (const auto it = metrics.cache->sizes.find(&node); it != metrics.cache->sizes.end())
+        {
+            return it->second;
+        }
+        const auto size = MeasureNode(graph, metrics, node);
+        metrics.cache->sizes.emplace(&node, size);
+        return size;
+    }
+
     math::Vec2 GetNodeGraphPinPosition(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
                                        const components::NodeGraphNode& node, const int index, const bool output)
     {
@@ -168,7 +253,7 @@ namespace se::ui::util
     std::optional<math::Vec2> FindNodeGraphPin(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
                                                const int id, const std::string& pin, const bool output)
     {
-        const auto* node = FindNode(graph, id);
+        const auto* node = FindNodeGraphNode(graph, metrics, id);
         if (!node)
         {
             return std::nullopt;
@@ -218,8 +303,9 @@ namespace se::ui::util
     }
 
     std::vector<components::NodeGraphDropTarget> GetNodeGraphSections(const components::NodeGraphComponent& graph,
-                                                                      const NodeGraphMetrics& metrics)
+                                                                      const NodeGraphMetrics& source)
     {
+        const auto metrics = CacheNodeGraphLayout(graph, source);
         std::vector<components::NodeGraphDropTarget> ret = {};
         for (const auto& node : graph.nodes)
         {

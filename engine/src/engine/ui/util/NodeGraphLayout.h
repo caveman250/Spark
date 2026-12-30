@@ -20,6 +20,15 @@ namespace se::ui::util
         static constexpr float StartHeight = 30.f;
     };
 
+    struct NodeGraphLayoutCache
+    {
+        std::unordered_map<int, const components::NodeGraphNode*> nodes = {};
+        std::unordered_map<int, std::vector<const components::NodeGraphNode*>> children = {};
+        std::unordered_map<const components::NodeGraphNode*, math::Vec2> positions = {};
+        std::unordered_map<const components::NodeGraphNode*, math::Vec2> sizes = {};
+        std::unordered_map<const components::NodeGraphNode*, std::vector<std::optional<math::Vec2>>> sections = {};
+    };
+
     struct NodeGraphMetrics
     {
         int pixelSize = 0;
@@ -30,9 +39,13 @@ namespace se::ui::util
         float lineHeight = 0.f;
         float headerHeight = 0.f;
         float rowHeight = 0.f;
+        std::shared_ptr<NodeGraphLayoutCache> cache = nullptr;
     };
 
     std::optional<NodeGraphMetrics> GetNodeGraphMetrics(const components::NodeGraphComponent& graph);
+    // The returned metrics are only valid while the graph's nodes are unchanged.
+    NodeGraphMetrics CacheNodeGraphLayout(const components::NodeGraphComponent& graph, NodeGraphMetrics metrics);
+    const components::NodeGraphNode* FindNodeGraphNode(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics, int id);
     math::Vec2 GetNodeGraphNodePosition(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics, const components::NodeGraphNode& node);
     math::Vec2 GetNodeGraphNodeSize(const components::NodeGraphComponent& graph, const NodeGraphMetrics& metrics,
                                     const components::NodeGraphNode& node);
