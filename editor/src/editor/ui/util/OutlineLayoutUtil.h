@@ -20,6 +20,10 @@ namespace se::editor::ui::util
     OutlinePlacement CaptureOutlinePlacement(OutlineLayout& layout, const std::vector<uint64_t>& subtree);
     void RestoreOutlinePlacement(OutlineLayout& layout, const std::vector<uint64_t>& subtree, const OutlinePlacement& placement);
 
+    void CollectOutlineEntities(const OutlineItem& item, std::vector<uint64_t>& entities);
+    void RenumberOutline(OutlineItem& item, const std::unordered_map<uint64_t, uint64_t>& numbers);
+    std::unordered_map<uint64_t, uint64_t> BuildRenumbering(std::span<const ecs::Id> captured, std::span<const ecs::Id> current);
+
     std::vector<ecs::SceneOutlineItem> FlattenOutline(const OutlineLayout& layout);
     OutlineLayout BuildOutline(const std::vector<ecs::SceneOutlineItem>& items);
 }

@@ -4,6 +4,7 @@
 #include "input/InputComponent.h"
 #include "net/singleton_components/NetworkSessionComponent.h"
 #include "net/util/NetworkUtil.h"
+#include "net/util/SimulationUtil.h"
 #include "platform/IWindow.h"
 #include "render/Renderer.h"
 #include "io/VFS.h"
@@ -154,7 +155,18 @@ namespace se
         session->onPeerConnected = [this](const net::PeerId peer) { OnPeerConnected(peer); };
         session->onPeerDisconnected = [this](const net::PeerId peer) { OnPeerDisconnected(peer); };
 
-        return net::util::NetworkUtil::Connect(session, { .role = role });
+        net::ConnectionSettings settings = { .role = role };
+        if (const auto address = GetArgumentValue("-address"); !address.empty())
+        {
+            settings.address = address;
+        }
+        if (const auto port = GetArgumentValue("-port"); !port.empty())
+        {
+            settings.port = static_cast<uint16_t>(std::strtoul(port.c_str(), nullptr, 10));
+        }
+        settings.latencyMilliseconds = std::strtoul(GetArgumentValue("-latency").c_str(), nullptr, 10);
+        settings.jitterMilliseconds = std::strtoul(GetArgumentValue("-jitter").c_str(), nullptr, 10);
+        return net::util::NetworkUtil::Connect(session, settings);
     }
 
     void Application::StopNetworkSession()
@@ -247,8 +259,27 @@ namespace se
         }
 
         net::util::NetworkUtil::Receive(m_World);
+
+        bool simulate = !m_World.Paused();
+#if SPARK_EDITOR
+        simulate &= m_Editor.InGameMode();
+#endif
+        if (simulate)
+        {
+            net::util::SimulationUtil::BeginFrame(m_World, m_DeltaTime);
+        }
         m_World.Update();
+
+        if (simulate)
+        {
+            net::util::SimulationUtil::EndFrame(m_World);
+        }
         net::util::NetworkUtil::Send(m_World);
+        // Runs after Send, which must see the simulated state rather than the smoothed one.
+        if (simulate)
+        {
+            net::util::SimulationUtil::Present(m_World);
+        }
 
 #if SPARK_EDITOR
         m_Editor.Update();

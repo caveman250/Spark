@@ -14,6 +14,11 @@ namespace se::geo::systems
                 .WithDependency<OBBColliderSystem>();
     }
 
+    void CollisionSystem::OnSimulate(const ecs::QueryResults& results)
+    {
+        OnUpdate(results);
+    }
+
     void CollisionSystem::OnUpdate(const ecs::QueryResults& results)
     {
         auto* collision = results.updateData.GetSingletonComponent<singleton_components::CollisionComponent>();

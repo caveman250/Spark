@@ -1,5 +1,7 @@
 #include "System.h"
 
+#include "engine/net/util/SimulationUtil.h"
+
 namespace se::ecs
 {
     bool System::DependsOn(const Id& other) const
@@ -14,7 +16,16 @@ namespace se::ecs
 
     void System::Update()
     {
-        RunQuery(std::bind(&System::OnUpdate, this, std::placeholders::_1));
+        Application::Get()->GetWorld()->RunQuery(m_Declaration.componentUsage, m_Declaration.variantComponentUsage, m_Declaration.singletonComponentUsage,
+                                                 std::bind(&System::OnUpdate, this, std::placeholders::_1),
+                                                 { .deltaTime = Application::Get()->GetDeltaTime() });
+    }
+
+    void System::Simulate(SystemPass pass)
+    {
+        pass.system = net::util::SimulationUtil::HashSystemName(GetReflectType()->name);
+        Application::Get()->GetWorld()->RunQuery(m_Declaration.componentUsage, m_Declaration.variantComponentUsage, m_Declaration.singletonComponentUsage,
+                                                 std::bind(&System::OnSimulate, this, std::placeholders::_1), pass);
     }
 
     void System::Render()

@@ -48,7 +48,8 @@ namespace se::particles::util
     ecs::Id SpawnParticleSystem(const ecs::Id& scene,
                                 const std::string& path,
                                 const math::Vec3& pos,
-                                const math::Vec3& forward = math::Vec3(0.f, 0.f, 1.f));
+                                const math::Vec3& forward = math::Vec3(0.f, 0.f, 1.f),
+                                bool replicated = false);
 
     bool SimulateEmitter(const ParticleEmitter& emitter, EmitterState& state, const math::Mat4& world, float dt);
 

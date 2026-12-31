@@ -18,6 +18,11 @@ namespace se::ecs::systems
                 .WithComponent<TransformComponent>();
     }
 
+    void TransformSystem::OnSimulate(const QueryResults& results)
+    {
+        OnUpdate(results);
+    }
+
     void TransformSystem::OnUpdate(const QueryResults& results)
     {
         SPARK_PROFILE_BEGIN_BLOCK("TransformSystem::OnUpdate");

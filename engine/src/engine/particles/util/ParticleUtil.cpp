@@ -201,7 +201,8 @@ namespace se::particles::util
     ecs::Id SpawnParticleSystem(const ecs::Id& scene,
                                 const std::string& path,
                                 const math::Vec3& pos,
-                                const math::Vec3& forward)
+                                const math::Vec3& forward,
+                                const bool replicated)
     {
         auto* world = Application::Get()->GetWorld();
         const ecs::Id entity = world->CreateEntity(scene, "Particle Effect");
@@ -213,6 +214,11 @@ namespace se::particles::util
         auto* component = world->AddComponent<components::ParticleSystemComponent>(entity);
         component->system = path;
         component->destroyOnFinish = true;
+
+        if (replicated)
+        {
+            bits::SetFlag(*entity.flags, ecs::IdFlags::Replicated);
+        }
 
         return entity;
     }

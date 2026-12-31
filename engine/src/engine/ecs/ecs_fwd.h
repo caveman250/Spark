@@ -27,7 +27,11 @@ namespace se::ecs
         Id& operator = (const Id& rhs);
         bool operator == (const Id& rhs) const
         {
-            return id == rhs.id;
+            return id == rhs.id && generation == rhs.generation;
+        }
+        bool operator != (const Id& rhs) const
+        {
+            return !(*this == rhs);
         }
         bool operator == (const uint64_t& rhs) const
         {
@@ -53,6 +57,7 @@ namespace se::ecs
         const std::string* name = nullptr;
         int32_t* flags = nullptr;
         const Id* scene = nullptr;
+        uint32_t generation = 0;
     };
 
     struct NullComponentType

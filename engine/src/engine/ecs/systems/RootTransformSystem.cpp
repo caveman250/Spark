@@ -21,6 +21,11 @@ namespace se::ecs::systems
                 .WithDependency<TransformSystem>();
     }
 
+    void RootTransformSystem::OnSimulate(const QueryResults& results)
+    {
+        OnUpdate(results);
+    }
+
     void RootTransformSystem::OnUpdate(const QueryResults& results)
     {
         SPARK_PROFILE_BEGIN_BLOCK("RootTransformSystem::OnUpdate");

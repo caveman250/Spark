@@ -3,6 +3,7 @@
 #include "spark.h"
 #include "engine/ecs/ecs_fwd.h"
 #include "engine/math/Vec3.h"
+#include "engine/net/SimulationTypes.h"
 #include "engine/net/Socket.h"
 
 namespace se::net
@@ -24,6 +25,9 @@ namespace se::net
         // The interface to listen on for a server, the server to join for a client. IPv4 only.
         std::string address = "127.0.0.1";
         uint16_t port = 27015;
+        // Delay added to outgoing data, for testing.
+        uint32_t latencyMilliseconds = 2000;
+        uint32_t jitterMilliseconds = 0;
     };
 
     struct Peer
@@ -34,22 +38,24 @@ namespace se::net
         bool failed = false;
         std::vector<std::byte> incoming;
         std::vector<std::byte> outgoing;
+        std::vector<std::byte> sending;
+        std::deque<std::pair<std::chrono::steady_clock::time_point, std::vector<std::byte>>> delayed;
+
+        std::deque<InputFrame> inputs;
+        std::vector<InputFrame> frameInputs;
+        float inputCredit = 0.f;
+        uint32_t ackFrame = 0;
+        uint32_t sentAckFrame = 0;
+        std::set<uint32_t> syncedReplicas;
     };
 
-    struct ParticleEffect
-    {
-        std::string path;
-        math::Vec3 pos;
-        math::Vec3 forward;
-    };
-
-    // Entity index within the prefab instance, component name, member name.
     using MemberKey = std::tuple<uint16_t, std::string, std::string>;
 
     struct MemberState
     {
         std::vector<std::byte> data;
         bool ownerAuthority = false;
+        bool predicted = false;
     };
 
     struct Replica
@@ -57,6 +63,10 @@ namespace se::net
         ecs::Id entity;
         PeerId owner = ServerPeer;
         std::string prefab;
+        std::vector<std::byte> description;
         std::map<MemberKey, MemberState> members;
+        bool predicted = false;
+        SpawnKey spawnKey = {};
+        uint64_t effect = 0;
     };
 }

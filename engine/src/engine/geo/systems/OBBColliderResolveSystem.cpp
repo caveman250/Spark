@@ -21,6 +21,11 @@ namespace se::geo::systems
                 .WithDependency<CollisionSystem>();
     }
 
+    void OBBColliderResolveSystem::OnSimulate(const ecs::QueryResults& results)
+    {
+        OnUpdate(results);
+    }
+
     void OBBColliderResolveSystem::OnUpdate(const ecs::QueryResults& results)
     {
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [](const ecs::SystemUpdateData& updateData)
@@ -37,6 +42,10 @@ namespace se::geo::systems
 
                 const auto& collider = collisionComp->colliders.at(entity);
                 transform.pos = collider.pos;
+                if (updateData.IsReplay())
+                {
+                    continue;
+                }
                 for (const auto& collision : collider.collisions)
                 {
                     obb.onCollisionEnter.Broadcast(entity, collision);

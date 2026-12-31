@@ -10,6 +10,7 @@ namespace se::ecs
         , name(Application::Get()->GetWorld() ? Application::Get()->GetWorld()->GetName(id) : nullptr)
         , flags(Application::Get()->GetWorld() ? Application::Get()->GetWorld()->GetFlags(id) : nullptr)
         , scene(Application::Get()->GetWorld() ? Application::Get()->GetWorld()->GetScene(id) : nullptr)
+        , generation(_id != InvalidEntity && Application::Get()->GetWorld() ? Application::Get()->GetWorld()->GetGeneration(id) : 0)
     {
     }
 
@@ -18,6 +19,7 @@ namespace se::ecs
         , name(_id.name)
         , flags(_id.flags)
         , scene(_id.scene)
+        , generation(_id.generation)
     {
 
     }
@@ -27,6 +29,7 @@ namespace se::ecs
         , name(_id.name)
         , flags(_id.flags)
         , scene(_id.scene)
+        , generation(_id.generation)
     {
     }
 
@@ -36,6 +39,7 @@ namespace se::ecs
         name = rhs.name;
         flags = rhs.flags;
         scene = rhs.scene;
+        generation = rhs.generation;
         return *this;
     }
 

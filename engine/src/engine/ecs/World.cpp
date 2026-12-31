@@ -1,4 +1,5 @@
 #include "World.h"
+#include "engine/net/util/SimulationUtil.h"
 
 #include "Prefab.h"
 #include "SceneSaveData.h"
@@ -30,6 +31,20 @@
 namespace se::ecs
 {
     thread_local int World::EachDepth = 0;
+
+    std::vector<Id> World::GetEntityTree(const Id& entity) const
+    {
+        std::vector<Id> tree = { entity };
+        if (const auto it = m_EntityRecords.find(entity); it != m_EntityRecords.end())
+        {
+            for (const auto& child : it->second.children)
+            {
+                const auto descendants = GetEntityTree(child);
+                tree.insert(tree.end(), descendants.begin(), descendants.end());
+            }
+        }
+        return tree;
+    }
 
     Id World::CreateEntity(const std::string& name)
     {
@@ -80,7 +95,7 @@ namespace se::ecs
             m_EntitiesChangedThisFrame = true;
         }
 #endif
-
+    
         return entityId;
     }
 
@@ -132,6 +147,12 @@ namespace se::ecs
     {
         auto guard = std::lock_guard(m_SystemMutex);
         m_PendingAppSystemDeletions.push_back(id);
+    }
+
+    uint32_t World::GetGeneration(const uint64_t entity) const
+    {
+        const auto it = m_Generations.find(entity);
+        return it != m_Generations.end() ? it->second : 0;
     }
 
     uint64_t World::NewEntity()
@@ -290,6 +311,7 @@ namespace se::ecs
             m_PendingComponentChanges.erase(entity);
             m_EntityRecords.erase(entity);
             m_FreeEntities.push_back(entity);
+            ++m_Generations[entity];
         }
     }
 
@@ -571,6 +593,8 @@ namespace se::ecs
             }
         }
 
+        net::util::SimulationUtil::Simulate(*this);
+
 #if OPENGL_RENDERER
         deferredOps->ExecuteDeferredOps();
 #endif
@@ -590,12 +614,12 @@ namespace se::ecs
 
         m_Running = false;
 
-        const auto safeCopy = m_PendingSignals;
+        const auto pendingSignals = std::move(m_PendingSignals);
         m_PendingSignals.clear();
-        for (auto* signal: safeCopy)
+        for (const auto& signal : pendingSignals)
         {
             SPARK_PROFILE_BEGIN_BLOCK("Execute Signals");
-            signal->Execute();
+            signal();
         }
         ProcessAllPending();
 
@@ -902,6 +926,15 @@ namespace se::ecs
         NewPrefab ret = {};
         std::unordered_map<uint64_t, Id> idRemap = {};
 
+        // A prefab made from a child entity has no root, so must not be recorded or flagged as a prefab instance.
+        const bool hasRoot = std::ranges::any_of(prefab.m_Entities, [](const auto& prefabEntity)
+        {
+            return std::ranges::any_of(prefabEntity.components, [](Component* component)
+            {
+                return component->GetStaticComponentId() == components::RootComponent::GetComponentId();
+            });
+        });
+
         for (const auto& prefabEntity : prefab.m_Entities)
         {
             auto newId = CreateEntity(scene, prefabEntity.name);
@@ -909,7 +942,10 @@ namespace se::ecs
             idRemap[prefabEntity.entity] = newId;
             auto& meta = m_IdMetaMap[newId];
             meta.flags = prefabEntity.flags;
-            bits::SetFlag(meta.flags, IdFlags::PrefabEntity);
+            if (hasRoot)
+            {
+                bits::SetFlag(meta.flags, IdFlags::PrefabEntity);
+            }
 
             // The transform overrides place the prefab, children keep their offsets from it.
             const bool isRoot = std::ranges::any_of(prefabEntity.components, [](Component* component)
@@ -952,18 +988,28 @@ namespace se::ecs
             }
         }
 
+        if (!hasRoot && !prefab.m_Entities.empty())
+        {
+            ret.entity = idRemap[prefab.m_Entities.front().entity];
+        }
+
 #if SPARK_EDITOR
         auto* editor = Application::Get()->GetEditor();
         if (scene != editor->GetEditorScene() && scene != m_DefaultScene)
         {
             m_EntitiesChangedThisFrame = true;
         }
-        if (!unlink && scene != editor->GetModeManager().GetAssetScene())
+        if (hasRoot && !unlink && scene != editor->GetModeManager().GetAssetScene())
+#else
+        if (hasRoot)
 #endif
         {
             RenameEntity(ret.entity, prefab.GetName());
         }
-        m_SceneRecords.at(scene).prefabs.push_back({ prefab.m_Path, ret.entity });
+        if (hasRoot)
+        {
+            m_SceneRecords.at(scene).prefabs.push_back({ prefab.m_Path, ret.entity });
+        }
 
         if (unlink)
         {
@@ -1712,7 +1758,8 @@ namespace se::ecs
                                       std::vector<Id>& pendingDeletions,
                                       std::unordered_map<Id, SystemRecord>& systemRecords,
                                       std::vector<std::vector<Id>>& systemUpdateGroups,
-                                      std::vector<std::vector<Id>>& systemRenderGroups)
+                                      std::vector<std::vector<Id>>& systemRenderGroups,
+                                      std::vector<std::vector<Id>>& systemSimulateGroups)
     {
         const bool shouldRebuildUpdateGroups = !pendingCreations.empty() || !pendingDeletions.empty(); {
             auto safeCopy = pendingCreations;
@@ -1736,19 +1783,20 @@ namespace se::ecs
         {
             RebuildSystemUpdateGroups(systemUpdateGroups, systemRecords, [](const System* system){ return system->ImplementsUpdateMethod(); });
             RebuildSystemUpdateGroups(systemRenderGroups, systemRecords, [](const System* system){ return system->ImplementsRenderMethod(); });
+            RebuildSystemUpdateGroups(systemSimulateGroups, systemRecords, [](const System* system){ return system->ImplementsSimulateMethod(); });
         }
     }
 
     void World::ProcessPendingAppSystems()
     {
         ProcessPendingSystems(m_PendingAppSystemCreations, m_PendingAppSystemDeletions, m_AppSystems,
-                              m_AppSystemUpdateGroups, m_AppSystemRenderGroups);
+                              m_AppSystemUpdateGroups, m_AppSystemRenderGroups, m_AppSystemSimulateGroups);
     }
 
     void World::ProcessPendingEngineSystems()
     {
         ProcessPendingSystems(m_PendingEngineSystemCreations, m_PendingEngineSystemDeletions, m_EngineSystems,
-                              m_EngineSystemUpdateGroups, m_EngineSystemRenderGroups);
+                              m_EngineSystemUpdateGroups, m_EngineSystemRenderGroups, m_EngineSystemSimulateGroups);
     }
 
     void World::CreateSystemInternal(std::unordered_map<Id, SystemRecord>& systemMap,
@@ -1861,19 +1909,10 @@ namespace se::ecs
         DestroyEntitiesInternal(safeCopy);
     }
 
-    void World::AddPendingSignal(BaseSignal* signal)
+    void World::AddPendingSignal(std::function<void()>&& signal)
     {
         auto lock = std::lock_guard(m_SignalMutex);
-        m_PendingSignals.push_back(signal);
-    }
-
-    void World::OnSignalDestroyed(BaseSignal* signal)
-    {
-        if (!m_ClearingTempObjects)
-        {
-            const auto [first, last] = std::ranges::remove(m_PendingSignals, signal);
-            m_PendingSignals.erase(first, last);
-        }
+        m_PendingSignals.push_back(std::move(signal));
     }
 
     Id World::CreateScene(const std::string& name)
@@ -1942,6 +1981,77 @@ namespace se::ecs
             }
         }
         return instances;
+    }
+
+    std::vector<std::pair<std::string, Id>> World::GetReplicatedEntities() const
+    {
+        std::unordered_map<uint64_t, std::string> prefabs;
+        for (const auto& [path, entity] : GetPrefabInstances())
+        {
+            prefabs[entity.id] = path;
+        }
+
+        const auto isReplicated = [this](const uint64_t entity)
+        {
+            const auto it = m_IdMetaMap.find(entity);
+            return it != m_IdMetaMap.end() && bits::GetFlag<IdFlags>(it->second.flags, IdFlags::Replicated);
+        };
+
+        std::vector<std::pair<std::string, Id>> entities;
+        for (const auto& [entity, record] : m_EntityRecords)
+        {
+            if (!isReplicated(entity))
+            {
+                continue;
+            }
+
+            Id parent = record.parent;
+            while (parent != InvalidEntity && !isReplicated(parent))
+            {
+                parent = GetParent(parent);
+            }
+            if (parent == InvalidEntity)
+            {
+                const auto prefab = prefabs.find(entity);
+                entities.emplace_back(prefab != prefabs.end() ? prefab->second : std::string(), Id(entity));
+            }
+        }
+        return entities;
+    }
+
+    std::optional<std::pair<Id, reflect::Class*>> World::FindComponentType(const std::string_view name) const
+    {
+        for (const auto& [id, record] : m_ComponentRecords)
+        {
+            if (record.type && record.type->name == name)
+            {
+                return std::make_pair(Id(id), record.type);
+            }
+        }
+        return std::nullopt;
+    }
+
+    void World::RunSimulationStep(const SystemPass& pass)
+    {
+        SPARK_PROFILE_FUNCTION();
+        RunOnAllSystems([this, &pass](const Id& systemId)
+        {
+            SPARK_PROFILE_BEGIN_BLOCK(systemId.name->c_str());
+            if (auto* system = m_AppSystems[systemId].instance)
+            {
+                system->Simulate(pass);
+            }
+        }, m_AppSystemSimulateGroups, true, true);
+
+        RunOnAllSystems([this, &pass](const Id& systemId)
+        {
+            SPARK_PROFILE_BEGIN_BLOCK(systemId.name->c_str());
+            if (auto* system = m_EngineSystems[systemId].instance)
+            {
+                system->Simulate(pass);
+            }
+        }, m_EngineSystemSimulateGroups, true, true);
+
     }
 
     void World::RefreshTransformParents()

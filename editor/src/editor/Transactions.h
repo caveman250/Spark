@@ -1,16 +1,21 @@
 #pragma once
 #include "spark.h"
+#include "engine/ecs/ecs_fwd.h"
 
 namespace se::editor
 {
     template <typename T>
     concept Invokable = std::is_same_v<std::invoke_result_t<T>, void>;
 
+    using TransactionEntities = std::vector<ecs::Id>;
+    using EntityAction = std::function<void(TransactionEntities&)>;
+
     struct Transaction
     {
         std::function<void()> apply = nullptr;
         std::function<void()> undo = nullptr;
         void* state = nullptr;
+        std::shared_ptr<TransactionEntities> entities = nullptr;
     };
 
     class Transactions
@@ -23,6 +28,10 @@ namespace se::editor
 
         template<typename T, Invokable Apply, Invokable Undo, typename... StateArgs>
         void PushAction(Apply&& apply, Undo&& undo, StateArgs&&... args);
+
+        // Actions that refer to entities must take them from here and never capture them.
+        void PushEntityAction(TransactionEntities entities, EntityAction apply, EntityAction undo);
+        void Remap(const TransactionEntities& from, const TransactionEntities& to);
 
         template <typename T>
         T* GetUndoState();

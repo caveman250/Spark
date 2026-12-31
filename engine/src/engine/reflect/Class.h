@@ -13,6 +13,7 @@ namespace se::reflect
             bool serialized;
             bool replicated = false;
             bool ownerAuthority = false;
+            bool predicted = false;
         };
 
         struct Function

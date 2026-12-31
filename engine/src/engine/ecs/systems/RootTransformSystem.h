@@ -13,5 +13,6 @@ namespace se::ecs::systems
     public:
         static SystemDeclaration GetSystemDeclaration();
         void OnUpdate(const QueryResults&) override;
+        void OnSimulate(const QueryResults&) override;
     };
 }

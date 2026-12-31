@@ -12,6 +12,7 @@ class Member:
     serialized: bool
     replicated: bool
     owner_authority: bool
+    predicted: bool
     full_type_name: str
 
 @dataclass
@@ -511,7 +512,11 @@ def ProcessMember(line, next_line, class_stack, namespace_stack, class_list, usi
     if owner_authority and not replicated:
         Log.Error(f"Member {name}: OwnerAuthority requires Replicated")
         sys.exit(1)
-    class_stack[-1].members.append(Member(name, serialized, replicated, owner_authority, member_type))
+    predicted = "Predicted" in decorators
+    if predicted and (not replicated or owner_authority):
+        Log.Error(f"Member {name}: Predicted requires Replicated and excludes OwnerAuthority")
+        sys.exit(1)
+    class_stack[-1].members.append(Member(name, serialized, replicated, owner_authority, predicted, member_type))
 
 def ProcessFunction(line, next_line, class_stack, namespace_stack, class_list, using_namespace_stack):
     start_index = len("SPARK_FUNCTION") + 1
@@ -818,6 +823,11 @@ def DefineSystemBegin(class_name):
          return !std::is_same_v<decltype(&System::OnRender), decltype(&{class_name}::OnRender)>;
     }}
     
+    bool {class_name}::ImplementsSimulateMethod() const
+    {{
+         return !std::is_same_v<decltype(&System::OnSimulate), decltype(&{class_name}::OnSimulate)>;
+    }}
+    
     se::reflect::Class* {class_name}::GetReflection() 
     {{
         static se::reflect::System* s_Reflection = nullptr;
@@ -842,7 +852,7 @@ def DefineSystemBegin(class_name):
 
 def DefineMember(class_name, member):
     name = member.name
-    flags = ",".join("true" if flag else "false" for flag in (member.serialized, member.replicated, member.owner_authority))
+    flags = ",".join("true" if flag else "false" for flag in (member.serialized, member.replicated, member.owner_authority, member.predicted))
     return f"            {{\"{name}\", se::reflect::TypeResolver<decltype({class_name}::{name})>::Get(), [](const void* obj){{ return (void*)&(({class_name}*)obj)->{name}; }},{flags}}},\n"
 
 def DefineFunction(class_name, name):

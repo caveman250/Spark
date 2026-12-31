@@ -11,6 +11,11 @@ namespace se::geo::systems
                 .WithSingletonComponent<singleton_components::CollisionComponent>();
     }
 
+    void ResetCollisionSystem::OnSimulate(const ecs::QueryResults& results)
+    {
+        OnUpdate(results);
+    }
+
     void ResetCollisionSystem::OnUpdate(const ecs::QueryResults& results)
     {
         auto* collision = results.updateData.GetSingletonComponent<singleton_components::CollisionComponent>();

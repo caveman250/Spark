@@ -1,10 +1,12 @@
 #include "Editor.h"
+#include "editor/ui/util/OutlineLayoutUtil.h"
 
 #include "EditorShortcutsManager.h"
 #include "Transactions.h"
 #include "../generated/Classes.generated.h"
 #include "../generated/Systems.generated.h"
 #include "components/EditorCameraComponent.h"
+#include "engine/ecs/components/RootComponent.h"
 #include "engine/Application.h"
 #include "engine/asset/AssetManager.h"
 #include "engine/asset/builder/AssetBuilder.h"
@@ -699,7 +701,7 @@ namespace se::editor
         auto* world = Application::Get()->GetWorld();
 
         ecs::Id newEntity = {};
-        if (m_EntityToCopy != ecs::InvalidEntity)
+        if (m_EntityToCopy != ecs::InvalidEntity && world->IsAlive(m_EntityToCopy))
         {
             newEntity = world->DuplicateEntity(m_EntityToCopy);
         }
@@ -753,11 +755,22 @@ namespace se::editor
     {
         struct DeletedEntity
         {
-            ecs::Id entity = {};
+            size_t first = 0;
+            size_t count = 0;
             ecs::Id scene = {};
             ecs::Prefab prefab = {};
             bool isPrefab = false;
+            bool destroyed = false;
+            bool isChild = false;
+            size_t parent = 0;
+            size_t childIndex = 0;
             ui::OutlinePlacement placement = {};
+        };
+
+        struct Deletion
+        {
+            std::vector<DeletedEntity> entries;
+            TransactionEntities placed;
         };
 
         auto* world = Application::Get()->GetWorld();
@@ -777,46 +790,127 @@ namespace se::editor
         }
         m_OutlineWindow->SortByOutline(roots);
 
-        std::vector<DeletedEntity> deleted;
+        const auto deletion = std::make_shared<Deletion>();
+        TransactionEntities deletedEntities;
+        TransactionEntities parents;
         for (const auto& entity : roots)
         {
             std::shared_ptr<asset::binary::Database> prefabDb = world->CreatePrefabDatabaseFromEntity(entity);
             ecs::Prefab prefab = world->CreatePrefabFromDatabase(prefabDb);
-            const bool isPrefab = bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity);
+            const bool isPrefab = bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity) &&
+                                  world->HasComponent<ecs::components::RootComponent>(entity);
             if (isPrefab)
             {
                 const auto& asset = world->GetPrefabForEntity(entity).GetAsset();
                 prefab.m_Path = asset->m_Path;
                 prefab.m_SourcePath = asset->m_SourcePath;
             }
-            deleted.push_back({ .entity = entity, .scene = *entity.scene, .prefab = std::move(prefab), .isPrefab = isPrefab });
+            const auto tree = world->GetEntityTree(entity);
+            deletion->entries.push_back({ .first = deletedEntities.size(), .count = tree.size(), .scene = *entity.scene, .prefab = std::move(prefab), .isPrefab = isPrefab });
+            deletedEntities.insert(deletedEntities.end(), tree.begin(), tree.end());
+
+            if (const ecs::Id parent = world->GetParent(entity); parent != ecs::InvalidEntity)
+            {
+                const auto siblings = world->GetChildren(parent);
+                auto& entry = deletion->entries.back();
+                entry.isChild = true;
+                entry.parent = parents.size();
+                entry.childIndex = std::ranges::find(siblings, entity) - siblings.begin();
+                parents.push_back(parent);
+            }
         }
-
-        Transactions::Get()->PushAction<std::vector<DeletedEntity>>([this]()
+        for (auto& entry : deletion->entries)
         {
-            auto* state = Transactions::Get()->GetRedoState<std::vector<DeletedEntity>>();
-            std::vector<ecs::Id> ids;
-            for (const auto& entry : *state)
-            {
-                ids.push_back(entry.entity);
-            }
+            entry.parent += deletedEntities.size();
+        }
+        deletedEntities.insert(deletedEntities.end(), parents.begin(), parents.end());
+        const size_t fixedSize = deletedEntities.size();
 
-            const auto placements = m_OutlineWindow->CapturePlacements(ids);
-            for (size_t i = 0; i < state->size(); ++i)
+        Transactions::Get()->PushEntityAction(std::move(deletedEntities),
+            [this, deletion, fixedSize](TransactionEntities& entities)
             {
-                (*state)[i].placement = placements[i];
-                Application::Get()->GetWorld()->DestroyEntity((*state)[i].entity);
-            }
-        },
-        [this]()
-        {
-            auto* world = Application::Get()->GetWorld();
-            for (auto& entry : *Transactions::Get()->GetUndoState<std::vector<DeletedEntity>>())
+                auto* world = Application::Get()->GetWorld();
+                std::vector<ecs::Id> roots;
+                for (auto& entry : deletion->entries)
+                {
+                    entry.destroyed = world->IsAlive(entities[entry.first]);
+                    if (entry.destroyed)
+                    {
+                        roots.push_back(entities[entry.first]);
+                    }
+                }
+
+                const auto placements = m_OutlineWindow->CapturePlacements(roots);
+                std::vector<uint64_t> numbers;
+                size_t next = 0;
+                for (auto& entry : deletion->entries)
+                {
+                    if (!entry.destroyed)
+                    {
+                        continue;
+                    }
+                    entry.placement = placements[next++];
+                    ui::util::CollectOutlineEntities(entry.placement.item, numbers);
+                    for (const uint64_t number : { entry.placement.container, entry.placement.before })
+                    {
+                        ui::util::CollectOutlineEntities({ .id = number }, numbers);
+                    }
+                    world->DestroyEntity(entities[entry.first]);
+                }
+
+                deletion->placed.assign(numbers.begin(), numbers.end());
+                entities.resize(fixedSize);
+                entities.insert(entities.end(), deletion->placed.begin(), deletion->placed.end());
+            },
+            [this, deletion, fixedSize](TransactionEntities& entities)
             {
-                entry.entity = world->InstantiatePrefab(entry.scene, entry.prefab, nullptr, nullptr, nullptr, !entry.isPrefab).GetEntity();
-                m_OutlineWindow->RestorePlacement(entry.entity, entry.placement);
-            }
-        }, std::move(deleted));
+                auto* world = Application::Get()->GetWorld();
+                TransactionEntities from;
+                TransactionEntities to;
+                for (const auto& entry : deletion->entries)
+                {
+                    if (!entry.destroyed)
+                    {
+                        continue;
+                    }
+                    const ecs::Id root = world->InstantiatePrefab(entry.scene, entry.prefab, nullptr, nullptr, nullptr, !entry.isChild && !entry.isPrefab).GetEntity();
+                    if (entry.isChild && world->IsAlive(entities[entry.parent]))
+                    {
+                        const size_t siblingCount = world->GetChildren(entities[entry.parent]).size();
+                        world->InsertChild(entities[entry.parent], root, std::min(entry.childIndex, siblingCount));
+                    }
+                    const auto tree = world->GetEntityTree(root);
+                    for (size_t i = 0; i < tree.size() && i < entry.count; ++i)
+                    {
+                        from.push_back(entities[entry.first + i]);
+                        to.push_back(tree[i]);
+                        if (m_EntityToCopy == entities[entry.first + i])
+                        {
+                            m_EntityToCopy = tree[i];
+                        }
+                    }
+                }
+                Transactions::Get()->Remap(from, to);
+
+                const auto numbers = ui::util::BuildRenumbering(deletion->placed, std::span(entities).subspan(fixedSize));
+                for (const auto& entry : deletion->entries)
+                {
+                    if (!entry.destroyed)
+                    {
+                        continue;
+                    }
+                    ui::OutlinePlacement placement = entry.placement;
+                    ui::util::RenumberOutline(placement.item, numbers);
+                    for (uint64_t* number : { &placement.container, &placement.before })
+                    {
+                        if (const auto it = numbers.find(*number); it != numbers.end())
+                        {
+                            *number = it->second;
+                        }
+                    }
+                    m_OutlineWindow->RestorePlacement(entities[entry.first], placement);
+                }
+            });
     }
 
     bool Editor::HasValidCopySelection() const
@@ -879,7 +973,19 @@ namespace se::editor
         m_Multiplayer = true;
 
         const auto map = std::format("/tmp/editor_scene_{}", m_ScenePath.substr(m_ScenePath.find_last_of('/') + 1));
-        m_ClientProcess = Process::LaunchSelf({ "-noeditor", "-client", "-map", map });
+        std::vector<std::string> arguments = { "-noeditor", "-client", "-map", map };
+        for (const auto* name : { "-port", "-latency", "-jitter" })
+        {
+            if (const auto value = app->GetArgumentValue(name); !value.empty())
+            {
+                arguments.insert(arguments.end(), { name, value });
+            }
+        }
+        if (app->HasArgument("-netstats"))
+        {
+            arguments.emplace_back("-netstats");
+        }
+        m_ClientProcess = Process::LaunchSelf(arguments);
         if (m_ClientProcess == Process::Invalid)
         {
             debug::Log::Error("Editor: could not launch the client");

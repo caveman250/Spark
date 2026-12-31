@@ -137,6 +137,8 @@ namespace se::ecs
         void RenameEntity(const Id& entity,
                         const std::string& name);
         void DestroyEntity(const Id& entity);
+        // Remapping after undo relies on this order matching that of a prefab made from the entity.
+        std::vector<Id> GetEntityTree(const Id& entity) const;
         Id DuplicateEntity(const Id& entity);
         void DuplicateChildren(const Id& entity, const Id& newEntity);
         std::vector<Id> GetEntities() const;
@@ -227,12 +229,18 @@ namespace se::ecs
         const std::string* GetName(uint64_t id) const;
         int32_t* GetFlags(uint64_t id);
         const Id* GetScene(uint64_t id) const;
+        // Ids are reused, so keep this with an Id that is held on to.
+        uint32_t GetGeneration(uint64_t entity) const;
+        void RunSimulationStep(const SystemPass& pass);
+        std::vector<std::pair<std::string, Id>> GetReplicatedEntities() const;
+        std::optional<std::pair<Id, reflect::Class*>> FindComponentType(std::string_view name) const;
 
         template<typename Func>
         void RunQuery(const std::vector<ComponentUsage>& components,
                   const VariantComponentUsage& variantComponent,
                   const std::vector<ComponentUsage>& singletonComponents,
-                  Func&& func);
+                  Func&& func,
+                  const SystemPass& pass = {});
 
         template<typename Func>
         bool ChildEach(const Id& entity,
@@ -345,7 +353,8 @@ namespace se::ecs
                                           std::vector<Id>& pendingDeletions,
                                           std::unordered_map<Id, SystemRecord>& systemRecords,
                                           std::vector<std::vector<Id>>& systemUpdateGroups,
-                                          std::vector<std::vector<Id>>& systemRenderGroups);
+                                          std::vector<std::vector<Id>>& systemRenderGroups,
+                                          std::vector<std::vector<Id>>& systemSimulateGroups);
         static void RebuildSystemUpdateGroups(std::vector<std::vector<Id>>& updateGroups,
                                               std::unordered_map<Id, SystemRecord>& systems,
                                               std::function<bool(System*)>&& predicate);
@@ -353,8 +362,7 @@ namespace se::ecs
         void ProcessPendingEngineSystems();
         void ProcessPendingEntityDeletions();
 
-        void AddPendingSignal(BaseSignal* signal);
-        void OnSignalDestroyed(BaseSignal* signal);
+        void AddPendingSignal(std::function<void()>&& signal);
 
         bool m_Running = false;
         static thread_local int EachDepth;
@@ -374,6 +382,7 @@ namespace se::ecs
         bool m_EntitiesChangedThisFrame = false;
 #endif
         std::vector<uint64_t> m_FreeEntities = { };
+        std::unordered_map<uint64_t, uint32_t> m_Generations;
         uint64_t m_ArchetypeCounter = 0;
         uint64_t m_ObserverCounter = 1;
         std::vector<Id> m_FreeObservers = { };
@@ -381,8 +390,10 @@ namespace se::ecs
 
         std::vector<std::vector<Id>> m_AppSystemUpdateGroups = { };
         std::vector<std::vector<Id>> m_AppSystemRenderGroups = { };
+        std::vector<std::vector<Id>> m_AppSystemSimulateGroups = { };
         std::vector<std::vector<Id>> m_EngineSystemUpdateGroups = { };
         std::vector<std::vector<Id>> m_EngineSystemRenderGroups = { };
+        std::vector<std::vector<Id>> m_EngineSystemSimulateGroups = { };
         std::mutex m_EntityMutex = { };
         std::mutex m_ComponentMutex = { };
         std::mutex m_SystemMutex = { };
@@ -404,10 +415,9 @@ namespace se::ecs
                                                       memory::Arena(TempStoreBlockSize) };
         size_t m_CurrentTempStore = 0;
         memory::Arena& TempStore() { return m_TempStores[m_CurrentTempStore]; }
-        bool m_ClearingTempObjects = { };
         bool m_Paused = false;
 
-        std::vector<BaseSignal*> m_PendingSignals = { };
+        std::vector<std::function<void()>> m_PendingSignals = { };
 
         struct IdMetaData
         {
@@ -509,7 +519,8 @@ namespace se::ecs
     void World::RunQuery(const std::vector<ComponentUsage>& components,
                      const VariantComponentUsage& variantComponent,
                      const std::vector<ComponentUsage>& singletonComponents,
-                     Func&& func)
+                     Func&& func,
+                     const SystemPass& pass)
     {
         SPARK_PROFILE_BEGIN_BLOCK("World::Each");
 
@@ -536,6 +547,7 @@ namespace se::ecs
 
         SPARK_PROFILE_BEGIN_BLOCK("Collect Singletons");
         SystemUpdateData updateData = { };
+        updateData.SetPass(pass);
         for (const auto& compUsage: singletonComponents)
         {
             updateData.AddSingletonComponent(compUsage.id, m_SingletonComponents.at(compUsage.id), compUsage.mutability);

@@ -13,6 +13,46 @@ namespace se::editor
         return s_Instance;
     }
 
+    void Transactions::PushEntityAction(TransactionEntities entities, EntityAction apply, EntityAction undo)
+    {
+        auto lock = std::lock_guard(m_Mutex);
+        InvalidateFrom(m_TransactionIndex);
+        const auto owned = std::make_shared<TransactionEntities>(std::move(entities));
+        m_Transactions.emplace_back(Transaction
+            {
+                .apply = [apply = std::move(apply), owned] { apply(*owned); },
+                .undo = [undo = std::move(undo), owned] { undo(*owned); },
+                .entities = owned
+            });
+        m_Transactions.back().apply();
+        m_TransactionIndex++;
+    }
+
+    // Does not lock, as it is called from within actions.
+    void Transactions::Remap(const TransactionEntities& from, const TransactionEntities& to)
+    {
+        std::unordered_map<ecs::Id, ecs::Id> replacements;
+        for (size_t i = 0; i < from.size() && i < to.size(); ++i)
+        {
+            replacements.emplace(from[i], to[i]);
+        }
+
+        for (const auto& transaction : m_Transactions)
+        {
+            if (!transaction.entities)
+            {
+                continue;
+            }
+            for (auto& entity : *transaction.entities)
+            {
+                if (const auto it = replacements.find(entity); it != replacements.end())
+                {
+                    entity = it->second;
+                }
+            }
+        }
+    }
+
     void Transactions::Undo()
     {
         if (m_TransactionIndex > 0)

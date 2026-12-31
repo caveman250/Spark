@@ -469,15 +469,20 @@ namespace se::editor::ui
             return;
         }
 
+        std::vector<uint64_t> numbers;
+        util::CollectOutlineEntities(before.root, numbers);
+        util::CollectOutlineEntities(after.root, numbers);
+        const TransactionEntities captured(numbers.begin(), numbers.end());
+
         const ecs::Id documentId = document.id;
-        Transactions::Get()->PushAction([this, documentId, after]()
+        const auto set = [this, documentId, captured](OutlineLayout layout, const TransactionEntities& entities)
         {
-            SetLayout(documentId, after);
-        },
-        [this, documentId, before]()
-        {
-            SetLayout(documentId, before);
-        });
+            util::RenumberOutline(layout.root, util::BuildRenumbering(captured, entities));
+            SetLayout(documentId, layout);
+        };
+        Transactions::Get()->PushEntityAction(captured,
+            [set, after](TransactionEntities& entities) { set(after, entities); },
+            [set, before](TransactionEntities& entities) { set(before, entities); });
     }
 
     void OutlineWindow::SetLayout(const ecs::Id& document, const OutlineLayout& layout)
@@ -746,22 +751,26 @@ namespace se::editor::ui
                 };
                 params.AddOption("Create Entity", []()
                 {
-                    Transactions::Get()->PushAction<CreateEntityState>([]()
-                    {
-                        auto* app = Application::Get();
-                        auto* world = app->GetWorld();
-                        auto editor = app->GetEditor();
-                        const auto& entity = world->CreateEntity(editor->GetLoadedScene(), "New Entity");
-                        auto* state = Transactions::Get()->GetRedoState<CreateEntityState>();
-                        state->entity = entity;
-                    },
-                    []()
-                    {
-                        auto* app = Application::Get();
-                        auto* world = app->GetWorld();
-                        auto* state = Transactions::Get()->GetUndoState<CreateEntityState>();
-                        world->DestroyEntity(state->entity);
-                    });
+                    Transactions::Get()->PushEntityAction({ ecs::InvalidEntity },
+                        [](TransactionEntities& entities)
+                        {
+                            auto* app = Application::Get();
+                            const ecs::Id previous = entities[0];
+                            const ecs::Id created = app->GetWorld()->CreateEntity(app->GetEditor()->GetLoadedScene(), "New Entity");
+                            if (previous != ecs::InvalidEntity)
+                            {
+                                Transactions::Get()->Remap({ previous }, { created });
+                            }
+                            entities[0] = created;
+                        },
+                        [](TransactionEntities& entities)
+                        {
+                            auto* world = Application::Get()->GetWorld();
+                            if (world->IsAlive(entities[0]))
+                            {
+                                world->DestroyEntity(entities[0]);
+                            }
+                        });
                 });
 
                 if (CanEditLayout())
@@ -835,23 +844,33 @@ namespace se::editor::ui
                 std::make_pair("Add Child",
                     [entity]()
                     {
-                        Transactions::Get()->PushAction<CreateEntityState>([entity]()
-                        {
-                            auto* app = Application::Get();
-                            auto* world = app->GetWorld();
-                            auto editor = app->GetEditor();
-                            const auto& child = world->CreateEntity(editor->GetModeManager().IsEditingPrefab() ? editor->GetModeManager().GetAssetScene() : editor->GetLoadedScene(), "New Child");
-                            world->AddChild(entity, child);
-                            auto* state = Transactions::Get()->GetRedoState<CreateEntityState>();
-                            state->entity = child;
-                        },
-                        []()
-                        {
-                            auto* app = Application::Get();
-                            auto* world = app->GetWorld();
-                            auto* state = Transactions::Get()->GetUndoState<CreateEntityState>();
-                            world->DestroyEntity(state->entity);
-                        });
+                        Transactions::Get()->PushEntityAction({ entity, ecs::InvalidEntity },
+                            [](TransactionEntities& entities)
+                            {
+                                auto* app = Application::Get();
+                                auto* world = app->GetWorld();
+                                auto editor = app->GetEditor();
+                                if (!world->IsAlive(entities[0]))
+                                {
+                                    return;
+                                }
+                                const ecs::Id previous = entities[1];
+                                const ecs::Id child = world->CreateEntity(editor->GetModeManager().IsEditingPrefab() ? editor->GetModeManager().GetAssetScene() : editor->GetLoadedScene(), "New Child");
+                                world->AddChild(entities[0], child);
+                                if (previous != ecs::InvalidEntity)
+                                {
+                                    Transactions::Get()->Remap({ previous }, { child });
+                                }
+                                entities[1] = child;
+                            },
+                            [](TransactionEntities& entities)
+                            {
+                                auto* world = Application::Get()->GetWorld();
+                                if (world->IsAlive(entities[1]))
+                                {
+                                    world->DestroyEntity(entities[1]);
+                                }
+                            });
                     }),
             });
             if (!node.isPrefabReference)

@@ -205,13 +205,14 @@ namespace se::editor
             m_Moving = false;
 
             const math::Vec3 pos = world->GetComponent<ecs::components::TransformComponent>(selected)->pos;
-            Transactions::Get()->PushAction([selected, pos]()
+            Transactions::Get()->PushEntityAction({ selected },
+            [pos](TransactionEntities& entities)
             {
-                ApplyEntityPosition(selected, pos);
+                ApplyEntityPosition(entities[0], pos);
             },
-            [selected, initialPos = m_SelectedEntityInitialPosition]()
+            [initialPos = m_SelectedEntityInitialPosition](TransactionEntities& entities)
             {
-                ApplyEntityPosition(selected, initialPos);
+                ApplyEntityPosition(entities[0], initialPos);
             });
         });
 
@@ -274,13 +275,14 @@ namespace se::editor
         {
             const ecs::Id selected = editor->GetSelectedEntity();
             const math::Vec3 initialRotation = m_SelectedEntityInitialRotation;
-            Transactions::Get()->PushAction([selected, initialRotation, axis, angle]()
+            Transactions::Get()->PushEntityAction({ selected },
+            [initialRotation, axis, angle](TransactionEntities& entities)
             {
-                ApplyEntityRotation(selected, initialRotation, axis, angle);
+                ApplyEntityRotation(entities[0], initialRotation, axis, angle);
             },
-            [selected, initialRotation, axis, angle]()
+            [initialRotation, axis, angle](TransactionEntities& entities)
             {
-                ApplyEntityRotation(selected, initialRotation, axis, -angle);
+                ApplyEntityRotation(entities[0], initialRotation, axis, -angle);
             });
         });
         gizmo->onBeginRotate.Subscribe([this, world, axis, editor]
@@ -765,13 +767,14 @@ namespace se::editor
             return;
         }
 
-        Transactions::Get()->PushAction([entity, offsets]()
+        Transactions::Get()->PushEntityAction({ entity },
+        [offsets](TransactionEntities& entities)
         {
-            ApplyRectOffsets(entity, offsets);
+            ApplyRectOffsets(entities[0], offsets);
         },
-        [entity, startOffsets = m_StartOffsets]()
+        [startOffsets = m_StartOffsets](TransactionEntities& entities)
         {
-            ApplyRectOffsets(entity, startOffsets);
+            ApplyRectOffsets(entities[0], startOffsets);
         });
     }
 

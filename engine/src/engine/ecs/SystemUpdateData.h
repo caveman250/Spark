@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark.h"
+#include "engine/ecs/SystemPass.h"
 
 namespace se::ecs
 {
@@ -31,6 +32,15 @@ namespace se::ecs
         {
             m_Entities = &entities;
         }
+
+        void SetPass(const SystemPass& pass)
+        {
+            m_Pass = pass;
+        }
+
+        float GetDeltaTime() const { return m_Pass.deltaTime; }
+        bool IsReplay() const { return m_Pass.isReplay; }
+        const SystemPass& GetPass() const { return m_Pass; }
 
         const Id& GetEntity() const
         {
@@ -181,5 +191,6 @@ namespace se::ecs
         std::unordered_map<Id, SystemUpdateSingletonComponentData> m_SingletonComponents = {};
         SystemUpdateVariantComponentData m_VariantComponentData = {};
         const std::vector<Id>* m_Entities = nullptr;
+        SystemPass m_Pass = {};
     };
 }

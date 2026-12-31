@@ -311,6 +311,43 @@ namespace se::editor::ui::util
         }
     }
 
+    void CollectOutlineEntities(const OutlineItem& item, std::vector<uint64_t>& entities)
+    {
+        if (item.id != OutlineRoot && !IsOutlineFolder(item.id))
+        {
+            entities.push_back(item.id);
+        }
+        for (const auto& child : item.children)
+        {
+            CollectOutlineEntities(child, entities);
+        }
+    }
+
+    void RenumberOutline(OutlineItem& item, const std::unordered_map<uint64_t, uint64_t>& numbers)
+    {
+        if (const auto it = numbers.find(item.id); it != numbers.end())
+        {
+            item.id = it->second;
+        }
+        for (auto& child : item.children)
+        {
+            RenumberOutline(child, numbers);
+        }
+    }
+
+    std::unordered_map<uint64_t, uint64_t> BuildRenumbering(const std::span<const ecs::Id> captured, const std::span<const ecs::Id> current)
+    {
+        std::unordered_map<uint64_t, uint64_t> numbers;
+        for (size_t i = 0; i < captured.size() && i < current.size(); ++i)
+        {
+            if (captured[i].id != current[i].id)
+            {
+                numbers.emplace(captured[i].id, current[i].id);
+            }
+        }
+        return numbers;
+    }
+
     std::vector<ecs::SceneOutlineItem> FlattenOutline(const OutlineLayout& layout)
     {
         std::vector<ecs::SceneOutlineItem> flat;

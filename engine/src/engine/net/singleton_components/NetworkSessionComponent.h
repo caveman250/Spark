@@ -29,8 +29,6 @@ namespace se::net::singleton_components
         std::unordered_map<uint64_t, PeerId> owners;
         // Set while the client has replicas to destroy after disconnecting.
         std::vector<ecs::Id> orphans;
-        // Effects the server has yet to send. Systems add to these from worker threads.
-        std::vector<ParticleEffect> pendingEffects;
-        std::mutex pendingEffectsMutex;
+        SimulationState simulation;
     };
 }

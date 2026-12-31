@@ -22,6 +22,9 @@ namespace se::geo::components
         bool dynamic = false;
 
         SPARK_MEMBER(Serialized)
+        bool pushable = false;
+
+        SPARK_MEMBER(Serialized)
         ecs::Signal<ecs::Id, ecs::Id> onCollisionEnter;
 
         SPARK_MEMBER(Serialized)

@@ -9,6 +9,9 @@
 #include "engine/ecs/systems/TransformSystem.h"
 #include "engine/geo/components/OBBColliderComponent.h"
 #include "engine/geo/singleton_components/CollisionComponent.h"
+#include "engine/net/singleton_components/NetworkSessionComponent.h"
+#include "engine/net/util/NetworkUtil.h"
+#include "engine/net/util/SimulationUtil.h"
 
 namespace se::geo::systems
 {
@@ -18,9 +21,15 @@ namespace se::geo::systems
                 .WithComponent<components::OBBColliderComponent>()
                 .WithComponent<const ecs::components::TransformComponent>()
                 .WithSingletonComponent<singleton_components::CollisionComponent>()
+                .WithSingletonComponent<const net::singleton_components::NetworkSessionComponent>()
                 .WithDependency<ResetCollisionSystem>()
                 .WithDependency<ecs::systems::TransformSystem>()
                 .WithDependency<ecs::systems::RootTransformSystem>();
+    }
+
+    void OBBColliderSystem::OnSimulate(const ecs::QueryResults& results)
+    {
+        OnUpdate(results);
     }
 
     void OBBColliderSystem::OnUpdate(const ecs::QueryResults& results)
@@ -31,6 +40,7 @@ namespace se::geo::systems
             const auto* colliders = updateData.GetComponentArray<components::OBBColliderComponent>();
             auto* collisionComp = updateData.GetSingletonComponent<singleton_components::CollisionComponent>();
             const auto& entities = updateData.GetEntities();
+            const auto* session = updateData.GetSingletonComponent<const net::singleton_components::NetworkSessionComponent>();
             for (size_t i = 0; i < entities.size(); ++i)
             {
                 const auto& entity = entities[i];
@@ -43,9 +53,14 @@ namespace se::geo::systems
                     ? transform.parent->worldTransform
                     : math::Mat4(1.f);
 
+                // What a simulation step does not move is only an obstacle to it, as it will not be rewound.
+                const bool dynamic = collider.dynamic &&
+                    (!updateData.GetPass().isSimulating || net::util::NetworkUtil::HasAuthority(session, updateData, entity) ||
+                     (collider.pushable && net::util::SimulationUtil::CanPush(session, updateData, entity)));
+
                 collisionComp->mutex.lock();
                 collisionComp->colliders[entity] = singleton_components::ColliderRecord{
-                    collider.dynamic,
+                    dynamic,
                     obb,
                     transform.pos,
                     transform.worldTransform,

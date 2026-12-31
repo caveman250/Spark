@@ -25,10 +25,6 @@ namespace se::ecs
 
     class BaseSignal : public reflect::ObjectBase
     {
-    private:
-        virtual void Execute() = 0;
-
-        friend class World;
     };
 
     template <typename... Cs>
@@ -36,8 +32,6 @@ namespace se::ecs
     {
         SPARK_CLASS_TEMPLATED()
     public:
-        ~Signal();
-
         // Runtime only
         RuntimeSignalHandle Subscribe(std::function<void(Cs...)>&& func);
         void Unsubscribe(RuntimeSignalHandle handle);
@@ -49,36 +43,17 @@ namespace se::ecs
         void Broadcast(Cs... cs);
 
     private:
-        template <size_t I>
-        void CollectArg(std::vector<std::any>& arg_vec);
-        template <size_t... Is>
-        void CollectArgs(std::vector<std::any>& arg_vec, std::index_sequence<Is...>);
-
-        void Execute() override;
-
-        template <size_t... Is>
-        void CallFunc(const std::function<void(Cs...)>& func, std::index_sequence<Is...>);
-
         RuntimeSignalHandle m_HandleCounter;
         std::vector<std::pair<RuntimeSignalHandle, std::function<void(Cs...)>>> m_RegisteredRuntimeHandles;
 
         SPARK_MEMBER(Serialized)
         std::vector<SignalHandle> m_RegisteredHandles = {};
-
-        std::vector<std::tuple<Cs...>> m_PendingInvokeArgs;
-        size_t m_PendingInvokeIndex = 0;
     };
 
     template <typename T>
     void CollectComponentId(std::vector<Id>& vec)
     {
         vec.push_back(T::GetComponentId());
-    }
-
-    template <typename... Cs>
-    Signal<Cs...>::~Signal()
-    {
-        Application::Get()->GetWorld()->OnSignalDestroyed(this);
     }
 
     template <typename... Cs>
@@ -94,63 +69,28 @@ namespace se::ecs
     template <typename... Cs>
     void Signal<Cs...>::Broadcast(Cs... cs)
     {
-        m_PendingInvokeArgs.push_back(std::make_tuple(cs...));
-        Application::Get()->GetWorld()->AddPendingSignal(this);
-    }
-
-    template<typename ... Cs>
-    template<size_t I>
-    void Signal<Cs...>::CollectArg(std::vector<std::any>& arg_vec)
-    {
-        arg_vec.push_back(std::get<I>(m_PendingInvokeArgs[m_PendingInvokeIndex]));
-    }
-
-    template<typename ... Cs>
-    template<size_t... Is>
-    void Signal<Cs...>::CollectArgs(std::vector<std::any>& arg_vec, std::index_sequence<Is...>)
-    {
-        (CollectArg<Is>(arg_vec), ...);
-    }
-
-    template <typename... Cs>
-    void Signal<Cs...>::Execute()
-    {
-        for (const auto& [id, func] : m_RegisteredRuntimeHandles)
-        {
-            CallFunc(func, std::make_index_sequence<sizeof...(Cs)>());
-        }
-
-        if (!m_RegisteredHandles.empty())
-        {
-            auto world = Application::Get()->GetWorld();
-            std::vector<std::any> arg_vec = {};
-            arg_vec.reserve(sizeof...(Cs));
-            CollectArgs(arg_vec, std::make_index_sequence<sizeof...(Cs)>());
-
-            for (const auto& signal : m_RegisteredHandles)
+        // The call holds copies, as this signal may move or be destroyed before the frame ends.
+        Application::Get()->GetWorld()->AddPendingSignal(
+            [runtimeHandles = m_RegisteredRuntimeHandles, handles = m_RegisteredHandles, args = std::make_tuple(cs...)]
             {
-                const auto reflect = static_cast<reflect::System*>(reflect::TypeFromString(signal.systemName));
-                const auto system = world->GetAppSystem(reflect->GetStaticId());
-                system->Invoke(signal.functionName, arg_vec);
-            }
-        }
+                for (const auto& [id, func] : runtimeHandles)
+                {
+                    std::apply(func, args);
+                }
 
-        m_PendingInvokeIndex++;
+                if (handles.empty())
+                {
+                    return;
+                }
 
-        if (m_PendingInvokeIndex >= m_PendingInvokeArgs.size())
-        {
-            m_PendingInvokeArgs.clear();
-            m_PendingInvokeIndex = 0;
-        }
-    }
-
-
-
-    template<typename ... Cs>
-    template<size_t... Is>
-    void Signal<Cs...>::CallFunc(const std::function<void(Cs...)>& func, std::index_sequence<Is...>)
-    {
-        func(std::get<Is>(m_PendingInvokeArgs[m_PendingInvokeIndex])...);
+                auto* world = Application::Get()->GetWorld();
+                const auto argList = std::apply([](const auto&... values) { return std::vector<std::any>{ values... }; }, args);
+                for (const auto& signal : handles)
+                {
+                    const auto reflect = static_cast<reflect::System*>(reflect::TypeFromString(signal.systemName));
+                    world->GetAppSystem(reflect->GetStaticId())->Invoke(signal.functionName, argList);
+                }
+            });
     }
 
     template <typename... Cs>

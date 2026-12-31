@@ -19,6 +19,7 @@ namespace se::ecs
         virtual void OnInit(const QueryResults&) {}
         virtual void OnUpdate(const QueryResults&) {}
         virtual void OnRender(const QueryResults&) {}
+        virtual void OnSimulate(const QueryResults&) {}
         virtual void OnShutdown(const QueryResults&) {}
 
         template<typename Func>
@@ -55,11 +56,13 @@ namespace se::ecs
         const SystemDeclaration& GetDeclaration() const { return m_Declaration; }
         virtual bool ImplementsUpdateMethod() const { return false; }
         virtual bool ImplementsRenderMethod() const { return false; }
+        virtual bool ImplementsSimulateMethod() const { return false; }
 
     private:
         void Init();
         void Update();
         void Render();
+        void Simulate(SystemPass pass);
         void Shutdown();
 
         SystemDeclaration m_Declaration;
