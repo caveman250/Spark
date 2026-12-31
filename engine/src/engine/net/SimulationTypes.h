@@ -2,6 +2,7 @@
 
 #include "spark.h"
 #include "engine/ecs/ecs_fwd.h"
+#include "engine/geo/OBB.h"
 #include "engine/math/Vec3.h"
 
 #include <chrono>
@@ -33,6 +34,7 @@ namespace se::net
     {
         uint32_t frame = 0;
         float deltaTime = 0.f;
+        double viewTime = 0;
         std::map<uint64_t, MemberValues> inputs;
         std::map<uint64_t, MemberValues> states;
     };
@@ -49,6 +51,7 @@ namespace se::net
     {
         uint32_t frame = 0;
         float deltaTime = 0.f;
+        double viewTime = 0;
         std::vector<InputValue> values;
     };
 
@@ -76,6 +79,19 @@ namespace se::net
         math::Vec3 rot;
     };
 
+    struct ColliderSample
+    {
+        double time = 0;
+        geo::OBB obb;
+    };
+
+    struct Rewind
+    {
+        ecs::Id entity;
+        uint32_t peer = 0;
+        double seconds = 0;
+    };
+
     struct SimulationState
     {
         uint32_t frame = 0;
@@ -88,6 +104,9 @@ namespace se::net
         std::unordered_map<uint32_t, uint16_t> spawnCounts;
         std::unordered_map<uint64_t, std::chrono::steady_clock::time_point> effects;
         std::unordered_map<uint64_t, uint64_t> effectKeys;
+        std::map<uint64_t, std::deque<ColliderSample>> colliderHistory;
+        std::unordered_map<uint64_t, Rewind> rewinds;
+        double viewTime = 0;
         bool stepping = false;
 
         bool replaying = false;

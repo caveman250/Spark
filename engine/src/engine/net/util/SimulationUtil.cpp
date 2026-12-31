@@ -12,6 +12,7 @@
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/geo/components/OBBColliderComponent.h"
 #include "engine/geo/singleton_components/CollisionComponent.h"
+#include "engine/geo/util/CollisionUtil.h"
 #include "engine/net/NetSerialization.h"
 #include "engine/net/components/NetworkComponent.h"
 #include "engine/net/singleton_components/NetworkSessionComponent.h"
@@ -31,6 +32,8 @@ namespace se::net::util
     static constexpr float ErrorDecayPerSecond = 10.f;
     static constexpr double PushReleaseDelay = 0.5;
     static constexpr std::chrono::seconds EffectMemory{ 10 };
+    static constexpr double MaxRewind = 1.5;
+    static constexpr double ColliderHistory = MaxRewind + 0.25;
 
     static MemberValues CaptureValues(ecs::World& world, const ecs::Id& entity, const bool inputs)
     {
@@ -255,6 +258,88 @@ namespace se::net::util
         return it != session->simulation.entities.end() && it->second.pushed;
     }
 
+    std::optional<bool> SimulationUtil::TestRewound(const Session* session,
+                                                    const ecs::Id& a,
+                                                    const geo::OBB& obbA,
+                                                    const ecs::Id& b,
+                                                    const geo::OBB& obbB)
+    {
+        const auto& simulation = session->simulation;
+        if (simulation.rewinds.empty())
+        {
+            return std::nullopt;
+        }
+
+        const auto test = [&](const ecs::Id& shot, const geo::OBB& shotObb, const ecs::Id& target) -> std::optional<bool>
+        {
+            const auto rewind = simulation.rewinds.find(shot.id);
+            if (rewind == simulation.rewinds.end() || rewind->second.entity != shot ||
+                NetworkUtil::GetOwner(session, target) == rewind->second.peer)
+            {
+                return std::nullopt;
+            }
+            const auto history = simulation.colliderHistory.find(target.id);
+            if (history == simulation.colliderHistory.end() || history->second.empty())
+            {
+                return std::nullopt;
+            }
+
+            const auto& samples = history->second;
+            const double time = simulation.time - rewind->second.seconds;
+            const auto after = std::ranges::lower_bound(samples, time, {}, &ColliderSample::time);
+            geo::OBB past = after == samples.end() ? samples.back().obb : after->obb;
+            if (after != samples.begin() && after != samples.end())
+            {
+                const auto before = std::prev(after);
+                const auto alpha = static_cast<float>((time - before->time) / (after->time - before->time));
+                past.center = before->obb.center + (after->obb.center - before->obb.center) * alpha;
+            }
+            return geo::util::GetMinimumPenetrationAxis(shotObb, past).has_value();
+        };
+
+        if (const auto hit = test(a, obbA, b))
+        {
+            return hit;
+        }
+        return test(b, obbB, a);
+    }
+
+    void SimulationUtil::RecordColliders(ecs::World& world)
+    {
+        using Collider = geo::components::OBBColliderComponent;
+        auto* session = world.GetSingletonComponent<Session>();
+        auto& simulation = session->simulation;
+        std::erase_if(simulation.rewinds, [&world](const auto& entry) { return !world.IsAlive(entry.second.entity); });
+        std::erase_if(simulation.colliderHistory, [&](const auto& entry)
+        {
+            return entry.second.back().time < simulation.time - ColliderHistory;
+        });
+
+        for (const auto& [netId, replica] : session->replicas)
+        {
+            const auto& entity = replica.entity;
+            if (!world.IsAlive(entity) || simulation.rewinds.contains(entity.id) ||
+                !world.HasComponent(entity, Collider::GetComponentId()))
+            {
+                continue;
+            }
+
+            const auto* collider = static_cast<const Collider*>(world.GetComponent(entity, Collider::GetComponentId()));
+            const auto* transform = FindTransform(world, entity);
+            if (!collider->dynamic || !transform)
+            {
+                continue;
+            }
+
+            auto& samples = simulation.colliderHistory[entity.id];
+            samples.push_back({ simulation.time, geo::OBB::FromExtentsAndTransform(collider->extents, transform->worldTransform, collider->center) });
+            while (samples.front().time < simulation.time - ColliderHistory)
+            {
+                samples.pop_front();
+            }
+        }
+    }
+
     uint32_t SimulationUtil::HashSystemName(const std::string_view name)
     {
         uint32_t hash = 2166136261u;
@@ -311,6 +396,8 @@ namespace se::net::util
         }
         else if (pass.owner != ServerPeer)
         {
+            const double behind = std::clamp(session->simulation.time - session->simulation.viewTime, 0.0, MaxRewind);
+            session->simulation.rewinds[entity.id] = { entity, pass.owner, behind };
             session->simulation.spawnKeys[entity.id] = { pass.owner, pass.frame, pass.system, index };
         }
     }
@@ -437,6 +524,7 @@ namespace se::net::util
             for (const auto& input : peer->frameInputs)
             {
                 NetworkUtil::ApplyInput(session, world, peer->id, input);
+                simulation.viewTime = input.viewTime;
                 step({ .deltaTime = input.deltaTime, .frame = input.frame, .owner = peer->id, .isSimulating = true });
             }
         }
@@ -520,12 +608,17 @@ namespace se::net::util
             return released || !world.IsAlive(simulated.entity);
         });
 
+        if (session->role == NetworkRole::Server)
+        {
+            RecordColliders(world);
+        }
         if (session->role != NetworkRole::Client || !NetworkUtil::IsConnected(session))
         {
             return;
         }
 
-        FrameRecord record = { .frame = simulation.frame, .deltaTime = simulation.deltaTime, .inputs = {}, .states = {} };
+        FrameRecord record = { .frame = simulation.frame, .deltaTime = simulation.deltaTime,
+                               .viewTime = simulation.renderTime, .inputs = {}, .states = {} };
         for (auto& [id, simulated] : simulation.entities)
         {
             const bool local = NetworkUtil::IsLocallyOwned(session, simulated.entity);

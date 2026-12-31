@@ -21,7 +21,7 @@ namespace se::net::util
     namespace
     {
         constexpr uint32_t ProtocolMagic = 0x54454e53;
-        constexpr uint32_t ProtocolVersion = 7;
+        constexpr uint32_t ProtocolVersion = 8;
         constexpr size_t MaxQueuedInputs = 1024;
         constexpr uint32_t MaxMessageSize = 4 * 1024 * 1024;
         constexpr size_t MaxBufferedBytes = 16 * 1024 * 1024;
@@ -1117,6 +1117,7 @@ namespace se::net::util
         Writer message;
         message.Value(record.frame);
         message.Value(record.deltaTime);
+        message.Value(record.viewTime);
         message.Value(count);
         message.Bytes(body.Data().data(), body.Data().size());
         QueueMessage(*session->peers.front(), Input, message.Data());
@@ -1126,8 +1127,8 @@ namespace se::net::util
     {
         InputFrame frame;
         uint32_t count = 0;
-        if (!reader.Value(frame.frame) || !reader.Value(frame.deltaTime) || !reader.Value(count) ||
-            count > reader.Remaining() || !std::isfinite(frame.deltaTime) || frame.deltaTime < 0.f || frame.deltaTime > 0.25f)
+        if (!reader.Value(frame.frame) || !reader.Value(frame.deltaTime) || !reader.Value(frame.viewTime) || !reader.Value(count) ||
+            count > reader.Remaining() || !std::isfinite(frame.viewTime) || !std::isfinite(frame.deltaTime) || frame.deltaTime < 0.f || frame.deltaTime > 0.25f)
         {
             return false;
         }
