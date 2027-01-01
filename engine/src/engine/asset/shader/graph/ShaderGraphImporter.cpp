@@ -875,7 +875,7 @@ namespace se::asset::shader::graph
             entry = importer.mainEntry;
             for (int id = entry;;)
             {
-                const auto it = std::ranges::find_if(graph.links, [id, this](const auto& link)
+                const auto it = std::ranges::find_if(graph.links, [id](const auto& link)
                 {
                     return link.fromNode == id && link.toPin == "in" && link.fromPin == "then";
                 });

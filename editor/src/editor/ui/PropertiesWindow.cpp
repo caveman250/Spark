@@ -84,7 +84,7 @@ namespace se::editor::ui
         auto* world = Application::Get()->GetWorld();
         if (entity && world->IsAlive(*entity))
         {
-            for (const auto component : world->m_EntityRecords.at(*entity).archetype->typeVector)
+            for (const auto& component : world->m_EntityRecords.at(*entity).archetype->typeVector)
             {
                 ret.push_back(world->GetComponent(*entity, component));
             }

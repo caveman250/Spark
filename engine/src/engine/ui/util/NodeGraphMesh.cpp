@@ -249,7 +249,6 @@ namespace se::ui::util
         const auto position = util::GetNodeGraphNodePosition(graph, metrics, node);
         const auto size = util::GetNodeGraphNodeSize(graph, metrics, node);
         const float right = position.x + size.x;
-        const float bottom = position.y + size.y;
         const float padding = 9.f * metrics.unit;
 
         if (node.reroute)

@@ -65,11 +65,6 @@ namespace se::asset::shader::graph
         return type.starts_with("vec");
     }
 
-    static std::string VectorType(const int components)
-    {
-        return components > 1 ? std::format("vec{}", components) : "float";
-    }
-
     static std::string FormatFloat(const float value)
     {
         std::array<char, 64> buffer = {};
