@@ -21,7 +21,7 @@ namespace se::asset
         }
         else
         {
-            return m_BitmapTextures[fontSize - 1].GetAsset();
+            return m_BitmapTextures[std::max(fontSize, 1) - 1].GetAsset();
         }
     }
 
@@ -49,7 +49,7 @@ namespace se::asset
         }
         else
         {
-            const auto& map = m_BitmapCharData.at(fontSize);
+            const auto& map = m_BitmapCharData.at(std::max(fontSize, 1));
             auto it = map.find(c);
             if (it == map.end())
             {
