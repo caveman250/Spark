@@ -52,6 +52,17 @@ namespace se::editor::ui
         }
 
         auto* world = Application::Get()->GetWorld();
+        if (m_AppliedRect && world->IsAlive(m_RectEntity))
+        {
+            auto* rect = world->GetComponent<se::ui::components::RectTransformComponent>(m_RectEntity);
+            if (rect && !se::ui::util::CompareRectTransforms(*rect, *m_AppliedRect))
+            {
+                rect->needsLayout = true;
+                se::ui::util::InvalidateParent(m_RectEntity, nullptr);
+                m_AppliedRect = *rect;
+            }
+        }
+
         for (auto& [id, replicated] : m_ReplicatedValues)
         {
             if (replicated.value == replicated.applied || !world->IsAlive(replicated.entity))
@@ -188,6 +199,7 @@ namespace se::editor::ui
                 world->DestroyEntity(child);
             }
             m_PropertyEditors.clear();
+            m_RectEntity = ecs::InvalidEntity;
 
             auto scrollBoxTransform = world->GetComponent<se::ui::components::RectTransformComponent>(
                     m_ScrollBoxContent);
@@ -246,6 +258,13 @@ namespace se::editor::ui
                                                const asset::AssetReference<asset::Font>& font)
     {
         auto editor = Application::Get()->GetEditor();
+
+        m_RectEntity = entity;
+        m_AppliedRect.reset();
+        if (const auto* rect = world->GetComponent<se::ui::components::RectTransformComponent>(entity))
+        {
+            m_AppliedRect = *rect;
+        }
 
         const auto &selectedEntityRecord = world->m_EntityRecords.at(entity);
         {

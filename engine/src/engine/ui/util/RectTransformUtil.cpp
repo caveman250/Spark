@@ -158,6 +158,24 @@ namespace se::ui::util
         });
     }
 
+    bool CompareRectTransforms(const RectTransformComponent& lhs, const RectTransformComponent& rhs)
+    {
+        return lhs.anchors.left == rhs.anchors.left &&
+               lhs.anchors.right == rhs.anchors.right &&
+               lhs.anchors.top == rhs.anchors.top &&
+               lhs.anchors.bottom == rhs.anchors.bottom &&
+               lhs.minX == rhs.minX &&
+               lhs.minY == rhs.minY &&
+               lhs.maxX == rhs.maxX &&
+               lhs.maxY == rhs.maxY &&
+               lhs.minAspectRatio == rhs.minAspectRatio &&
+               lhs.maxAspectRatio == rhs.maxAspectRatio &&
+               lhs.minWidth == rhs.minWidth &&
+               lhs.minHeight == rhs.minHeight &&
+               lhs.maxWidth == rhs.maxWidth &&
+               lhs.maxHeight == rhs.maxHeight;
+    }
+
     void InvalidateParent(const ecs::Id& entity,
                             const ecs::System* system)
     {

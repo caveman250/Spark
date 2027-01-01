@@ -8,6 +8,7 @@ namespace se::ui::util
     using namespace se::ui::components;
     Rect CalculateScreenSpaceRect(const RectTransformComponent& transform, const RectTransformComponent& parentTransform);
     Rect CalculateScreenSpaceRect(const RectTransformComponent& transform, const Rect& parentRect);
+    bool CompareRectTransforms(const RectTransformComponent& lhs, const RectTransformComponent& rhs);
 
     struct ChildDesiredSizeInfo
     {

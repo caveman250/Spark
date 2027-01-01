@@ -2,6 +2,7 @@
 #include "ToolWindow.h"
 #include "properties/PropertyEditor.h"
 #include "util/SearchPopupUtil.h"
+#include "engine/ui/components/RectTransformComponent.h"
 
 namespace se::asset
 {
@@ -86,6 +87,8 @@ namespace se::editor::ui
         ecs::Id m_Footer;
         bool m_Valid = false;
         bool m_OpenComponentPickerRequested = false;
+        ecs::Id m_RectEntity = ecs::InvalidEntity;
+        std::optional<se::ui::components::RectTransformComponent> m_AppliedRect = {};
         ecs::Id m_ComponentPickerEntity = ecs::InvalidEntity;
         SearchPopupUtil m_ComponentPicker = {};
         std::vector<std::shared_ptr<properties::PropertyEditor>> m_PropertyEditors = {};
