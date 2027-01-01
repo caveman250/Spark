@@ -28,8 +28,8 @@ namespace se::editor::systems
             return;
         }
 
-        bool moveAreas = false;
-        const auto updateGizmos = [&moveAreas](const ecs::SystemUpdateData& updateData)
+        int priority = 0;
+        const auto updateGizmos = [&priority](const ecs::SystemUpdateData& updateData)
         {
             const auto& entities = updateData.GetEntities();
             auto* inputComp = updateData.GetSingletonComponent<input::InputComponent>();
@@ -43,7 +43,7 @@ namespace se::editor::systems
             {
                 auto& gizmo = gizmos[i];
                 const bool isMoveArea = gizmo.direction.x == 0 && gizmo.direction.y == 0;
-                if (isMoveArea != moveAreas)
+                if (gizmo.priority != priority)
                 {
                     continue;
                 }
@@ -83,8 +83,9 @@ namespace se::editor::systems
             }
         };
 
-        ecs::ForEachArcheType(results, ecs::UpdateMode::SingleThreaded, false, updateGizmos);
-        moveAreas = true;
-        ecs::ForEachArcheType(results, ecs::UpdateMode::SingleThreaded, false, updateGizmos);
+        for (priority = 0; priority <= components::UIResizeGizmoComponent::LowestPriority; ++priority)
+        {
+            ecs::ForEachArcheType(results, ecs::UpdateMode::SingleThreaded, false, updateGizmos);
+        }
     }
 }

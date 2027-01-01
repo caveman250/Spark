@@ -11,8 +11,11 @@ namespace se::editor::components
     {
         SPARK_COMPONENT(EditorOnly)
 
+        static constexpr int LowestPriority = 2;
+
         math::IntVec2 direction = {};
         math::IntVec2 pressPosition = {};
+        int priority = 0;
         bool hovered = false;
         bool mouseDown = false;
         bool wasMouseDown = false;

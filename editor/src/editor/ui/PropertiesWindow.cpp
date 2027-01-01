@@ -310,7 +310,8 @@ namespace se::editor::ui
                             editor->RefreshProperties();
                         }
                     }
-                }
+                },
+                .entity = entity
             };
             if (auto propEditor = properties::CreatePropertyEditor(params))
             {

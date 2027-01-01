@@ -28,11 +28,8 @@ namespace se::editor
         constexpr float UIHandleSize = 10.f;
         constexpr float UILineThickness = 1.f;
         constexpr float UIDragThreshold = 4.f;
-
-        float OffsetSign(const float anchor)
-        {
-            return anchor > 0.5f ? -1.f : 1.f;
-        }
+        constexpr float UIAnchorHandleSize = 16.f;
+        constexpr float UIAnchorSnapDistance = 6.f;
 
         void PlaceUIElement(const ecs::Id& entity,
                             const se::ui::Rect& parent,
@@ -72,6 +69,21 @@ namespace se::editor
             world->AddChild(parent, entity);
             return entity;
         }
+    }
+
+    static float SnapAnchor(const float value, const std::initializer_list<float> targets, const float tolerance)
+    {
+        float result = value;
+        float closest = tolerance;
+        for (const float target : targets)
+        {
+            if (const float distance = std::abs(value - target); distance <= closest)
+            {
+                result = target;
+                closest = distance;
+            }
+        }
+        return result;
     }
 
     void GizmoManager::CreateGizmo()
@@ -493,6 +505,18 @@ namespace se::editor
 
         m_UIGizmoMoveArea = CreateUIGizmoHandle("UI Move Gizmo", math::IntVec2(0, 0));
 
+        const std::array<math::IntVec2, UIAnchorHandleCount> anchorDirections = {
+            math::IntVec2(-1, -1),
+            math::IntVec2(1, -1),
+            math::IntVec2(-1, 1),
+            math::IntVec2(1, 1),
+            math::IntVec2(0, 0)
+        };
+        for (int i = 0; i < UIAnchorHandleCount; ++i)
+        {
+            m_UIAnchorHandles[i] = CreateUIAnchorHandle(anchorDirections[i]);
+        }
+
         const std::array<math::IntVec2, UIHandleCount> directions = {
             math::IntVec2(-1, -1),
             math::IntVec2(1, -1),
@@ -521,6 +545,7 @@ namespace se::editor
         }
         auto* gizmo = world->AddComponent<components::UIResizeGizmoComponent>(entity);
         gizmo->direction = direction;
+        gizmo->priority = isMoveArea ? components::UIResizeGizmoComponent::LowestPriority : 0;
         gizmo->onResize.Subscribe([this, direction](const math::IntVec2 mouseDelta)
         {
             ResizeSelectedRect(direction, mouseDelta);
@@ -531,6 +556,34 @@ namespace se::editor
             {
                 m_UIClick = world->GetComponent<components::UIResizeGizmoComponent>(entity)->pressPosition;
             }
+            FinishResize();
+        });
+        return entity;
+    }
+
+    ecs::Id GizmoManager::CreateUIAnchorHandle(const math::IntVec2& direction)
+    {
+        auto* world = Application::Get()->GetWorld();
+
+        std::string texture = "/engine_assets/textures/editor_anchor_center.sass";
+        if (direction.x != 0)
+        {
+            texture = std::format("/engine_assets/textures/editor_anchor_{}_{}.sass",
+                direction.y < 0 ? "top" : "bottom",
+                direction.x < 0 ? "left" : "right");
+        }
+
+        const ecs::Id entity = CreateUIElement("UI Anchor Gizmo Handle", m_UIGizmo);
+        world->AddComponent<se::ui::components::ImageComponent>(entity)->texture = texture;
+        auto* gizmo = world->AddComponent<components::UIResizeGizmoComponent>(entity);
+        gizmo->direction = direction;
+        gizmo->priority = 1;
+        gizmo->onResize.Subscribe([this, direction](const math::IntVec2 mouseDelta)
+        {
+            MoveSelectedAnchors(direction, mouseDelta);
+        });
+        gizmo->onFinishResize.Subscribe([this]()
+        {
             FinishResize();
         });
         return entity;
@@ -579,15 +632,15 @@ namespace se::editor
             CreateUIGizmo(viewport);
         }
 
-        const auto toScreen = [this, &gameSize](const math::IntVec2& pos)
+        const auto toScreen = [this, &gameSize](const math::Vec2& pos)
         {
             return math::Vec2(
-                m_ViewportRect.topLeft.x + static_cast<float>(pos.x) * m_ViewportRect.size.x / gameSize.x,
-                m_ViewportRect.topLeft.y + static_cast<float>(pos.y) * m_ViewportRect.size.y / gameSize.y);
+                m_ViewportRect.topLeft.x + pos.x * m_ViewportRect.size.x / gameSize.x,
+                m_ViewportRect.topLeft.y + pos.y * m_ViewportRect.size.y / gameSize.y);
         };
 
-        const math::Vec2 min = toScreen(targetRect.topLeft);
-        const math::Vec2 max = toScreen(targetRect.topLeft + targetRect.size);
+        const math::Vec2 min = toScreen(math::Vec2(targetRect.topLeft));
+        const math::Vec2 max = toScreen(math::Vec2(targetRect.topLeft + targetRect.size));
         const math::Vec2 viewportMin(m_ViewportRect.topLeft);
         const math::Vec2 viewportMax(m_ViewportRect.topLeft + m_ViewportRect.size);
         const float contentScale = app->GetWindow()->GetContentScale();
@@ -608,6 +661,33 @@ namespace se::editor
         placeEdge(m_UIGizmoEdges[3], { max.x - halfLine, min.y - halfLine }, { max.x + halfLine, max.y + halfLine });
 
         placeEdge(m_UIGizmoMoveArea, min, max);
+
+        const se::ui::Rect parentRect = util::GetParentRect(m_ResizeTarget);
+        const se::ui::Anchors anchors = world->GetComponent<se::ui::components::RectTransformComponent>(m_ResizeTarget)->anchors;
+        const bool anchorsEditable = util::AreAnchorsEditable(m_ResizeTarget);
+        const bool pointAnchor = anchors.left == anchors.right && anchors.top == anchors.bottom;
+        const float anchorSize = UIAnchorHandleSize * contentScale;
+        for (const auto& handle : m_UIAnchorHandles)
+        {
+            const math::IntVec2 direction = world->GetComponent<components::UIResizeGizmoComponent>(handle)->direction;
+            const bool isCenter = direction.x == 0;
+            const math::Vec2 position = toScreen(math::Vec2(parentRect.topLeft) + math::Vec2(parentRect.size) * math::Vec2(
+                direction.x > 0 ? anchors.right : anchors.left,
+                direction.y > 0 ? anchors.bottom : anchors.top));
+
+            math::Vec2 topLeft(position.x - halfHandle, position.y - halfHandle);
+            math::Vec2 bottomRight(position.x + halfHandle, position.y + halfHandle);
+            if (!isCenter)
+            {
+                topLeft = math::Vec2(
+                    direction.x < 0 ? position.x - anchorSize : position.x,
+                    direction.y < 0 ? position.y - anchorSize : position.y);
+                bottomRight = math::Vec2(topLeft.x + anchorSize, topLeft.y + anchorSize);
+            }
+
+            PlaceUIElement(handle, m_ViewportRect, layer, topLeft, bottomRight,
+                anchorsEditable && (!isCenter || pointAnchor) && m_ViewportRect.Contains(math::IntVec2(position)));
+        }
 
         for (const auto& handle : m_UIGizmoHandles)
         {
@@ -631,20 +711,21 @@ namespace se::editor
         math::IntVec2 direction(0, 0);
         if (m_UIGizmo != ecs::InvalidEntity)
         {
-            for (const auto& handle : m_UIGizmoHandles)
+            bool dragging = false;
+            const auto findDirection = [world, &direction, &dragging](const auto& handles)
             {
-                const auto* gizmo = world->GetComponent<components::UIResizeGizmoComponent>(handle);
-                if (gizmo->mouseDown)
+                for (const auto& handle : handles)
                 {
-                    direction = gizmo->direction;
-                    break;
+                    const auto* gizmo = world->GetComponent<components::UIResizeGizmoComponent>(handle);
+                    if (!dragging && (gizmo->mouseDown || gizmo->hovered))
+                    {
+                        direction = gizmo->direction;
+                        dragging = gizmo->mouseDown;
+                    }
                 }
-
-                if (gizmo->hovered)
-                {
-                    direction = gizmo->direction;
-                }
-            }
+            };
+            findDirection(m_UIAnchorHandles);
+            findDirection(m_UIGizmoHandles);
         }
 
         if (direction.x != 0 || direction.y != 0)
@@ -676,7 +757,7 @@ namespace se::editor
         }
 
         const auto* transform = world->GetComponent<se::ui::components::RectTransformComponent>(m_ResizeTarget);
-        const RectOffsets current = { transform->minX, transform->minY, transform->maxX, transform->maxY };
+        const util::RectPlacement current = util::GetRectPlacement(m_ResizeTarget);
         const float contentScale = app->GetWindow()->GetContentScale();
         const bool move = direction.x == 0 && direction.y == 0;
         const float threshold = UIDragThreshold * contentScale;
@@ -689,7 +770,7 @@ namespace se::editor
 
         if (!m_Resizing)
         {
-            m_StartOffsets = current;
+            m_StartPlacement = current;
             m_StartRect = transform->rect;
             m_Resizing = true;
         }
@@ -702,41 +783,134 @@ namespace se::editor
         const float maxShrinkX = std::max(static_cast<float>(m_StartRect.size.x) - contentScale, 0.f);
         const float maxShrinkY = std::max(static_cast<float>(m_StartRect.size.y) - contentScale, 0.f);
         const auto& anchors = transform->anchors;
-        RectOffsets offsets = m_StartOffsets;
+        util::RectPlacement offsets = m_StartPlacement;
 
         if (move)
         {
-            offsets.minX += OffsetSign(anchors.left) * delta.x / contentScale;
-            offsets.maxX += OffsetSign(anchors.right) * delta.x / contentScale;
-            offsets.minY += OffsetSign(anchors.top) * delta.y / contentScale;
-            offsets.maxY += OffsetSign(anchors.bottom) * delta.y / contentScale;
+            offsets.minX += util::OffsetSign(anchors.left) * delta.x / contentScale;
+            offsets.maxX += util::OffsetSign(anchors.right) * delta.x / contentScale;
+            offsets.minY += util::OffsetSign(anchors.top) * delta.y / contentScale;
+            offsets.maxY += util::OffsetSign(anchors.bottom) * delta.y / contentScale;
         }
 
         if (direction.x < 0)
         {
             delta.x = std::min(delta.x, maxShrinkX);
-            offsets.minX += OffsetSign(anchors.left) * delta.x / contentScale;
+            offsets.minX += util::OffsetSign(anchors.left) * delta.x / contentScale;
         }
         else if (direction.x > 0)
         {
             delta.x = std::max(delta.x, -maxShrinkX);
-            offsets.maxX += OffsetSign(anchors.right) * delta.x / contentScale;
+            offsets.maxX += util::OffsetSign(anchors.right) * delta.x / contentScale;
         }
 
         if (direction.y < 0)
         {
             delta.y = std::min(delta.y, maxShrinkY);
-            offsets.minY += OffsetSign(anchors.top) * delta.y / contentScale;
+            offsets.minY += util::OffsetSign(anchors.top) * delta.y / contentScale;
         }
         else if (direction.y > 0)
         {
             delta.y = std::max(delta.y, -maxShrinkY);
-            offsets.maxY += OffsetSign(anchors.bottom) * delta.y / contentScale;
+            offsets.maxY += util::OffsetSign(anchors.bottom) * delta.y / contentScale;
         }
 
         if (offsets != current)
         {
-            ApplyRectOffsets(m_ResizeTarget, offsets);
+            util::ApplyRectPlacement(m_ResizeTarget, offsets);
+        }
+    }
+
+    void GizmoManager::MoveSelectedAnchors(const math::IntVec2& direction, const math::IntVec2& mouseDelta)
+    {
+        auto* app = Application::Get();
+
+        if (!CanResize(m_ResizeTarget) || !util::AreAnchorsEditable(m_ResizeTarget) ||
+            m_ViewportRect.size.x <= 0 || m_ViewportRect.size.y <= 0)
+        {
+            return;
+        }
+
+        const se::ui::Rect parentRect = util::GetParentRect(m_ResizeTarget);
+        if (parentRect.size.x <= 0 || parentRect.size.y <= 0)
+        {
+            return;
+        }
+
+        const float contentScale = app->GetWindow()->GetContentScale();
+        const float threshold = UIDragThreshold * contentScale;
+        if (!m_Resizing &&
+            std::abs(static_cast<float>(mouseDelta.x)) < threshold &&
+            std::abs(static_cast<float>(mouseDelta.y)) < threshold)
+        {
+            return;
+        }
+
+        const util::RectPlacement current = util::GetRectPlacement(m_ResizeTarget);
+        if (!m_Resizing)
+        {
+            m_StartPlacement = current;
+            m_Resizing = true;
+        }
+
+        const math::IntVec2 gameSize = app->GetGameViewportSize();
+        const math::Vec2 parentScreenSize(
+            static_cast<float>(parentRect.size.x * m_ViewportRect.size.x) / gameSize.x,
+            static_cast<float>(parentRect.size.y * m_ViewportRect.size.y) / gameSize.y);
+        const math::Vec2 delta(mouseDelta.x / parentScreenSize.x, mouseDelta.y / parentScreenSize.y);
+        const math::Vec2 tolerance(
+            UIAnchorSnapDistance * contentScale / parentScreenSize.x,
+            UIAnchorSnapDistance * contentScale / parentScreenSize.y);
+
+        const se::ui::Anchors& start = m_StartPlacement.anchors;
+        se::ui::Anchors anchors = start;
+        if (direction.x < 0)
+        {
+            anchors.left = SnapAnchor(std::clamp(start.left + delta.x, 0.f, std::max(start.right, 0.f)),
+                { 0.f, 0.5f, 1.f, start.right }, tolerance.x);
+            anchors.left = std::min(anchors.left, start.right);
+        }
+        else if (direction.x > 0)
+        {
+            anchors.right = SnapAnchor(std::clamp(start.right + delta.x, std::min(start.left, 1.f), 1.f),
+                { 0.f, 0.5f, 1.f, start.left }, tolerance.x);
+            anchors.right = std::max(anchors.right, start.left);
+        }
+        else
+        {
+            anchors.left = anchors.right = SnapAnchor(std::clamp(start.left + delta.x, 0.f, 1.f), { 0.f, 0.5f, 1.f }, tolerance.x);
+        }
+
+        if (direction.y < 0)
+        {
+            anchors.top = SnapAnchor(std::clamp(start.top + delta.y, 0.f, std::max(start.bottom, 0.f)),
+                { 0.f, 0.5f, 1.f, start.bottom }, tolerance.y);
+            anchors.top = std::min(anchors.top, start.bottom);
+        }
+        else if (direction.y > 0)
+        {
+            anchors.bottom = SnapAnchor(std::clamp(start.bottom + delta.y, std::min(start.top, 1.f), 1.f),
+                { 0.f, 0.5f, 1.f, start.top }, tolerance.y);
+            anchors.bottom = std::max(anchors.bottom, start.top);
+        }
+        else
+        {
+            anchors.top = anchors.bottom = SnapAnchor(std::clamp(start.top + delta.y, 0.f, 1.f), { 0.f, 0.5f, 1.f }, tolerance.y);
+        }
+
+        const float width = parentRect.size.x / contentScale;
+        const float height = parentRect.size.y / contentScale;
+        const util::RectPlacement placement = {
+            .anchors = anchors,
+            .minX = util::RebaseOffset(m_StartPlacement.minX, start.left, anchors.left, width),
+            .minY = util::RebaseOffset(m_StartPlacement.minY, start.top, anchors.top, height),
+            .maxX = util::RebaseOffset(m_StartPlacement.maxX, start.right, anchors.right, width),
+            .maxY = util::RebaseOffset(m_StartPlacement.maxY, start.bottom, anchors.bottom, height)
+        };
+
+        if (placement != current)
+        {
+            util::ApplyRectPlacement(m_ResizeTarget, placement);
         }
     }
 
@@ -755,48 +929,25 @@ namespace se::editor
             return;
         }
 
-        const auto* transform = world->GetComponent<se::ui::components::RectTransformComponent>(entity);
-        if (!transform)
+        if (!world->HasComponent<se::ui::components::RectTransformComponent>(entity))
         {
             return;
         }
 
-        const RectOffsets offsets = { transform->minX, transform->minY, transform->maxX, transform->maxY };
-        if (offsets == m_StartOffsets)
+        const util::RectPlacement placement = util::GetRectPlacement(entity);
+        if (placement == m_StartPlacement)
         {
             return;
         }
 
         Transactions::Get()->PushEntityAction({ entity },
-        [offsets](TransactionEntities& entities)
+        [placement](TransactionEntities& entities)
         {
-            ApplyRectOffsets(entities[0], offsets);
+            util::ApplyRectPlacement(entities[0], placement);
         },
-        [startOffsets = m_StartOffsets](TransactionEntities& entities)
+        [startPlacement = m_StartPlacement](TransactionEntities& entities)
         {
-            ApplyRectOffsets(entities[0], startOffsets);
+            util::ApplyRectPlacement(entities[0], startPlacement);
         });
-    }
-
-    void GizmoManager::ApplyRectOffsets(const ecs::Id& entity, const RectOffsets& offsets)
-    {
-        auto* world = Application::Get()->GetWorld();
-        if (!world->IsAlive(entity))
-        {
-            return;
-        }
-
-        auto* transform = world->GetComponent<se::ui::components::RectTransformComponent>(entity);
-        if (!transform)
-        {
-            return;
-        }
-
-        transform->minX = offsets.minX;
-        transform->minY = offsets.minY;
-        transform->maxX = offsets.maxX;
-        transform->maxY = offsets.maxY;
-        transform->needsLayout = true;
-        se::ui::util::InvalidateParent(entity, nullptr);
     }
 }

@@ -66,6 +66,7 @@ namespace se::editor::ui::properties
         PropertyTitleMode titleModeOverride = PropertyTitleMode::None;
         bool editableTitle = false;
         std::vector<std::pair<std::string, std::function<void()>>> contextOptions = {};
+        ecs::Id entity = ecs::InvalidEntity;
     };
 
     using namespace se::ui::components;

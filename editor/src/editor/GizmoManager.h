@@ -1,5 +1,6 @@
 #pragma once
 
+#include "editor/util/RectPlacementUtil.h"
 #include "engine/ecs/ecs_fwd.h"
 #include "engine/math/math.h"
 #include "engine/math/Vec3.h"
@@ -37,16 +38,7 @@ namespace se::editor
     private:
         static constexpr int UIHandleCount = 8;
         static constexpr int UIEdgeCount = 4;
-
-        struct RectOffsets
-        {
-            float minX = 0.f;
-            float minY = 0.f;
-            float maxX = 0.f;
-            float maxY = 0.f;
-
-            bool operator==(const RectOffsets&) const = default;
-        };
+        static constexpr int UIAnchorHandleCount = 5;
 
         void CreateTranslateGizmo();
         void CreateTranslateGizmoAxis(components::GizmoAxis axis);
@@ -66,10 +58,11 @@ namespace se::editor
         void UpdateTransformGizmo();
         void SnapGizmoToSelectedEntity();
 
-        static void ApplyRectOffsets(const ecs::Id& entity, const RectOffsets& offsets);
         bool CanResize(const ecs::Id& entity) const;
         void CreateUIGizmo(const ecs::Id& parent);
         ecs::Id CreateUIGizmoHandle(const std::string& name, const math::IntVec2& direction);
+        ecs::Id CreateUIAnchorHandle(const math::IntVec2& direction);
+        void MoveSelectedAnchors(const math::IntVec2& direction, const math::IntVec2& mouseDelta);
         void DestroyUIGizmo();
         void UpdateUIGizmo();
         void UpdateUIGizmoCursor();
@@ -86,11 +79,12 @@ namespace se::editor
         ecs::Id m_UIGizmo = ecs::InvalidEntity;
         std::array<ecs::Id, UIEdgeCount> m_UIGizmoEdges = {};
         std::array<ecs::Id, UIHandleCount> m_UIGizmoHandles = {};
+        std::array<ecs::Id, UIAnchorHandleCount> m_UIAnchorHandles = {};
         ecs::Id m_UIGizmoMoveArea = ecs::InvalidEntity;
         std::optional<math::IntVec2> m_UIClick = std::nullopt;
         ecs::Id m_ResizeTarget = ecs::InvalidEntity;
         se::ui::Rect m_ViewportRect = {};
-        RectOffsets m_StartOffsets = {};
+        util::RectPlacement m_StartPlacement = {};
         se::ui::Rect m_StartRect = {};
         bool m_Resizing = false;
         bool m_ShowingResizeCursor = false;

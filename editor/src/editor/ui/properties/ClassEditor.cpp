@@ -43,7 +43,8 @@ namespace se::editor::ui::properties
                 .anchors = {0.f, 1.f, 0.f, 0.f},
                 .collapsed = true,
                 .withBackground = false,
-                .constructTitle = true
+                .constructTitle = true,
+                .entity = params.entity
             };
             if (auto propEditor = CreatePropertyEditor(memberParams))
             {
