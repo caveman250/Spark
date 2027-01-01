@@ -163,40 +163,10 @@ namespace se::editor::ui::util
         container->children.insert(it, std::make_move_iterator(children.begin()), std::make_move_iterator(children.end()));
     }
 
-    static uint64_t FindScope(const OutlineItem& item, const uint64_t id, const uint64_t scope, bool& found)
-    {
-        const uint64_t innerScope = IsOutlineFolder(item.id) ? scope : item.id;
-        if (item.id == id)
-        {
-            found = true;
-            return innerScope;
-        }
-
-        for (const auto& child : item.children)
-        {
-            const uint64_t result = FindScope(child, id, innerScope, found);
-            if (found)
-            {
-                return result;
-            }
-        }
-        return OutlineRoot;
-    }
-
     bool CanMoveOutlineItem(OutlineLayout& layout, const uint64_t id, const uint64_t container)
     {
         auto* item = FindOutlineItem(layout.root, id);
-        const auto* currentContainer = FindOutlineContainer(layout.root, id);
-        if (!item || !currentContainer || FindOutlineItem(*item, container))
-        {
-            return false;
-        }
-
-        bool foundCurrent = false;
-        bool foundTarget = false;
-        const uint64_t currentScope = FindScope(layout.root, currentContainer->id, OutlineRoot, foundCurrent);
-        const uint64_t targetScope = FindScope(layout.root, container, OutlineRoot, foundTarget);
-        return foundTarget && currentScope == targetScope;
+        return item && id != OutlineRoot && !FindOutlineItem(*item, container) && FindOutlineItem(layout.root, container);
     }
 
     bool MoveOutlineItem(OutlineLayout& layout, const uint64_t id, const uint64_t container, const uint64_t before)

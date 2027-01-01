@@ -24,6 +24,7 @@
 #include "engine/ui/util/WindowUtil.h"
 #include "editor/Transactions.h"
 #include "editor/ui/util/OutlineLayoutUtil.h"
+#include "editor/ui/util/ReparentUtil.h"
 #include "engine/render/MaterialInstance.h"
 
 namespace se::editor::ui
@@ -474,6 +475,37 @@ namespace se::editor::ui
         util::CollectOutlineEntities(after.root, numbers);
         const TransactionEntities captured(numbers.begin(), numbers.end());
 
+        auto* world = Application::Get()->GetWorld();
+        const auto capturedIndex = [&captured](const ecs::Id& entity) -> std::optional<size_t>
+        {
+            if (entity == ecs::InvalidEntity)
+            {
+                return std::nullopt;
+            }
+            return std::ranges::find(captured, entity) - captured.begin();
+        };
+        std::vector<std::pair<ecs::Id, ecs::Id>> changes;
+        util::CollectParentChanges(world, after.root, OutlineRoot, changes);
+        std::vector<util::Reparent> reparents;
+        for (const auto& [entity, parent] : changes)
+        {
+            const ecs::Id oldParent = world->GetParent(entity);
+            size_t childIndex = 0;
+            if (oldParent != ecs::InvalidEntity)
+            {
+                const auto& siblings = world->GetChildren(oldParent);
+                childIndex = std::ranges::find(siblings, entity) - siblings.begin();
+            }
+            reparents.push_back({
+                .entity = *capturedIndex(entity),
+                .oldParent = capturedIndex(oldParent),
+                .newParent = capturedIndex(parent),
+                .childIndex = childIndex,
+                .transforms = util::BuildReparentedTransforms(world, entity, parent)
+            });
+        }
+        std::ranges::stable_sort(reparents, {}, &util::Reparent::childIndex);
+
         const ecs::Id documentId = document.id;
         const auto set = [this, documentId, captured](OutlineLayout layout, const TransactionEntities& entities)
         {
@@ -481,8 +513,16 @@ namespace se::editor::ui
             SetLayout(documentId, layout);
         };
         Transactions::Get()->PushEntityAction(captured,
-            [set, after](TransactionEntities& entities) { set(after, entities); },
-            [set, before](TransactionEntities& entities) { set(before, entities); });
+            [set, after, reparents](TransactionEntities& entities)
+            {
+                util::ApplyReparents(reparents, entities, false);
+                set(after, entities);
+            },
+            [set, before, reparents](TransactionEntities& entities)
+            {
+                util::ApplyReparents(reparents, entities, true);
+                set(before, entities);
+            });
     }
 
     void OutlineWindow::SetLayout(const ecs::Id& document, const OutlineLayout& layout)
@@ -599,11 +639,29 @@ namespace se::editor::ui
 
         OutlineLayout& layout = GetDocument().layout;
         const std::vector<uint64_t> dragged = GetDraggedIds();
-        const auto canMoveInto = [&layout, &dragged](const uint64_t container)
+        const auto canMoveInto = [this, world, &layout, &dragged](const uint64_t container)
         {
             return std::ranges::all_of(dragged, [&](const uint64_t id)
             {
-                return util::CanMoveOutlineItem(layout, id, container);
+                if (!util::CanMoveOutlineItem(layout, id, container))
+                {
+                    return false;
+                }
+
+                const uint64_t parent = util::FindParentEntity(layout.root, container);
+                const bool parentIsPrefab = parent != OutlineRoot && m_Nodes.at(parent).isPrefabReference;
+                std::vector<uint64_t> entities;
+                util::CollectTopEntities(*util::FindOutlineItem(layout.root, id), entities);
+                return std::ranges::all_of(entities, [&](const uint64_t entity)
+                {
+                    if (world->GetParent(entity).id == parent)
+                    {
+                        return true;
+                    }
+
+                    const bool secondPrefabRoot = IsPrefabMode() && parent == OutlineRoot;
+                    return !parentIsPrefab && !secondPrefabRoot && !m_Nodes.at(entity).isPrefabReference;
+                });
             });
         };
         const auto firstStationary = [&dragged](const OutlineItem& container, std::vector<OutlineItem>::const_iterator it)
