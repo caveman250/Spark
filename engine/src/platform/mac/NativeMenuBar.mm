@@ -23,6 +23,19 @@
 
 namespace se
 {
+    static void InsertItems(NSMenu* menu, NSInteger index, const NativeMenuItems& items)
+    {
+        for (const auto& [name, callback] : items)
+        {
+            SparkMenuAction* action = [[SparkMenuAction alloc] init];
+            action->callback = callback;
+
+            NSMenuItem* item = [menu insertItemWithTitle:[NSString stringWithUTF8String:name.c_str()] action:@selector(invoke:) keyEquivalent:@"" atIndex:index++];
+            [item setTarget:action];
+            [item setRepresentedObject:action];
+        }
+    }
+
     namespace
     {
         NSMenu* AddSubmenu(NSMenu* mainMenu, NSString* title)
@@ -57,15 +70,14 @@ namespace se
     void NativeMenuBar::AddMenu(const std::string& title, const NativeMenuItems& items)
     {
         NSMenu* menu = AddSubmenu(GetMainMenu(), [NSString stringWithUTF8String:title.c_str()]);
-        for (const auto& [name, callback] : items)
-        {
-            SparkMenuAction* action = [[SparkMenuAction alloc] init];
-            action->callback = callback;
+        InsertItems(menu, [menu numberOfItems], items);
+    }
 
-            NSMenuItem* item = [menu addItemWithTitle:[NSString stringWithUTF8String:name.c_str()] action:@selector(invoke:) keyEquivalent:@""];
-            [item setTarget:action];
-            [item setRepresentedObject:action];
-        }
+    void NativeMenuBar::AddAppMenuItems(const NativeMenuItems& items)
+    {
+        NSMenu* appMenu = [[GetMainMenu() itemAtIndex:0] submenu];
+        [appMenu insertItem:[NSMenuItem separatorItem] atIndex:0];
+        InsertItems(appMenu, 0, items);
     }
 }
 

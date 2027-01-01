@@ -15,5 +15,7 @@ namespace se
         static bool IsSupported();
 
         static void AddMenu(const std::string& title, const NativeMenuItems& items);
+
+        static void AddAppMenuItems(const NativeMenuItems& items);
     };
 }

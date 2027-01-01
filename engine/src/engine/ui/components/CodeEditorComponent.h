@@ -52,6 +52,7 @@ namespace se::ui::components
 
         asset::AssetReference<asset::Font> font = {};
         int fontSize = 14;
+        bool readOnly = false;
 
         std::vector<std::string> lines = { "" };
         CodePosition caret = {};

@@ -63,23 +63,29 @@ namespace se::ui::systems
                     if (util::HasCodeSelection(editor))
                     {
                         Clipboard::SetText(util::GetCodeSelection(editor));
-                        if (key == input::Key::X)
+                        if (key == input::Key::X && !editor.readOnly)
                         {
                             util::EraseCode(editor, false, false);
                         }
                     }
                     return;
                 case input::Key::V:
-                    if (const auto text = Clipboard::GetText(); !text.empty())
+                    if (const auto text = Clipboard::GetText(); !text.empty() && !editor.readOnly)
                     {
                         util::InsertCodeText(editor, text, CodeEditKind::Other);
                     }
                     return;
                 case input::Key::Z:
-                    shift ? util::RedoCodeEdit(editor) : util::UndoCodeEdit(editor);
+                    if (!editor.readOnly)
+                    {
+                        shift ? util::RedoCodeEdit(editor) : util::UndoCodeEdit(editor);
+                    }
                     return;
                 case input::Key::Y:
-                    util::RedoCodeEdit(editor);
+                    if (!editor.readOnly)
+                    {
+                        util::RedoCodeEdit(editor);
+                    }
                     return;
                 default:
                     break;
@@ -115,6 +121,21 @@ namespace se::ui::systems
             case input::Key::End:
                 util::SetCodeCaret(editor, { editor.caret.line, std::numeric_limits<int>::max() }, shift);
                 return;
+            case input::Key::Escape:
+                editor.focused = false;
+                editor.meshDirty = true;
+                return;
+            default:
+                break;
+        }
+
+        if (editor.readOnly)
+        {
+            return;
+        }
+
+        switch (key)
+        {
             case input::Key::Backspace:
                 util::EraseCode(editor, false, alt || ctrl);
                 return;
@@ -127,10 +148,6 @@ namespace se::ui::systems
                 return;
             case input::Key::Tab:
                 util::IndentCode(editor, shift);
-                return;
-            case input::Key::Escape:
-                editor.focused = false;
-                editor.meshDirty = true;
                 return;
             default:
                 break;

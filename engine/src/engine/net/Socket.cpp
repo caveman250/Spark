@@ -10,6 +10,7 @@
 #include <arpa/inet.h>
 #include <cerrno>
 #include <fcntl.h>
+#include <netdb.h>
 #include <netinet/tcp.h>
 #include <netinet/in.h>
 #include <sys/select.h>
@@ -58,8 +59,19 @@ namespace se::net
 
         bool ParseAddress(const std::string& text, const uint16_t port, sockaddr_in& address)
         {
-            address = LoopbackAddress(port);
-            return ::inet_pton(AF_INET, text.c_str(), &address.sin_addr) == 1;
+            addrinfo hints = {};
+            hints.ai_family = AF_INET;
+            hints.ai_socktype = SOCK_STREAM;
+            addrinfo* results = nullptr;
+            if (::getaddrinfo(text.c_str(), nullptr, &hints, &results) != 0)
+            {
+                return false;
+            }
+
+            address = *reinterpret_cast<const sockaddr_in*>(results->ai_addr);
+            address.sin_port = htons(port);
+            ::freeaddrinfo(results);
+            return true;
         }
 
         bool WouldBlock()

@@ -32,9 +32,11 @@
 #include "engine/ui/components/WindowComponent.h"
 #include "engine/ui/util/SplitViewUtil.h"
 #include "systems/EditorShortcutsSystem.h"
+#include "ui/PackageLogWindow.h"
 #include "ui/ProjectSettingsWindow.h"
 #include "ui/profiler/ProfilerWindow.h"
 #include "ui/util/MenuBarUtil.h"
+#include "util/PackageUtil.h"
 #include "util/ViewportUtil.h"
 
 namespace se::editor
@@ -174,6 +176,8 @@ namespace se::editor
             }
             return;
         }
+
+        UpdatePackaging();
 
         if (m_DefaultMapPending)
         {
@@ -1050,13 +1054,77 @@ namespace se::editor
     float Editor::CreateMainMenuBar()
     {
         auto menuBar = ui::util::CreateMenuBar(m_EditorScene);
-        ui::util::AddMenu(menuBar, "File", {
-            { "Project Settings", [this] { OpenProjectSettings(); } }
+        ui::util::AddFileMenu(menuBar, {
+            { "Project Settings", [this] { OpenProjectSettings(); } },
+            { "Package", [this] { Package(); } }
         });
         ui::util::AddMenu(menuBar, "Tools", {
             { "Profiler", [this] { OpenProfiler(); } }
         });
         return menuBar.height;
+    }
+
+    void Editor::Package()
+    {
+        if (!m_Packaging.valid())
+        {
+            m_PackageLog = "Packaging started\n";
+            ClosePackageLog();
+            m_Packaging = std::async(std::launch::async, [this]
+            {
+                return util::PackageGame([this](const std::string_view output)
+                {
+                    std::lock_guard lock(m_PackageOutputMutex);
+                    m_PendingPackageOutput += output;
+                });
+            });
+        }
+
+        if (!m_PackageLogWindow)
+        {
+            m_PackageLogWindow = new ui::PackageLogWindow(this);
+            m_PackageLogWindow->ConstructUI();
+        }
+    }
+
+    void Editor::ClosePackageLog()
+    {
+        if (m_PackageLogWindow)
+        {
+            m_PackageLogWindow->DestroyUI();
+            delete m_PackageLogWindow;
+            m_PackageLogWindow = nullptr;
+        }
+    }
+
+    void Editor::UpdatePackaging()
+    {
+        const bool finished = m_Packaging.valid() && m_Packaging.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+        {
+            std::lock_guard lock(m_PackageOutputMutex);
+            m_PackageLog += m_PendingPackageOutput;
+            m_PendingPackageOutput.clear();
+        }
+
+        if (finished)
+        {
+            if (const std::string error = m_Packaging.get(); error.empty())
+            {
+                m_PackageLog += std::format("\nPackaged to {}/save/package\n", APP_DIR);
+                debug::Log::Info("Editor: packaged to {}/save/package", APP_DIR);
+                Process::OpenFolder(std::format("{}/save/package", APP_DIR));
+            }
+            else
+            {
+                m_PackageLog += std::format("\nPackaging failed: {}\n", error);
+                debug::Log::Error("Editor: packaging failed: {}", error);
+            }
+        }
+
+        if (m_PackageLogWindow)
+        {
+            m_PackageLogWindow->Update();
+        }
     }
 
     void Editor::OpenProjectSettings()

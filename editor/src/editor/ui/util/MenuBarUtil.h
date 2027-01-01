@@ -17,4 +17,6 @@ namespace se::editor::ui::util
     MenuBar CreateMenuBar(const ecs::Id& scene);
 
     void AddMenu(MenuBar& menuBar, const std::string& title, const MenuOptions& options);
+
+    void AddFileMenu(MenuBar& menuBar, const MenuOptions& options);
 }

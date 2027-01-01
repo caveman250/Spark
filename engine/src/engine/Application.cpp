@@ -31,6 +31,7 @@
 #include "geo/singleton_components/CollisionComponent.h"
 #include "navigation/singleton_components/NavMeshComponent.h"
 #include "platform/MouseCursorUtil.h"
+#include "platform/Process.h"
 #include "threads/ThreadPool.h"
 #include "profiling/ProfilerProtocol.h"
 #include "project/ProjectSettings.h"
@@ -82,6 +83,10 @@ namespace se
     void Application::Init()
     {
         threads::ThreadPool::Get().Start();
+
+#if SPARK_PACKAGED
+        std::filesystem::current_path(Process::GetApplicationDirectory());
+#endif
 
 #if SPARK_EDITOR
         io::VFS::Get().Mount(std::format("{}/{}", ENGINE_DIR, "engine_assets"), "/engine_source_assets", false);

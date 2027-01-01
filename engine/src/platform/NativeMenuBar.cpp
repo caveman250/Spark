@@ -12,6 +12,8 @@ namespace se
     }
 
     void NativeMenuBar::AddMenu(const std::string&, const NativeMenuItems&) {}
+
+    void NativeMenuBar::AddAppMenuItems(const NativeMenuItems&) {}
 }
 
 #endif

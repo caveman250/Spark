@@ -1,5 +1,8 @@
 #pragma once
 
+#include <future>
+#include <mutex>
+
 #include "GizmoManager.h"
 #include "modes/EditorModeManager.h"
 #include "engine/ecs/Prefab.h"
@@ -34,6 +37,7 @@ namespace se::editor
     namespace ui
     {
         class ProjectSettingsWindow;
+        class PackageLogWindow;
     }
 
     namespace components
@@ -128,6 +132,9 @@ namespace se::editor
         void CloseProjectSettings();
         void OpenProfiler();
         void CloseProfiler();
+        void Package();
+        void ClosePackageLog();
+        const std::string& GetPackageLog() const { return m_PackageLog; }
 
     private:
         void SaveScene();
@@ -136,6 +143,8 @@ namespace se::editor
         void LoadDefaultMap();
         void CreateEditorPlane();
         float CreateMainMenuBar();
+
+        void UpdatePackaging();
 
         void LoadPrefs();
         void SavePrefs();
@@ -197,6 +206,11 @@ namespace se::editor
         std::vector<ecs::Id> m_ScenesBeforePlay;
         int m_PlayerCount = 1;
         std::vector<int64_t> m_ClientProcesses;
+        ui::PackageLogWindow* m_PackageLogWindow = nullptr;
+        std::string m_PackageLog;
+        std::mutex m_PackageOutputMutex;
+        std::string m_PendingPackageOutput;
+        std::future<std::string> m_Packaging;
 
         // cut/copy/paste
         ecs::Id m_EntityToCopy = ecs::InvalidEntity;

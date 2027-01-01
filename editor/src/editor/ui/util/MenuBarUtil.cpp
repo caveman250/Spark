@@ -170,4 +170,15 @@ namespace se::editor::ui::util
 
         menuBar.nextMenuX += width;
     }
+
+    void AddFileMenu(MenuBar& menuBar, const MenuOptions& options)
+    {
+        if (NativeMenuBar::IsSupported())
+        {
+            NativeMenuBar::AddAppMenuItems(options);
+            return;
+        }
+
+        AddMenu(menuBar, "File", options);
+    }
 }
