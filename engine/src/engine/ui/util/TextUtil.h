@@ -19,7 +19,12 @@ namespace se::ui::util
     template <TextComponentType T>
     void UpdateText(T& textComp, const RectTransformComponent& transform, const std::string& text)
     {
-        if (!textComp.materialInstance && textComp.font.IsSet())
+        if (!textComp.font.IsSet())
+        {
+            return;
+        }
+
+        if (!textComp.materialInstance)
         {
             std::shared_ptr<render::Material> textMaterial = {};
             auto* window = Application::Get()->GetWindow();
