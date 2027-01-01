@@ -59,7 +59,12 @@ namespace se::ui::systems
                 if (!image.materialInstance && image.texture.IsSet())
                 {
                     image.materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/ui_alpha_texture.sass");
+                }
+
+                if (image.texture.GetAssetPath() != image.lastTexturePath)
+                {
                     image.materialInstance->SetUniform("Texture", 1, &image.texture);
+                    image.lastTexturePath = image.texture.GetAssetPath();
                 }
 
                 if (image.materialInstance)
