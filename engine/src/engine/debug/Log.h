@@ -1,5 +1,6 @@
 #pragma once
 #include "signal.h"
+#include "platform/CrashHandler.h"
 
 namespace se::debug
 {
@@ -62,7 +63,9 @@ namespace se::debug
         LogInternal(fmt, std::make_format_args(args...));
         END_COLOUR
 
-#if !SPARK_DIST
+#if SPARK_DIST
+        CrashHandler::LogCallstack();
+#else
 #if SPARK_PLATFORM_WINDOWS
         __debugbreak();
 #else
