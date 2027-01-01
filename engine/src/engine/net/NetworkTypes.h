@@ -26,7 +26,7 @@ namespace se::net
         std::string address = "127.0.0.1";
         uint16_t port = 27015;
         // Delay added to outgoing data, for testing.
-        uint32_t latencyMilliseconds = 2000;
+        uint32_t latencyMilliseconds = 0;
         uint32_t jitterMilliseconds = 0;
     };
 

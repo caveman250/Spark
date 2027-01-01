@@ -27,6 +27,7 @@ namespace se::net::singleton_components
         std::chrono::steady_clock::time_point nextConnectAttempt;
         std::map<uint32_t, Replica> replicas;
         std::unordered_map<uint64_t, PeerId> owners;
+        std::map<MemberName, std::vector<std::byte>> singletons;
         // Set while the client has replicas to destroy after disconnecting.
         std::vector<ecs::Id> orphans;
         SimulationState simulation;

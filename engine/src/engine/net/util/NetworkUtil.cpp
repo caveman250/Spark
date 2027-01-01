@@ -21,7 +21,7 @@ namespace se::net::util
     namespace
     {
         constexpr uint32_t ProtocolMagic = 0x54454e53;
-        constexpr uint32_t ProtocolVersion = 8;
+        constexpr uint32_t ProtocolVersion = 9;
         constexpr size_t MaxQueuedInputs = 1024;
         constexpr uint32_t MaxMessageSize = 4 * 1024 * 1024;
         constexpr size_t MaxBufferedBytes = 16 * 1024 * 1024;
@@ -39,7 +39,8 @@ namespace se::net::util
             State,
             Tick,
             Input,
-            Ack
+            Ack,
+            Singleton
         };
 
         components::NetworkComponent* FindNetworkComponent(ecs::World& world, const ecs::Id& entity)
@@ -51,6 +52,16 @@ namespace se::net::util
             }
             return static_cast<components::NetworkComponent*>(world.GetComponent(entity, component));
         }
+    }
+
+    static std::vector<std::byte> SingletonMessage(const MemberName& name, const std::vector<std::byte>& data)
+    {
+        Writer writer;
+        writer.String(name.first);
+        writer.String(name.second);
+        writer.Value(static_cast<uint32_t>(data.size()));
+        writer.Bytes(data.data(), data.size());
+        return writer.Data();
     }
 
     void NetworkUtil::DropStaleReplicas(Session* session, const ecs::World& world)
@@ -132,6 +143,7 @@ namespace se::net::util
         session->newPeers.clear();
         session->replicas.clear();
         session->owners.clear();
+        session->singletons.clear();
         SimulationUtil::Reset(session);
         session->localPeer = ServerPeer;
         session->nextPeer = 1;
@@ -175,12 +187,11 @@ namespace se::net::util
             return;
         }
 
-        world.ProcessAllPending();
         if (!FindNetworkComponent(world, entity))
         {
             world.AddComponent<components::NetworkComponent>(entity);
-            world.ProcessAllPending();
         }
+
         FindNetworkComponent(world, entity)->ownerPeer = owner;
         for (const auto& part : GetTree(world, entity))
         {
@@ -565,6 +576,11 @@ namespace se::net::util
                 QueueMessage(peer, State, state.Data());
             }
 
+            for (const auto& [name, data] : session->singletons)
+            {
+                QueueMessage(peer, Singleton, SingletonMessage(name, data));
+            }
+
             peer.ready = true;
             debug::Log::Info("Network: peer {} connected", peer.id);
             session->newPeers.push_back(peer.id);
@@ -626,6 +642,8 @@ namespace se::net::util
                 return reader.Value(session->simulation.serverTime);
             case Ack:
                 return peer.ready && HandleAck(session, world, reader);
+            case Singleton:
+                return peer.ready && HandleSingleton(world, reader);
             default:
                 return false;
         }
@@ -1037,6 +1055,8 @@ namespace se::net::util
             it = session->replicas.erase(it);
         }
 
+        SendSingletons(session, world);
+
         // Clients rely on acks being queued after the state updates of the same frame.
         for (const auto& peer : session->peers)
         {
@@ -1046,6 +1066,70 @@ namespace se::net::util
             }
         }
 
+    }
+
+    void NetworkUtil::SendSingletons(Session* session, const ecs::World& world)
+    {
+        for (auto* component : world.GetSingletonComponents())
+        {
+            const auto* type = static_cast<reflect::Class*>(component->GetReflectType());
+            for (const auto& member : type->members)
+            {
+                if (!member.replicated)
+                {
+                    continue;
+                }
+
+                Writer writer;
+                if (!SPARK_VERIFY(WriteReflected(writer, member.type, member.get(component)), "Type of a replicated member is not supported"))
+                {
+                    continue;
+                }
+
+                const MemberName name = { type->name, member.name };
+                const auto previous = session->singletons.find(name);
+                if (previous != session->singletons.end() && previous->second == writer.Data())
+                {
+                    continue;
+                }
+                session->singletons[name] = writer.Data();
+
+                const auto message = SingletonMessage(name, writer.Data());
+                for (const auto& peer : session->peers)
+                {
+                    if (peer->ready)
+                    {
+                        QueueMessage(*peer, Singleton, message);
+                    }
+                }
+            }
+        }
+    }
+
+    bool NetworkUtil::HandleSingleton(const ecs::World& world, Reader& reader)
+    {
+        MemberName name;
+        uint32_t size = 0;
+        if (!reader.String(name.first) || !reader.String(name.second) || !reader.Value(size) || size > reader.Remaining())
+        {
+            return false;
+        }
+        std::vector<std::byte> data(size);
+        reader.Bytes(data.data(), size);
+
+        for (auto* component : world.GetSingletonComponents())
+        {
+            auto* type = static_cast<reflect::Class*>(component->GetReflectType());
+            if (type->name != name.first)
+            {
+                continue;
+            }
+
+            const auto* member = type->GetMember(name.second);
+            Reader value(data);
+            return member && member->replicated && ReadReflected(value, member->type, member->get(component));
+        }
+        return true;
     }
 
     void NetworkUtil::RemoveUnpredicted(Session* session, ecs::World& world)

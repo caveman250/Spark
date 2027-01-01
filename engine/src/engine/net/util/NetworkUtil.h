@@ -29,6 +29,7 @@ namespace se::net::util
 {
     // Server authoritative replication of SPARK_MEMBER(Replicated) component members.
     // Members also tagged OwnerAuthority are written by the peer that owns the entity instead.
+    // Singleton components have no owner, so OwnerAuthority and Predicted have no effect on them.
     // All calls must be made on the main thread, and outside of world updates if they change the session.
     class NetworkUtil
     {
@@ -71,6 +72,8 @@ namespace se::net::util
         static bool HandleInput(Peer& peer, Reader& reader);
         static bool HandleAck(Session* session, ecs::World& world, Reader& reader);
         static void SendAck(Session* session, Peer& peer);
+        static void SendSingletons(Session* session, const ecs::World& world);
+        static bool HandleSingleton(const ecs::World& world, Reader& reader);
         static std::vector<std::pair<MemberKey, MemberState>> CaptureMembers(ecs::World& world, const ecs::Id& root);
         static void AttachNetworkComponents(ecs::World& world);
         static void UpdateOwnership(Session* session, ecs::World& world);
