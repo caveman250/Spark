@@ -46,7 +46,7 @@ namespace se::editor::systems
                                const math::IntVec2& mousePos,
                                UIHit& hit)
         {
-            const ecs::Id selectable = ecs::IsEditorEntity(entity) ? selectableAncestor : entity;
+            const ecs::Id selectable = ecs::IsEditorEntity(entity) || ecs::IsPrefabChild(entity) ? selectableAncestor : entity;
             const auto widget = widgets.find(entity);
             const bool containsMouse = widget != widgets.end() && widget->second.rect.Contains(mousePos);
 

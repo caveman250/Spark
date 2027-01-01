@@ -66,6 +66,7 @@ namespace se::ecs
     };
 
     bool IsEditorEntity(const Id& entity);
+    bool IsPrefabChild(const Id& entity);
 }
 
 template <>

@@ -63,7 +63,7 @@ namespace se::editor::systems
                     continue;
                 }
 
-                if (IsEditorEntity(entity))
+                if (IsEditorEntity(entity) || IsPrefabChild(entity))
                 {
                     continue;
                 }

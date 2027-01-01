@@ -51,14 +51,22 @@ namespace se::ecs
         {
             return false;
         }
-        auto* world = app->GetWorld();
-        auto editor = app->GetEditor();
-        if (*entity.scene == editor->GetEditorScene())
+        return *entity.scene == app->GetEditor()->GetEditorScene();
+#else
+        return false;
+#endif
+    }
+
+    bool IsPrefabChild([[maybe_unused]] const Id& entity)
+    {
+#if SPARK_EDITOR
+        auto* app = Application::Get();
+        if (!app->HasEditorUI() || app->GetEditor()->GetModeManager().IsEditingPrefab())
         {
-            return true;
+            return false;
         }
-        bool isPrefabReference = bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity) && !editor->GetModeManager().IsEditingPrefab();
-        return isPrefabReference && !world->HasComponent<components::RootComponent>(entity);
+        return bits::GetFlag(*entity.flags, ecs::IdFlags::PrefabEntity) &&
+               !app->GetWorld()->HasComponent<components::RootComponent>(entity);
 #else
         return false;
 #endif
