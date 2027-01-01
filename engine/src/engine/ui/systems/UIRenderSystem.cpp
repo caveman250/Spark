@@ -8,6 +8,7 @@
 #include "ScrollBoxRenderSystem.h"
 #include "TextRenderSystem.h"
 #include "engine/render/Renderer.h"
+#include "engine/ui/components/RectTransformComponent.h"
 
 namespace se::ui::systems
 {
@@ -80,7 +81,7 @@ namespace se::ui::systems
     {
         return ecs::SystemDeclaration("UI Render System")
                     .WithComponent<const RootComponent>()
-                    .WithComponent<const components::WidgetComponent>()
+                    .WithComponent<const components::RectTransformComponent>()
                     .WithSingletonComponent<singleton_components::UIRenderComponent>()
                     .WithDependency<ImageRenderSystem>()
                     .WithDependency<TextRenderSystem>()
@@ -97,11 +98,11 @@ namespace se::ui::systems
         auto* world = app->GetWorld();
         auto* primaryWindow = app->GetWindow();
         auto* renderer = render::Renderer::Get<render::Renderer>();
+        auto* renderComp = results.updateData.GetSingletonComponent<singleton_components::UIRenderComponent>();
 
-        ecs::ForEachArcheType(results, ecs::UpdateMode::SingleThreaded, false, [world, primaryWindow, renderer](const ecs::SystemUpdateData& updateData)
+        ecs::ForEachArcheType(results, ecs::UpdateMode::SingleThreaded, false, [world, primaryWindow, renderer, renderComp](const ecs::SystemUpdateData& updateData)
         {
             const auto& entities = updateData.GetEntities();
-            auto* renderComp = updateData.GetSingletonComponent<singleton_components::UIRenderComponent>();
 
             renderComp->LayerToRenderGroupMap.clear();
             renderComp->PrefabLayerToRenderGroupMap.clear();
@@ -127,5 +128,9 @@ namespace se::ui::systems
                 RenderEntity(entity, renderComp, renderer, primaryWindow, world, prefab);
             }
         });
+
+        renderComp->entityPreRenderCommands.clear();
+        renderComp->entityRenderCommands.clear();
+        renderComp->entityPostRenderCommands.clear();
     }
 }
