@@ -77,10 +77,14 @@ namespace se::editor::ui
         auto verticalBoxTransform = world->AddComponent<se::ui::components::RectTransformComponent>(m_ScrollBoxContent);
         verticalBoxTransform->anchors = { 0.f, 1.f, 0.f, 0.f };
         world->AddChild(scrollBox.scrollViewEntity, m_ScrollBoxContent);
-        const std::array<std::tuple<const char*, reflect::Class*, void*>, 2> sections = {{
+        std::vector<std::tuple<const char*, reflect::Class*, void*>> sections = {
             { "General", project::ProjectSettings::GetReflection(), &project::ProjectSettings::Get() },
             { "Collision Settings", geo::CollisionSettings::GetReflection(), &geo::CollisionSettings::Get() }
-        }};
+        };
+        if (Application::HasNetworking())
+        {
+            sections.emplace_back("Multiplayer", project::MultiplayerSettings::GetReflection(), &project::MultiplayerSettings::Get());
+        }
         for (const auto& [name, reflection, value] : sections)
         {
             properties::PropertyEditorParams params = {

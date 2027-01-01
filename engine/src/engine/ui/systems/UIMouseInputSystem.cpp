@@ -37,6 +37,7 @@ namespace se::ui::systems
             ecs::Id id = {};
             components::MouseInputComponent* mouseInput = nullptr;
             const components::RectTransformComponent* rectTransform = nullptr;
+            bool popupsOnly = false;
         };
         std::vector<InputRootEntity> rootEntities = {};
 
@@ -73,14 +74,13 @@ namespace se::ui::systems
                     continue;
                 }
 
+                bool popupsOnly = false;
 #if SPARK_EDITOR
                 const auto editor = Application::Get()->GetEditor();
-                if (*entity.scene == editor->GetEditorScene() &&
+                // Over the viewport only popups, which have negative layers, may take the mouse from it.
+                popupsOnly = *entity.scene == editor->GetEditorScene() &&
                     rectTransform.layer >= 0 &&
-                    editor::util::PosWithinViewport(inputComp->mouseX, inputComp->mouseY))
-                {
-                    continue;
-                }
+                    editor::util::PosWithinViewport(inputComp->mouseX, inputComp->mouseY);
 
                 if (*entity.scene != editor->GetEditorScene() && !editor->InGameMode())
                 {
@@ -88,7 +88,7 @@ namespace se::ui::systems
                 }
 #endif
 
-                rootEntities.push_back({ entity, &inputReceiver, &rectTransform });
+                rootEntities.push_back({ entity, &inputReceiver, &rectTransform, popupsOnly });
             }
         });
 
@@ -103,9 +103,10 @@ namespace se::ui::systems
             {
                 bool consumed = false;
                 const auto declaration = ecs::HeirachyQueryDeclaration()
-                        .WithComponent<components::MouseInputComponent>();
+                        .WithComponent<components::MouseInputComponent>()
+                        .WithComponent<const components::RectTransformComponent>();
                 RunRecursiveChildQuery(entity.id, declaration,
-                [&consumed, mouseEvent](const ecs::SystemUpdateData& updateData)
+                [&consumed, mouseEvent, popupsOnly = entity.popupsOnly](const ecs::SystemUpdateData& updateData)
                 {
                     if (consumed)
                     {
@@ -115,7 +116,8 @@ namespace se::ui::systems
                     [[maybe_unused]] const auto& child = updateData.GetEntity();
                     auto* childInputComp = updateData.GetComponentArray<components::MouseInputComponent>();
 
-                    if (childInputComp->hovered && childInputComp->enabled)
+                    const bool blocked = popupsOnly && updateData.GetComponentArray<const components::RectTransformComponent>()->layer >= 0;
+                    if (!blocked && childInputComp->hovered && childInputComp->enabled)
                     {
                         if (TryConsumeEvent(mouseEvent, *childInputComp))
                         {
@@ -127,7 +129,7 @@ namespace se::ui::systems
                     return false;
                 });
 
-                if (!consumed)
+                if (!consumed && !entity.popupsOnly)
                 {
                     if (TryConsumeEvent(mouseEvent, *entity.mouseInput))
                     {

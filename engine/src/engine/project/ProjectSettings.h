@@ -2,6 +2,7 @@
 #include "spark.h"
 #include "engine/asset/AssetReference.h"
 #include "engine/ecs/SceneSaveData.h"
+#include "engine/math/IntVec2.h"
 #include "engine/reflect/Object.h"
 
 namespace se::project
@@ -17,5 +18,15 @@ namespace se::project
 
         SPARK_MEMBER(Serialized)
         asset::AssetReference<ecs::SceneSaveData> defaultGameMap = {};
+    };
+
+    struct MultiplayerSettings : reflect::ObjectBase
+    {
+        SPARK_CLASS()
+
+        static MultiplayerSettings& Get();
+
+        SPARK_MEMBER(Serialized)
+        math::IntVec2 multiplayerClientWindowSize = { 1280, 720 };
     };
 }

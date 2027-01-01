@@ -108,7 +108,9 @@ namespace se::editor
         void OnViewportSizeChanged(int x, int y);
 
         void ToggleGameMode();
-        void StartMultiplayer();
+        int GetPlayerCount() const { return m_PlayerCount; }
+        void SetPlayerCount(int count);
+        static constexpr int MaxPlayers = 16;
         bool InGameMode() const { return m_GameMode; }
 
         GizmoManager& GetGizmoManager() { return m_GizmoManager; }
@@ -129,6 +131,7 @@ namespace se::editor
 
     private:
         void SaveScene();
+        void StartMultiplayer();
         void StopMultiplayer();
         void LoadDefaultMap();
         void CreateEditorPlane();
@@ -191,7 +194,8 @@ namespace se::editor
         bool m_StandaloneProfiler = false;
         bool m_HasUI = true;
         bool m_Multiplayer = false;
-        int64_t m_ClientProcess = Process::Invalid;
+        int m_PlayerCount = 1;
+        std::vector<int64_t> m_ClientProcesses;
 
         // cut/copy/paste
         ecs::Id m_EntityToCopy = ecs::InvalidEntity;

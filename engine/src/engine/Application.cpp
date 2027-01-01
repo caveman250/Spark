@@ -94,6 +94,14 @@ namespace se
         io::VFS::Get().Mount(std::format("{}/{}", APP_DIR, "temp"), "/tmp", false);
 
         LoadPrefs();
+        if (const int width = std::atoi(GetArgumentValue("-width").c_str()); width > 0)
+        {
+            m_WindowSizeX = width;
+        }
+        if (const int height = std::atoi(GetArgumentValue("-height").c_str()); height > 0)
+        {
+            m_WindowSizeY = height;
+        }
 
         render::Renderer::Create();
         m_PrimaryWindow = IWindow::CreatePlatformWindow(m_WindowPosX, m_WindowPosY, m_WindowSizeX, m_WindowSizeY);

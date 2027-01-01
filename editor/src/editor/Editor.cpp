@@ -953,21 +953,19 @@ namespace se::editor
 
             m_OutlineWindow->StoreSceneLayout();
             world->SaveSceneToTemp(m_LoadedScene);
+            if (Application::HasNetworking() && m_PlayerCount > 1)
+            {
+                StartMultiplayer();
+            }
         }
     }
 
     void Editor::StartMultiplayer()
     {
-        if (m_GameMode || m_LoadedScene == ecs::InvalidEntity)
-        {
-            return;
-        }
-
         auto* app = Application::Get();
-        ToggleGameMode();
         if (!app->StartNetworkSession(net::NetworkRole::Server))
         {
-            ToggleGameMode();
+            debug::Log::Error("Editor: could not host, playing with one player");
             return;
         }
         m_Multiplayer = true;
@@ -985,10 +983,18 @@ namespace se::editor
         {
             arguments.emplace_back("-netstats");
         }
-        m_ClientProcess = Process::LaunchSelf(arguments);
-        if (m_ClientProcess == Process::Invalid)
+        const auto& windowSize = project::MultiplayerSettings::Get().multiplayerClientWindowSize;
+        arguments.insert(arguments.end(), { "-width", std::to_string(std::max(windowSize.x, 320)),
+                                            "-height", std::to_string(std::max(windowSize.y, 180)) });
+        for (int player = 1; player < m_PlayerCount; ++player)
         {
-            debug::Log::Error("Editor: could not launch the client");
+            const int64_t client = Process::LaunchSelf(arguments);
+            if (client == Process::Invalid)
+            {
+                debug::Log::Error("Editor: could not launch a client");
+                continue;
+            }
+            m_ClientProcesses.push_back(client);
         }
     }
 
@@ -1000,8 +1006,11 @@ namespace se::editor
         }
 
         m_Multiplayer = false;
-        Process::Terminate(m_ClientProcess);
-        m_ClientProcess = Process::Invalid;
+        for (const int64_t client : m_ClientProcesses)
+        {
+            Process::Terminate(client);
+        }
+        m_ClientProcesses.clear();
         Application::Get()->StopNetworkSession();
     }
 
@@ -1281,6 +1290,12 @@ namespace se::editor
         planeModel->materialAsset = "/engine_assets/materials/editor_plane.sass";
     }
 
+    void Editor::SetPlayerCount(const int count)
+    {
+        m_PlayerCount = std::clamp(count, 1, MaxPlayers);
+        SavePrefs();
+    }
+
     void Editor::LoadPrefs()
     {
         if (!io::VFS::Get().Exists("/save/editor_prefs.json"))
@@ -1292,6 +1307,7 @@ namespace se::editor
         m_SplitViewSlider0 = json["slider0"];
         m_SplitViewSlider1 = json["slider1"];
         m_SplitViewSlider2 = json["slider2"];
+        m_PlayerCount = std::clamp(json.value("players", 1), 1, MaxPlayers);
         io::VFS::Get().WriteText("/save/editor_prefs.json", json.dump(4));
     }
 
@@ -1301,6 +1317,7 @@ namespace se::editor
         json["slider0"] = m_SplitViewSlider0;
         json["slider1"] = m_SplitViewSlider1;
         json["slider2"] = m_SplitViewSlider2;
+        json["players"] = m_PlayerCount;
         io::VFS::Get().WriteText("/save/editor_prefs.json", json.dump(4));
     }
 

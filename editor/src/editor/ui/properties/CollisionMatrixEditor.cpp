@@ -31,7 +31,7 @@ namespace se::editor::ui::properties
 
         auto& collisionSettings = geo::CollisionSettings::Get();
         collisionSettings.matrix.Init(collisionSettings.channels);
-        float columnSize = 60.f;
+        float columnSize = 100.f;
         math::Vec2 size = { 20.f };
         math::Vec2 padding = { 4.f };
         math::Vec2 pos = { padding.x + columnSize, 20.f };

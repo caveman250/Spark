@@ -23,5 +23,8 @@ namespace se::editor::modes
 
         auto projectDb = reflect::SerialiseType<project::ProjectSettings>(&project::ProjectSettings::Get());
         projectDb->Save("/config/project_settings.sass");
+
+        auto multiplayerDb = reflect::SerialiseType<project::MultiplayerSettings>(&project::MultiplayerSettings::Get());
+        multiplayerDb->Save("/config/multiplayer_settings.sass");
     }
 }

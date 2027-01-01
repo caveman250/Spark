@@ -20,4 +20,20 @@ namespace se::project
         }
         return ret;
     }
+
+    MultiplayerSettings& MultiplayerSettings::Get()
+    {
+        static MultiplayerSettings ret = {};
+        static bool init = false;
+        if (!init)
+        {
+            if (io::VFS::Get().Exists("/config/multiplayer_settings.sass"))
+            {
+                auto db = asset::binary::Database::Load("/config/multiplayer_settings.sass", true);
+                ret = reflect::DeserialiseType<MultiplayerSettings>(db);
+            }
+            init = true;
+        }
+        return ret;
+    }
 }

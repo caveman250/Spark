@@ -78,7 +78,7 @@ namespace se::ui
             auto window = Application::Get()->GetWindow();
             if (transform.anchors.left == transform.anchors.right)
             {
-                ret.x = static_cast<int>(std::abs(transform.maxX * window->GetContentScale() - transform.minX * window->GetContentScale()) + transform.minX * window->GetContentScale());
+                ret.x = static_cast<int>(std::abs(transform.maxX * window->GetContentScale() - transform.minX * window->GetContentScale()));
             }
             else if (transform.anchors.right == 0)
             {
@@ -91,7 +91,7 @@ namespace se::ui
 
             if (transform.anchors.top == transform.anchors.bottom)
             {
-                ret.y = static_cast<int>(std::abs(transform.maxY * window->GetContentScale() - transform.minY * window->GetContentScale()) + transform.minY * window->GetContentScale());
+                ret.y = static_cast<int>(std::abs(transform.maxY * window->GetContentScale() - transform.minY * window->GetContentScale()));
             }
             else if (transform.anchors.bottom == 0)
             {

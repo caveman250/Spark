@@ -22,6 +22,7 @@
 #include "engine/render/render_fwd.h"
 #include "engine/string/util/StringUtil.h"
 #include "engine/ui/components/ButtonComponent.h"
+#include "engine/ui/util/ComboBoxUtil.h"
 #include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/TextComponent.h"
@@ -70,14 +71,6 @@ namespace se::editor::ui
             UpdatePlayButtonTexture();
             UpdatePauseButtonTexture();
             m_PlayPressed = false;
-        }
-
-        if (m_MultiplayerPressed)
-        {
-            editor->StartMultiplayer();
-            UpdatePlayButtonTexture();
-            UpdatePauseButtonTexture();
-            m_MultiplayerPressed = false;
         }
 
         if (const bool paused = editor->GetModeManager().GetMode().IsPaused(); paused != m_LastPaused)
@@ -170,24 +163,6 @@ namespace se::editor::ui
         });
         world->AddChild(playPauseBg, m_PlayButton);
 
-        m_MultiplayerButton = world->CreateEntity(editor->GetEditorScene(), "Editor Multiplayer Button");
-        auto multiplayerButtonRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_MultiplayerButton);
-        multiplayerButtonRect->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.f, .bottom = 0.f };
-        multiplayerButtonRect->minX = -10;
-        multiplayerButtonRect->maxX = 10;
-        multiplayerButtonRect->minY = 2;
-        multiplayerButtonRect->maxY = 22;
-        world->AddComponent<se::ui::components::WidgetComponent>(m_MultiplayerButton);
-        auto multiplayerButton = world->AddComponent<se::ui::components::ButtonComponent>(m_MultiplayerButton);
-        multiplayerButton->image = "/engine_assets/textures/editor_play_multiplayer.sass";
-        multiplayerButton->pressedImage = "/engine_assets/textures/editor_play_multiplayer_pressed.sass";
-        multiplayerButton->hoveredImage = "/engine_assets/textures/editor_play_multiplayer_hovered.sass";
-        multiplayerButton->onReleased.Subscribe([this](input::MouseButton, bool)
-        {
-            m_MultiplayerPressed = true;
-        });
-        world->AddChild(playPauseBg, m_MultiplayerButton);
-
         m_PauseButton = world->CreateEntity(editor->GetEditorScene(), "Editor Play Button");
         auto pauseButtonRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_PauseButton);
         pauseButtonRect->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.f, .bottom = 0.f };
@@ -204,6 +179,29 @@ namespace se::editor::ui
             Application::Get()->GetEditor()->GetModeManager().GetMode().OnPausePressed();
         });
         world->AddChild(playPauseBg, m_PauseButton);
+
+        if (Application::HasNetworking())
+        {
+            se::ui::util::ComboBoxParams players = {
+                .fontSize = 14,
+                .onItemSelected = [editor](const int index) { editor->SetPlayerCount(index + 1); },
+                .selectedIndex = editor->GetPlayerCount() - 1,
+                .scene = editor->GetEditorScene()
+            };
+            for (int count = 1; count <= Editor::MaxPlayers; ++count)
+            {
+                players.options.push_back(count == 1 ? "1 Player" : std::format("{} Players", count));
+            }
+
+            const auto combo = se::ui::util::CreateComboBox(players);
+            combo.rectTransform->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.f, .bottom = 0.f };
+            combo.rectTransform->minX = 58;
+            combo.rectTransform->maxX = 168;
+            combo.rectTransform->minY = 6;
+            combo.rectTransform->maxY = 16;
+            world->AddChild(titleArea, combo.id);
+            m_PlayerCountBox = combo.id;
+        }
 
         m_ExitButton = util::CreateExitModeButton(editor->GetEditorScene(), titleArea, "Viewport");
         UpdateModeVisibility();
@@ -274,11 +272,15 @@ namespace se::editor::ui
         {
             { m_PlayPauseBg, !editingAsset },
             { m_ExitButton, editingAsset && !editor->HasViewportDocument() },
-            { m_MultiplayerButton, Application::HasNetworking() && !editor->InGameMode() },
+            { m_PlayerCountBox, !editingAsset },
         };
 
         for (const auto& [entity, visible] : visibilities)
         {
+            if (entity == ecs::InvalidEntity)
+            {
+                continue;
+            }
             auto* widget = world->GetComponent<se::ui::components::WidgetComponent>(entity);
             const auto visibility = visible ? se::ui::Visibility::Visible : se::ui::Visibility::Collapsed;
             if (widget->visibility != visibility)
