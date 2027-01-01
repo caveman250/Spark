@@ -4,7 +4,6 @@
 
 #include "NetworkUtil.h"
 #include "engine/Application.h"
-#include "engine/asset/AssetManager.h"
 #include "engine/ecs/Prefab.h"
 #include "engine/ecs/SystemUpdateData.h"
 #include "engine/ecs/World.h"
@@ -355,14 +354,31 @@ namespace se::net::util
                                                                  const std::string& prefab,
                                                                  const math::Vec3& pos)
     {
+
+        const auto asset = asset::AssetManager::Get()->GetAsset<ecs::Prefab>(prefab);
+        return SpawnPredicted(session, updateData, asset, pos);
+    }
+
+    std::optional<ecs::NewPrefab> SimulationUtil::SpawnPredicted(Session* session,
+                                            const ecs::SystemUpdateData& updateData,
+                                            const asset::AssetReference<ecs::Prefab>& prefab,
+                                            const math::Vec3& pos)
+    {
+        return SpawnPredicted(session, updateData, prefab.GetAsset(), pos);
+    }
+
+    std::optional<ecs::NewPrefab> SimulationUtil::SpawnPredicted(Session* session,
+                                            const ecs::SystemUpdateData& updateData,
+                                            const std::shared_ptr<ecs::Prefab>& prefab,
+                                            const math::Vec3& pos)
+    {
         if (updateData.IsReplay())
         {
             return std::nullopt;
         }
 
         auto* world = Application::Get()->GetWorld();
-        const auto asset = asset::AssetManager::Get()->GetAsset<ecs::Prefab>(prefab);
-        auto spawned = world->InstantiatePrefab(world->GetDefaultScene(), asset, &pos, nullptr, nullptr, false);
+        auto spawned = world->InstantiatePrefab(world->GetDefaultScene(), prefab, &pos, nullptr, nullptr, false);
         Track(session, updateData, spawned.GetEntity());
         return spawned;
     }
@@ -388,7 +404,6 @@ namespace se::net::util
             return;
         }
 
-        const auto* world = Application::Get()->GetWorld();
         const uint16_t index = session->simulation.spawnCounts[pass.system]++;
         if (session->role == NetworkRole::Client)
         {

@@ -13,4 +13,5 @@ namespace se::editor::ui::properties
     DEFINE_PROPERTY_EDITOR(asset::AssetReference<render::Material>, AssetReferenceEditor<render::Material>, AssetReference_Material);
     DEFINE_PROPERTY_EDITOR(asset::AssetReference<render::MaterialInstance>, AssetReferenceEditor<render::MaterialInstance>, AssetReference_MaterialInstance);
     DEFINE_PROPERTY_EDITOR(asset::AssetReference<particles::ParticleSystem>, AssetReferenceEditor<particles::ParticleSystem>, AssetReference_ParticleSystem);
+    DEFINE_PROPERTY_EDITOR(asset::AssetReference<ecs::Prefab>, AssetReferenceEditor<ecs::Prefab>, AssetReference_Prefab);
 }

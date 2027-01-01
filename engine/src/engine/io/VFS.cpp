@@ -82,7 +82,7 @@ namespace se::io
 
         std::ifstream myfile;
         myfile.open(fsPath.value().data(), std::ios::binary | std::ios::ate);
-        SPARK_ASSERT(myfile.is_open());
+        SPARK_ASSERT(myfile.is_open(), "Could not open {}", fsPath.value());
         std::streamsize size = myfile.tellg();
         myfile.seekg(0, std::ios::beg);
         char* data = static_cast<char*>(std::malloc(size));

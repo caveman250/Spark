@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark.h"
+#include "engine/asset/AssetReference.h"
 #include "engine/ecs/NewPrefab.h"
 #include "engine/net/SimulationTypes.h"
 
@@ -35,6 +36,17 @@ namespace se::net::util
                                                             const ecs::SystemUpdateData& updateData,
                                                             const std::string& prefab,
                                                             const math::Vec3& pos);
+
+        static std::optional<ecs::NewPrefab> SpawnPredicted(Session* session,
+                                                    const ecs::SystemUpdateData& updateData,
+                                                    const asset::AssetReference<ecs::Prefab>& prefab,
+                                                    const math::Vec3& pos);
+
+        static std::optional<ecs::NewPrefab> SpawnPredicted(Session* session,
+                                            const ecs::SystemUpdateData& updateData,
+                                            const std::shared_ptr<ecs::Prefab>& prefab,
+                                            const math::Vec3& pos);
+
         // create must set IdFlags::Replicated, or a predicted copy is never matched with the server's.
         static std::optional<ecs::Id> SpawnPredicted(Session* session, const ecs::SystemUpdateData& updateData,
                                                      const std::function<ecs::Id()>& create);
