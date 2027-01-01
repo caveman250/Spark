@@ -939,6 +939,14 @@ namespace se::editor
         if (!m_GameMode)
         {
             StopMultiplayer();
+            Application::Get()->StopNetworkSession();
+            for (const auto& scene : world->GetScenes())
+            {
+                if (std::ranges::find(m_ScenesBeforePlay, scene) == m_ScenesBeforePlay.end())
+                {
+                    world->DestroyScene(scene);
+                }
+            }
             m_LoadedScene = world->ReloadSceneFromTemp(m_LoadedScene);
             world->UnloadDefaultScene();
             CreateEditorPlane();
@@ -953,6 +961,7 @@ namespace se::editor
 
             m_OutlineWindow->StoreSceneLayout();
             world->SaveSceneToTemp(m_LoadedScene);
+            m_ScenesBeforePlay = world->GetScenes();
             if (Application::HasNetworking() && m_PlayerCount > 1)
             {
                 StartMultiplayer();
@@ -963,7 +972,7 @@ namespace se::editor
     void Editor::StartMultiplayer()
     {
         auto* app = Application::Get();
-        if (!app->StartNetworkSession(net::NetworkRole::Server))
+        if (!app->StartNetworkSession(net::NetworkRole::Server, "127.0.0.1", 27015))
         {
             debug::Log::Error("Editor: could not host, playing with one player");
             return;

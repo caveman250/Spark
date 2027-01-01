@@ -93,6 +93,9 @@ namespace se::ecs
 
         Id LoadScene(std::string path);
         void UnloadScene(const Id& scene);
+        void UnloadAllScenes();
+        std::vector<Id> GetScenes() const;
+        void DestroyScene(const Id& scene);
         void SaveScene(const Id& scene, const std::string& path, const math::Vec3& editorCameraPos, const math::Vec3& editorCameraDir, bool binary = false);
         const Id& GetDefaultScene() const { return m_DefaultScene; }
         void SetEntityScene(const Id& entity, const Id& scene);

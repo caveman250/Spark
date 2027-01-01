@@ -19,11 +19,22 @@ namespace se::ui::components
         SPARK_WIDGET_COMPONENT()
 
         // text
+        SPARK_MEMBER(Serialized)
         asset::AssetReference<asset::Font> font = { };
-        int fontSize = 0;
+
+        SPARK_MEMBER(Serialized)
+        int fontSize = 1;
+
+        SPARK_MEMBER(Serialized)
         std::string text = { };
+
+        SPARK_MEMBER(Serialized)
         math::Vec3 textColour = { 1.f };
+
+        SPARK_MEMBER(Serialized)
         text::Alignment alignment = text::Alignment::Left;
+
+        SPARK_MEMBER(Serialized)
         text::WrapMode wrap = text::WrapMode::Crop;
 
         // edit mode

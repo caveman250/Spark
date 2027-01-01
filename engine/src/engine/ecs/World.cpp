@@ -826,8 +826,43 @@ namespace se::ecs
         }
     }
 
+    void World::UnloadAllScenes()
+    {
+#if SPARK_EDITOR
+        auto* editor = Application::Get()->GetEditor();
+#endif
+        for (const auto& [id, _] : m_SceneRecords)
+        {
+#if SPARK_EDITOR
+            if (id == editor->GetEditorScene())
+            {
+                continue;
+            }
+#endif
+            UnloadScene(id);
+        }
+    }
+
+    std::vector<Id> World::GetScenes() const
+    {
+        std::vector<Id> scenes = {};
+        scenes.reserve(m_SceneRecords.size());
+        for (const auto& [id, _] : m_SceneRecords)
+        {
+            scenes.push_back(id);
+        }
+        return scenes;
+    }
+
+    void World::DestroyScene(const Id& scene)
+    {
+        UnloadScene(scene);
+        ProcessAllPending();
+        m_SceneRecords.erase(scene);
+    }
+
     void World::SetEntityScene(const Id& entity,
-        const Id& scene)
+                               const Id& scene)
     {
         auto it = m_IdMetaMap.find(entity);
         if (entity == InvalidEntity || it == m_IdMetaMap.end())
@@ -1079,11 +1114,8 @@ namespace se::ecs
         {
             const auto lastSlashIndex = it->second.path.find_last_of("/");
             fileName = it->second.path.substr(lastSlashIndex + 1);
-            UnloadScene(it->first);
+            DestroyScene(id);
         }
-
-        ProcessAllPending();
-        m_SceneRecords.erase(it->first);
         return LoadScene(std::format("/tmp/editor_scene_{}", fileName));
     }
 

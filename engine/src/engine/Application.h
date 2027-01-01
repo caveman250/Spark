@@ -25,7 +25,7 @@ namespace se
         std::string GetArgumentValue(std::string_view argument) const;
         bool HasEditorUI() const;
         static bool HasNetworking();
-        bool StartNetworkSession(net::NetworkRole role);
+        bool StartNetworkSession(net::NetworkRole role, std::string_view address, uint16_t port);
         void StopNetworkSession();
         float GetDeltaTime() const { return m_DeltaTime; }
 

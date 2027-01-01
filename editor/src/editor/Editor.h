@@ -194,6 +194,7 @@ namespace se::editor
         bool m_StandaloneProfiler = false;
         bool m_HasUI = true;
         bool m_Multiplayer = false;
+        std::vector<ecs::Id> m_ScenesBeforePlay;
         int m_PlayerCount = 1;
         std::vector<int64_t> m_ClientProcesses;
 

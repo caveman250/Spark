@@ -153,25 +153,28 @@ namespace se
         const bool host = HasArgument("-host");
         if (HasNetworking() && !HasEditorUI() && (host || HasArgument("-client")))
         {
-            StartNetworkSession(host ? net::NetworkRole::Server : net::NetworkRole::Client);
+            std::string address = "127.0.0.1";
+            uint16_t port = 27015;
+            if (const auto argAddress = GetArgumentValue("-address"); !argAddress.empty())
+            {
+                address = argAddress;
+            }
+            if (const auto argPort = GetArgumentValue("-port"); !argPort.empty())
+            {
+                port = static_cast<uint16_t>(std::strtoul(argPort.c_str(), nullptr, 10));
+            }
+
+            StartNetworkSession(host ? net::NetworkRole::Server : net::NetworkRole::Client, address, port);
         }
     }
 
-    bool Application::StartNetworkSession(const net::NetworkRole role)
+    bool Application::StartNetworkSession(const net::NetworkRole role, std::string_view address, uint16_t port)
     {
         auto* session = m_World.GetSingletonComponent<net::singleton_components::NetworkSessionComponent>();
         session->onPeerConnected = [this](const net::PeerId peer) { OnPeerConnected(peer); };
         session->onPeerDisconnected = [this](const net::PeerId peer) { OnPeerDisconnected(peer); };
 
-        net::ConnectionSettings settings = { .role = role };
-        if (const auto address = GetArgumentValue("-address"); !address.empty())
-        {
-            settings.address = address;
-        }
-        if (const auto port = GetArgumentValue("-port"); !port.empty())
-        {
-            settings.port = static_cast<uint16_t>(std::strtoul(port.c_str(), nullptr, 10));
-        }
+        net::ConnectionSettings settings = { .role = role, .address = std::string(address), .port = port };
         settings.latencyMilliseconds = std::strtoul(GetArgumentValue("-latency").c_str(), nullptr, 10);
         settings.jitterMilliseconds = std::strtoul(GetArgumentValue("-jitter").c_str(), nullptr, 10);
         return net::util::NetworkUtil::Connect(session, settings);
