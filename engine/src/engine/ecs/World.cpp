@@ -755,6 +755,14 @@ namespace se::ecs
                 transform->rot = prefab.rot;
                 transform->scale = prefab.scale;
             }
+            if (auto* rect = GetComponent<ui::components::RectTransformComponent>(entity); rect && prefab.hasRect)
+            {
+                rect->anchors = prefab.anchors;
+                rect->minX = prefab.minX;
+                rect->minY = prefab.minY;
+                rect->maxX = prefab.maxX;
+                rect->maxY = prefab.maxY;
+            }
         }
 
         for (const auto& entity : obj.m_Entities)
@@ -1139,13 +1147,23 @@ namespace se::ecs
                 auto recordIt = std::ranges::find_if(it->second.prefabs, [entity](const PrefabRecord& record){ return record.entity == entity; });
                 if (SPARK_VERIFY(recordIt != it->second.prefabs.end()))
                 {
-                    auto* transform = GetComponent<components::TransformComponent>(entity);
-                    SPARK_ASSERT(transform, "UI prefabs not supported yet");
                     ScenePrefabData prefabData = {};
                     prefabData.prefab = recordIt->prefab;
-                    prefabData.pos = transform->pos;
-                    prefabData.rot = transform->rot;
-                    prefabData.scale = transform->scale;
+                    if (const auto* transform = GetComponent<components::TransformComponent>(entity))
+                    {
+                        prefabData.pos = transform->pos;
+                        prefabData.rot = transform->rot;
+                        prefabData.scale = transform->scale;
+                    }
+                    if (const auto* rect = GetComponent<ui::components::RectTransformComponent>(entity))
+                    {
+                        prefabData.hasRect = true;
+                        prefabData.anchors = rect->anchors;
+                        prefabData.minX = rect->minX;
+                        prefabData.minY = rect->minY;
+                        prefabData.maxX = rect->maxX;
+                        prefabData.maxY = rect->maxY;
+                    }
                     prefabIndices.emplace(entity.id, saveData.m_Prefabs.size());
                     saveData.m_Prefabs.emplace_back(prefabData);
                 }

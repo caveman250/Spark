@@ -4,6 +4,7 @@
 #include "engine/asset/Asset.h"
 #include "engine/asset/AssetReference.h"
 #include "engine/math/Vec3.h"
+#include "engine/ui/Anchors.h"
 #include "engine/ecs/Prefab.h"
 #include "engine/ecs/SceneOutlineItem.h"
 
@@ -46,6 +47,24 @@ namespace se::ecs
 
         SPARK_MEMBER(Serialized)
         math::Vec3 scale = {};
+
+        SPARK_MEMBER(Serialized)
+        bool hasRect = false;
+
+        SPARK_MEMBER(Serialized)
+        ui::Anchors anchors = {};
+
+        SPARK_MEMBER(Serialized)
+        float minX = 0;
+
+        SPARK_MEMBER(Serialized)
+        float minY = 0;
+
+        SPARK_MEMBER(Serialized)
+        float maxX = 0;
+
+        SPARK_MEMBER(Serialized)
+        float maxY = 0;
     };
 
     class SceneSaveData : public asset::Asset
