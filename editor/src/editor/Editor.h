@@ -40,6 +40,7 @@ namespace se::editor
         class ProjectSettingsWindow;
         class PackageLogWindow;
         class ToolbarWindow;
+        class StatusBarWindow;
     }
 
     namespace components
@@ -166,6 +167,7 @@ namespace se::editor
         float m_RightSliderPos = 0.5f;
         ui::ViewportWindow* m_ViewportWindow = nullptr;
         ui::ToolbarWindow* m_ToolbarWindow = nullptr;
+        ui::StatusBarWindow* m_StatusBarWindow = nullptr;
         std::shared_ptr<ui::asset_browser::AssetBrowserWindow> m_AssetBrowserWindow = nullptr;
         ui::ProjectSettingsWindow* m_ProjectSettingsWindow = nullptr;
         ui::profiler::ProfilerWindow* m_ProfilerWindow = nullptr;

@@ -39,6 +39,7 @@ namespace se::asset::binary
         void SetRootStruct(uint32_t structIndex);
 
         static std::shared_ptr<Database> Load(const std::string& path, bool readOnly);
+        static std::string ReadRootStructName(const std::string& path);
         void Save(const std::string& path);
         nlohmann::ordered_json ToJson();
         static std::shared_ptr<Database> FromJson(const nlohmann::ordered_json& json);

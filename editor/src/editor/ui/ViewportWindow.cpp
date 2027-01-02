@@ -3,6 +3,7 @@
 
 #include "editor/singleton_components/DragDropStateComponent.h"
 #include "editor/ui/Style.h"
+#include "editor/ui/profiler/util/ProfilerWidgetUtil.h"
 #include "editor/util/ViewportUtil.h"
 #include "engine/Application.h"
 #include "engine/asset/AssetManager.h"
@@ -39,6 +40,7 @@ namespace se::editor::ui
         {
             return;
         }
+        UpdatePlayFrame();
 
         auto app = Application::Get();
         auto editor = app->GetEditor();
@@ -134,6 +136,40 @@ namespace se::editor::ui
         innerTransform->maxY = 24;
         innerTransform->maxX = 6;
         m_ToolbarEntities = { titleBarTextEntity, m_UIVisibleCheckBox.entity };
+        CreatePlayFrame();
+    }
+
+    void ViewportWindow::CreatePlayFrame()
+    {
+        auto* world = Application::Get()->GetWorld();
+        m_PlayFrame = world->CreateEntity(m_Editor->GetEditorScene(), "Play Frame");
+        auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(m_PlayFrame);
+        rect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        world->AddComponent<se::ui::components::WidgetComponent>(m_PlayFrame)->visibility = se::ui::Visibility::Collapsed;
+
+        constexpr float width = 2.f;
+        const math::Vec4 corners = {};
+        const math::Vec4 border = { style::PlayingColour.x, style::PlayingColour.y, style::PlayingColour.z, 1.f };
+        const math::Vec4 fill = { border.x, border.y, border.z, 0.f };
+        const auto material = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_card.sass");
+        material->SetUniform("border_width", 1, &width);
+        material->SetUniform("corner_radius", 1, &corners);
+        material->SetUniform("border_color", 1, &border);
+        material->SetUniform("fill_color", 1, &fill);
+        world->AddComponent<se::ui::components::ImageComponent>(m_PlayFrame)->materialInstance = material;
+        world->AddChild(m_Window, m_PlayFrame);
+    }
+
+    void ViewportWindow::UpdatePlayFrame() const
+    {
+        const bool playing = m_Editor->InGameMode() && !m_Editor->GetModeManager().IsEditingAsset();
+        auto* world = Application::Get()->GetWorld();
+        const auto visibility = playing ? se::ui::Visibility::Visible : se::ui::Visibility::Collapsed;
+        if (world->GetComponent<se::ui::components::WidgetComponent>(m_PlayFrame)->visibility != visibility)
+        {
+            profiler::util::SetWidgetVisibility(world, m_PlayFrame, visibility);
+            world->GetComponent<se::ui::components::RectTransformComponent>(m_Window)->needsLayout = true;
+        }
     }
 
     void ViewportWindow::SetToolbarVisible(const bool visible)

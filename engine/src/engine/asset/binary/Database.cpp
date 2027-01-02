@@ -4,6 +4,8 @@
 #include "Array.h"
 #include "engine/io/OutputFileStream.h"
 
+#include <cstring>
+
 namespace se::asset::binary
 {
     constexpr uint32_t s_StructsHeaderSize = sizeof(uint32_t) * 2; // numStructs (uint32_t), totalStructsSize (uint32_t)]
@@ -317,6 +319,20 @@ namespace se::asset::binary
 
             return asset;
         }
+    }
+
+    std::string Database::ReadRootStructName(const std::string& path)
+    {
+        constexpr size_t nameOffset = s_StructsHeaderSize + sizeof(uint32_t);
+        size_t size = 0;
+        const std::unique_ptr<char, decltype(&std::free)> data(io::VFS::Get().ReadBinary(path, size, s_StructsHeaderSize + s_StructHeaderSize), &std::free);
+        if (!data || size <= nameOffset)
+        {
+            return {};
+        }
+
+        const char* name = data.get() + nameOffset;
+        return std::string(name, strnlen(name, size - nameOffset));
     }
 
     Object Database::CreateObject(uint32_t structIndex)

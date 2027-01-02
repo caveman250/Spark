@@ -1,6 +1,8 @@
 #pragma once
 #include "spark.h"
 
+#include <limits>
+
 namespace se::io
 {
     struct VFSMount
@@ -32,7 +34,7 @@ namespace se::io
 
         std::string ReadText(const std::string& path);
         void WriteText(const std::string& path, const std::string& text);
-        char* ReadBinary(const std::string& path, size_t& outSize);
+        char* ReadBinary(const std::string& path, size_t& outSize, size_t maxSize = std::numeric_limits<size_t>::max());
         void WriteBinary(const std::string& path, char* data, size_t size);
         void Copy(const std::string& src, const std::string& dest);
         void Rename(const std::string& src, const std::string& dest);

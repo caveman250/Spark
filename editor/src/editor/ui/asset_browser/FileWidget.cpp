@@ -5,6 +5,7 @@
 #include "editor/components/DragDropComponent.h"
 #include "editor/singleton_components/DragDropStateComponent.h"
 #include "editor/ui/Style.h"
+#include "editor/ui/profiler/util/ProfilerWidgetUtil.h"
 #include "editor/ui/util/ShaderConvertUtil.h"
 #include "engine/asset/binary/Database.h"
 #include "engine/asset/shader/GraphShader.h"
@@ -12,6 +13,7 @@
 #include "engine/asset/AssetManager.h"
 #include "engine/asset/meta/MetaDataManager.h"
 #include "engine/input/InputUtil.h"
+#include "engine/render/preview/PreviewScene.h"
 #include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/EditableTextComponent.h"
 #include "engine/ui/components/HoverHighlightComponent.h"
@@ -19,6 +21,7 @@
 #include "engine/ui/components/KeyInputComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
+#include "engine/ui/components/TextComponent.h"
 #include "engine/ui/components/WidgetComponent.h"
 #include "engine/ui/util/ContextMenuUtil.h"
 #include "engine/ui/util/EditableTextUtil.h"
@@ -82,11 +85,96 @@ namespace se::editor::ui::asset_browser
     }
 
     static constexpr float ListRowHeight = 22.f;
-    static constexpr float ListIconSize = 18.f;
+    static constexpr float ListThumbnailSize = 18.f;
+    static constexpr float ListIconSize = 16.f;
     static constexpr float ListIconMargin = 4.f;
+    static constexpr float ListTypeX = 340.f;
+    static constexpr float CardWidth = 104.f;
+    static constexpr float CardHeight = 116.f;
+    static constexpr float CardMargin = 2.f;
+    static constexpr float CardRadius = 5.f;
+    static constexpr float CardThumbnailSize = 86.f;
+    static constexpr float CardIconSize = 40.f;
+    static constexpr float CardStripHeight = 2.f;
+    static constexpr float CardLabelMargin = 7.f;
+    static constexpr float CardLabelY = 95.f;
+    static constexpr float CardLabelLineHeight = 14.f;
+    static constexpr size_t CardLabelLineLength = 14;
+    static constexpr size_t ListLabelLength = 48;
 
-    asset::AssetReference<asset::Texture> FileWidget::FileTexture = asset::AssetReference<asset::Texture>("/engine_assets/textures/default_file.sass");
-    asset::AssetReference<asset::Texture> FileWidget::FolderTexture = asset::AssetReference<asset::Texture>("/engine_assets/textures/default_folder.sass");
+    static std::string FitLabel(const std::string& name, const FileViewMode viewMode)
+    {
+        const size_t length = viewMode == FileViewMode::List ? ListLabelLength : CardLabelLineLength * 2;
+        return name.size() > length ? name.substr(0, length - 3) + "..." : name;
+    }
+
+    static float GetCardHeight(const std::string& name)
+    {
+        return CardHeight + (name.size() > CardLabelLineLength ? CardLabelLineHeight : 0.f);
+    }
+
+    static util::AssetTypeInfo GetTypeInfo(const io::VFSFile& file)
+    {
+        if (file.isDirectory)
+        {
+            return util::GetFolderTypeInfo();
+        }
+        return util::GetAssetTypeInfo(file.extension == "sass" ?
+            reflect::TypeFromString(asset::binary::Database::ReadRootStructName(file.fullPath)) : nullptr);
+    }
+
+    static void AddTypeLabel(const ecs::Id& row, const std::string& name)
+    {
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id entity = world->CreateEntity(Application::Get()->GetEditor()->GetEditorScene(), "Type");
+        auto* text = world->AddComponent<se::ui::components::TextComponent>(entity);
+        text->font = style::FontPath;
+        text->fontSize = style::FontSizeSmall;
+        text->text = name;
+        text->textColour = style::StatusColour;
+        text->wrap = se::ui::text::WrapMode::Crop;
+        auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(entity);
+        rect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        rect->minX = ListTypeX;
+        rect->minY = 4;
+        world->AddComponent<se::ui::components::WidgetComponent>(entity);
+        world->AddChild(row, entity);
+    }
+
+    static ecs::Id AddCardImage(const ecs::Id& card, const std::string& name, const float top, const float bottom)
+    {
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id entity = world->CreateEntity(Application::Get()->GetEditor()->GetEditorScene(), name);
+        auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(entity);
+        rect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
+        rect->minX = rect->maxX = CardMargin;
+        rect->minY = top;
+        rect->maxY = bottom;
+        world->AddComponent<se::ui::components::WidgetComponent>(entity);
+        world->AddComponent<se::ui::components::ImageComponent>(entity);
+        world->AddChild(card, entity);
+        return entity;
+    }
+
+    template <typename T>
+    void FileWidget::SetImage(const T& texture, const float size) const
+    {
+        auto* world = Application::Get()->GetWorld();
+        const bool isList = m_ViewMode == FileViewMode::List;
+        const float centreX = isList ? ListIconMargin + ListThumbnailSize / 2.f : CardWidth / 2.f;
+        const float centreY = isList ? ListRowHeight / 2.f : CardMargin + CardThumbnailSize / 2.f;
+        auto* rect = world->GetComponent<se::ui::components::RectTransformComponent>(m_Image);
+        rect->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 0.f };
+        rect->minX = centreX - size / 2.f;
+        rect->maxX = centreX + size / 2.f;
+        rect->minY = centreY - size / 2.f;
+        rect->maxY = centreY + size / 2.f;
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_Id)->needsLayout = true;
+
+        auto* image = world->GetComponent<se::ui::components::ImageComponent>(m_Image);
+        image->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/ui_alpha_texture.sass");
+        image->materialInstance->SetUniform("Texture", 1, &texture);
+    }
 
     std::shared_ptr<FileWidget> FileWidget::CreateFileWidget(const io::VFSFile& file, const std::shared_ptr<AssetBrowserWindow>& assetBrowser, const FileViewMode viewMode)
     {
@@ -98,8 +186,6 @@ namespace se::editor::ui::asset_browser
         const auto app = Application::Get();
         const auto editor = app->GetEditor();
         auto world = app->GetWorld();
-        const auto assetManager = asset::AssetManager::Get();
-
         if (file.fileName.size() == 0)
         {
             return fileWidget;
@@ -107,38 +193,48 @@ namespace se::editor::ui::asset_browser
 
         fileWidget->m_Id = world->CreateEntity(editor->GetEditorScene(), "File");
         const auto rect = world->AddComponent<se::ui::components::RectTransformComponent>(fileWidget->m_Id);
-        rect->minWidth = 100;
-        rect->minHeight = isList ? ListRowHeight : 100;
+        rect->minWidth = CardWidth;
+        rect->minHeight = isList ? ListRowHeight : GetCardHeight(file.fileName);
         world->AddComponent<se::ui::components::WidgetComponent>(fileWidget->m_Id);
         world->AddComponent<se::ui::components::MouseInputComponent>(fileWidget->m_Id);
         world->AddComponent<se::ui::components::ImageComponent>(fileWidget->m_Id);
         SetHighlight(*world->AddComponent<se::ui::components::HoverHighlightComponent>(fileWidget->m_Id), viewMode, false);
 
+        fileWidget->m_Type = GetTypeInfo(file);
+
         auto label= se::ui::util::CreateEditableText(world, style::FontPath, style::FontSizeSmall, editor->GetEditorScene());
         fileWidget->m_Label = label.entity;
-        label.text->text = file.fileName;
-        if (!isList && label.text->text.size() > 18)
-        {
-            label.text->text = label.text->text.substr(0, 16) + "...";
-        }
-        label.text->alignment = isList ? se::ui::text::Alignment::Left : se::ui::text::Alignment::Center;
+        label.text->text = FitLabel(file.fileName, viewMode);
         se::ui::util::SetEditTextMouseInputEnabled(label.mouseInput, false);
         const auto textRect = world->AddComponent<se::ui::components::RectTransformComponent>(label.entity);
         if (isList)
         {
-            textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-            textRect->minX = ListIconSize + ListIconMargin * 2.f;
+            textRect->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 1.f };
+            textRect->minX = ListThumbnailSize + ListIconMargin * 2.f;
+            textRect->maxX = ListTypeX - ListIconMargin;
             textRect->minY = 4;
+            AddTypeLabel(fileWidget->m_Id, fileWidget->m_Type.name);
         }
         else
         {
-            textRect->anchors = { .left = 0.f, .right = 1.f, .top = 1.f, .bottom = 1.f };
-            textRect->minY = 20;
-            textRect->maxWidth = 140;
+            rect->maxWidth = CardWidth;
+            rect->maxHeight = rect->minHeight;
+            label.text->wrap = se::ui::text::WrapMode::Char;
+            textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+            textRect->minX = CardLabelMargin;
+            textRect->maxX = CardLabelMargin;
+            textRect->minY = CardLabelY;
+            textRect->maxY = CardMargin;
         }
-        label.text->onComitted.Subscribe([fileWidget, world](std::string newName)
+        label.text->onComitted.Subscribe([fileWidget](std::string newName)
         {
             std::string oldName = fileWidget->m_File.fileName;
+            if (newName.empty() || newName == oldName)
+            {
+                StopEditingLabel(fileWidget->m_Label, fileWidget->m_ViewMode);
+                return;
+            }
+
             std::weak_ptr weakFileWidget = fileWidget;
             Transactions::Get()->PushAction([weakFileWidget, file = fileWidget->m_File, newName]()
             {
@@ -164,13 +260,11 @@ namespace se::editor::ui::asset_browser
             });
 
 
-            auto* mouseInput = world->GetComponent<se::ui::components::MouseInputComponent>(fileWidget->m_Label);
-            se::ui::util::SetEditTextMouseInputEnabled(mouseInput, false);
+            StopEditingLabel(fileWidget->m_Label, fileWidget->m_ViewMode);
         });
-        label.text->onCancelled.Subscribe([world, labelEntity = label.entity]()
+        label.text->onCancelled.Subscribe([viewMode, labelEntity = label.entity]()
         {
-            auto* mouseInput = world->GetComponent<se::ui::components::MouseInputComponent>(labelEntity);
-            se::ui::util::SetEditTextMouseInputEnabled(mouseInput, false);
+            StopEditingLabel(labelEntity, viewMode);
         });
         world->AddChild(fileWidget->m_Id, label.entity);
 
@@ -182,37 +276,23 @@ namespace se::editor::ui::asset_browser
         const auto button = world->AddComponent<se::ui::components::ButtonComponent>(buttonEntity);
         world->AddChild(fileWidget->m_Id, buttonEntity);
 
+        if (!isList)
+        {
+            constexpr float stripY = CardMargin + CardThumbnailSize;
+            fileWidget->m_ThumbnailBackground = AddCardImage(fileWidget->m_Id, "Thumbnail Background", CardMargin, stripY);
+            const ecs::Id strip = AddCardImage(fileWidget->m_Id, "Type Strip", stripY, stripY + CardStripHeight);
+            const auto& colour = fileWidget->m_Type.colour;
+            world->GetComponent<se::ui::components::ImageComponent>(strip)->materialInstance =
+                profiler::util::CreateBarMaterial({ colour.x, colour.y, colour.z });
+        }
+
         const ecs::Id imageEntity = world->CreateEntity(editor->GetEditorScene(), "Image");
-        const auto imageRect = world->AddComponent<se::ui::components::RectTransformComponent>(imageEntity);
-        if (isList)
-        {
-            imageRect->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 0.f };
-            imageRect->minX = ListIconMargin;
-            imageRect->maxX = ListIconMargin + ListIconSize;
-            imageRect->minY = (ListRowHeight - ListIconSize) / 2.f;
-            imageRect->maxY = imageRect->minY + ListIconSize;
-        }
-        else
-        {
-            imageRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-            imageRect->minY = 4;
-            imageRect->maxY = 20;
-            imageRect->minAspectRatio = 1.f;
-            imageRect->maxAspectRatio = 1.f;
-        }
-        const auto image = world->AddComponent<se::ui::components::ImageComponent>(imageEntity);
-        const std::shared_ptr<render::Material> material = assetManager->GetAsset<render::Material>("/engine_assets/materials/ui_alpha_texture.sass");
-        image->materialInstance = std::make_shared<render::MaterialInstance>(material);
-        if (file.isDirectory)
-        {
-            image->materialInstance->SetUniform("Texture", 1, &FolderTexture);
-        }
-        else
-        {
-            image->materialInstance->SetUniform("Texture", 1, &FileTexture);
-        }
+        world->AddComponent<se::ui::components::RectTransformComponent>(imageEntity);
+        world->AddComponent<se::ui::components::WidgetComponent>(imageEntity);
+        world->AddComponent<se::ui::components::ImageComponent>(imageEntity);
         world->AddChild(fileWidget->m_Id, imageEntity);
         fileWidget->m_Image = imageEntity;
+        fileWidget->SetImage(asset::AssetReference<asset::Texture>(isList ? fileWidget->m_Type.icon : fileWidget->m_Type.largeIcon), isList ? ListIconSize : CardIconSize);
         if (!file.isDirectory && file.extension == "sass")
         {
             editor->GetThumbnailCache().Request(file.fullPath);
@@ -231,9 +311,7 @@ namespace se::editor::ui::asset_browser
                 auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(entity);
                 rect->layer = -1;
                 auto* image = world->AddComponent<se::ui::components::ImageComponent>(entity);
-                const std::shared_ptr<render::Material> material = assetManager->GetAsset<render::Material>("/engine_assets/materials/ui_alpha_texture.sass");
-                image->materialInstance = std::make_shared<render::MaterialInstance>(material);
-                image->materialInstance->SetUniform("Texture", 1, &FileTexture);
+                image->texture = fileWidget->m_Type.largeIcon;
 
                 const auto db = asset::binary::Database::Load(fileWidget->GetFile().fullPath.data(), true);
                 dragDropStateComponent->dragDropAsset = assetManager->GetAsset(fileWidget->GetFile().fullPath.data(), reflect::TypeFromString(db->GetRoot().GetStruct().GetName()));
@@ -414,10 +492,19 @@ namespace se::editor::ui::asset_browser
         }
         m_Thumbnail = thumbnail;
 
-        const auto material = asset::AssetManager::Get()->GetAsset<render::Material>("/engine_assets/materials/ui_alpha_texture.sass");
-        const auto image = app->GetWorld()->GetComponent<se::ui::components::ImageComponent>(m_Image);
-        image->materialInstance = std::make_shared<render::MaterialInstance>(material);
-        image->materialInstance->SetUniform("Texture", 1, &m_Thumbnail);
+        SetImage(m_Thumbnail, m_ViewMode == FileViewMode::List ? ListThumbnailSize : CardThumbnailSize);
+        if (m_ThumbnailBackground == ecs::InvalidEntity)
+        {
+            return;
+        }
+
+        const auto background = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_card.sass");
+        const auto& clearColour = render::preview::PreviewScene{}.clearColour;
+        constexpr float radius = CardRadius - CardMargin;
+        const math::Vec4 corners = { radius, radius, 0.f, 0.f };
+        background->SetUniform("fill_color", 1, &clearColour);
+        background->SetUniform("corner_radius", 1, &corners);
+        app->GetWorld()->GetComponent<se::ui::components::ImageComponent>(m_ThumbnailBackground)->materialInstance = background;
     }
 
     void FileWidget::BeginRename(const ecs::Id& labelEntity, const std::string& fileName)
@@ -429,6 +516,7 @@ namespace se::editor::ui::asset_browser
         se::ui::util::BeginEditingText(nullptr, labelEntity, *editText, *keyInputComp);
         auto* mouseInput = world->GetComponent<se::ui::components::MouseInputComponent>(labelEntity);
         se::ui::util::SetEditTextMouseInputEnabled(mouseInput, true);
+        editText->wrap = se::ui::text::WrapMode::Crop;
         // undo any truncation
         editText->editText = fileName;
         editText->selectionStart = 0;
@@ -437,14 +525,25 @@ namespace se::editor::ui::asset_browser
         se::ui::util::SetCaretPos(*editText, static_cast<int>(editText->editText.size()));
     }
 
+    void FileWidget::StopEditingLabel(const ecs::Id& labelEntity, const FileViewMode viewMode)
+    {
+        auto* world = Application::Get()->GetWorld();
+        se::ui::util::SetEditTextMouseInputEnabled(world->GetComponent<se::ui::components::MouseInputComponent>(labelEntity), false);
+        world->GetComponent<se::ui::components::EditableTextComponent>(labelEntity)->wrap =
+            viewMode == FileViewMode::Grid ? se::ui::text::WrapMode::Char : se::ui::text::WrapMode::Crop;
+    }
+
     void FileWidget::EndRename(const std::string& newName)
     {
         auto* world = Application::Get()->GetWorld();
         auto* text = world->GetComponent<se::ui::components::EditableTextComponent>(m_Label);
-        text->text = newName;
-        if (m_ViewMode == FileViewMode::Grid && text->text.size() > 18)
+        text->text = FitLabel(newName, m_ViewMode);
+        if (m_ViewMode == FileViewMode::Grid)
         {
-            text->text = text->text.substr(0, 18) + "...";
+            auto* rect = world->GetComponent<se::ui::components::RectTransformComponent>(m_Id);
+            rect->minHeight = rect->maxHeight = GetCardHeight(newName);
+            rect->needsLayout = true;
+            world->GetComponent<se::ui::components::RectTransformComponent>(world->GetParent(m_Id))->needsLayout = true;
         }
 
         const std::string newPath = m_File.isDirectory

@@ -33,14 +33,37 @@
 #include "engine/ui/util/TreeViewUtil.h"
 #include "engine/ui/util/WindowUtil.h"
 #include "editor/ui/Style.h"
+#include "editor/ui/profiler/util/ProfilerWidgetUtil.h"
 #include "editor/ui/util/ButtonUtil.h"
 
 namespace se::editor::ui::asset_browser
 {
     static constexpr float SearchWidth = 220.f;
     static constexpr float SearchMargin = 4.f;
-    static constexpr float ViewModeButtonWidth = 30.f;
-    static constexpr float ViewModeIconSize = 16.f;
+    static constexpr float ViewModeButtonWidth = 28.f;
+    static constexpr float ViewModeIconSize = 14.f;
+    static constexpr float ViewModeWidth = ViewModeButtonWidth * 2.f;
+    static constexpr float TreeDividerX = 202.f;
+    static constexpr float PathBarDividerY = 37.f;
+    static constexpr float DividerSize = 2.f;
+    static constexpr float PathIconSize = 16.f;
+    static constexpr float PathIconY = 7.f;
+    static constexpr float PathTextY = 7.f;
+    static constexpr float ItemCountMargin = 6.f;
+
+    static se::ui::components::RectTransformComponent* AddDivider(const ecs::Id& parent, const se::ui::Anchors& anchors)
+    {
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id entity = world->CreateEntity(Application::Get()->GetEditor()->GetEditorScene(), "Divider");
+        auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(entity);
+        rect->anchors = anchors;
+        world->AddComponent<se::ui::components::WidgetComponent>(entity);
+        const auto& colour = style::DividerColour;
+        world->AddComponent<se::ui::components::ImageComponent>(entity)->materialInstance =
+            profiler::util::CreateBarMaterial({ colour.x, colour.y, colour.z });
+        world->AddChild(parent, entity);
+        return rect;
+    }
 
     void AssetBrowserWindow::ConstructUI()
     {
@@ -76,6 +99,14 @@ namespace se::editor::ui::asset_browser
         verticalBoxRect->maxY = 5;
         world->AddComponent<se::ui::components::WidgetComponent>(verticalBoxEntity);
         world->AddChild(contentArea, verticalBoxEntity);
+
+        auto* treeDivider = AddDivider(contentArea, { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 1.f });
+        treeDivider->minX = TreeDividerX;
+        treeDivider->maxX = TreeDividerX + DividerSize;
+        auto* pathBarDivider = AddDivider(contentArea, { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f });
+        pathBarDivider->minX = TreeDividerX + DividerSize;
+        pathBarDivider->minY = PathBarDividerY;
+        pathBarDivider->maxY = PathBarDividerY + DividerSize;
 
         auto treeViewBG = world->CreateEntity(editor->GetEditorScene(), "Grid Box BG");
         auto* treeViewRect = world->AddComponent<se::ui::components::RectTransformComponent>(treeViewBG);
@@ -126,18 +157,17 @@ namespace se::editor::ui::asset_browser
         pathBarBGImage->materialInstance = std::make_shared<render::MaterialInstance>(bgMaterial);
         world->AddChild(verticalBoxEntity, pathBarBG);
 
-        auto font = assetManager->GetAsset<asset::Font>(style::FontPath);
         m_PathBarBox = world->CreateEntity(editor->GetEditorScene(), "Path Bar");
         auto pathBarRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_PathBarBox);
         pathBarRect->anchors = { 0.f, 1.f, 0.f, 1.f };
         pathBarRect->minX = 5;
-        pathBarRect->maxX = SearchWidth + ViewModeButtonWidth + SearchMargin * 3.f;
+        pathBarRect->maxX = SearchWidth + ViewModeWidth + SearchMargin * 3.f;
         world->AddComponent<se::ui::components::WidgetComponent>(m_PathBarBox);
         auto horBox = world->AddComponent<se::ui::components::HorizontalBoxComponent>(m_PathBarBox);
-        horBox->spacing = 5;
+        horBox->spacing = 10;
         world->AddChild(pathBarBG, m_PathBarBox);
         CreateSearchBar(world, pathBarBG);
-        CreateViewModeButton(pathBarBG);
+        CreateViewModeButtons(pathBarBG);
 
         m_GridBG = world->CreateEntity(editor->GetEditorScene(), "Grid Box BG");
         auto* gridBGRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_GridBG);
@@ -328,9 +358,8 @@ void main()
         }
         m_PathBarItems.clear();
 
+        CreatePathBar();
         RebuildFiles();
-
-        CreatePathBar(style::FontPath);
 
         if (setSelection)
         {
@@ -378,6 +407,7 @@ void main()
         {
             AddFileWidget(file);
         }
+        UpdateItemCount();
 
         world->GetComponent<se::ui::components::RectTransformComponent>(m_FileContainer)->needsLayout = true;
         world->GetComponent<se::ui::components::RectTransformComponent>(m_ScrollView)->needsLayout = true;
@@ -393,7 +423,7 @@ void main()
         rect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
         if (m_ViewMode == FileViewMode::Grid)
         {
-            world->AddComponent<se::ui::components::GridBoxComponent>(m_FileContainer)->spacing = 5;
+            world->AddComponent<se::ui::components::GridBoxComponent>(m_FileContainer)->spacing = 8;
         }
         else
         {
@@ -414,37 +444,62 @@ void main()
         world->DestroyEntity(m_FileContainer);
 
         m_ViewMode = viewMode;
-        SetViewModeIcon();
+        UpdateViewModeButtons();
 
         CreateFileContainer();
         RebuildFiles();
     }
 
-    void AssetBrowserWindow::SetViewModeIcon()
+    void AssetBrowserWindow::CreateViewModeButtons(const ecs::Id& parent)
     {
-        util::SetButtonIcon(m_ViewModeIcon, m_ViewMode == FileViewMode::Grid
-            ? "/engine_assets/textures/editor_view_list.sass"
-            : "/engine_assets/textures/editor_view_grid.sass");
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id background = world->CreateEntity(Application::Get()->GetEditor()->GetEditorScene(), "View Mode");
+        auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(background);
+        rect->anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        rect->minX = ViewModeWidth + SearchMargin;
+        rect->maxX = rect->minY = rect->maxY = SearchMargin;
+        world->AddComponent<se::ui::components::WidgetComponent>(background);
+        world->AddComponent<se::ui::components::ImageComponent>(background)->materialInstance =
+            std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_card.sass");
+        world->AddChild(parent, background);
+
+        const auto createButton = [this, &background](const std::string& name, const FileViewMode viewMode, const float left)
+        {
+            const ecs::Id button = util::CreateButton({
+                .parent = background,
+                .name = name,
+                .anchors = { .left = left, .right = left + 0.5f, .top = 0.f, .bottom = 1.f },
+                .onClick = [this, viewMode]
+                {
+                    if (viewMode != m_ViewMode)
+                    {
+                        SetViewMode(viewMode);
+                    }
+                }
+            });
+            util::SetButtonIcon(util::AddButtonIcon(button, ViewModeIconSize), viewMode == FileViewMode::Grid
+                ? "/engine_assets/textures/editor_view_grid.sass"
+                : "/engine_assets/textures/editor_view_list.sass");
+            return button;
+        };
+        m_GridButton = createButton("Grid View Button", FileViewMode::Grid, 0.f);
+        m_ListButton = createButton("List View Button", FileViewMode::List, 0.5f);
+        UpdateViewModeButtons();
     }
 
-    void AssetBrowserWindow::CreateViewModeButton(const ecs::Id& parent)
+    void AssetBrowserWindow::UpdateViewModeButtons() const
     {
-        const float right = SearchWidth + SearchMargin * 2.f;
-        const ecs::Id button = util::CreateButton({
-            .parent = parent,
-            .name = "View Mode Button",
-            .anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 1.f },
-            .minX = right + ViewModeButtonWidth,
-            .maxX = right,
-            .minY = SearchMargin,
-            .maxY = SearchMargin,
-            .onClick = [this]
+        for (const auto& [entity, viewMode] : { std::pair(m_GridButton, FileViewMode::Grid), std::pair(m_ListButton, FileViewMode::List) })
+        {
+            const auto material = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_button.sass");
+            if (viewMode != m_ViewMode)
             {
-                SetViewMode(m_ViewMode == FileViewMode::Grid ? FileViewMode::List : FileViewMode::Grid);
+                const math::Vec4 transparent = { 0.f, 0.f, 0.f, 0.f };
+                material->SetUniform("fill_color", 1, &transparent);
+                material->SetUniform("border_color", 1, &transparent);
             }
-        });
-        m_ViewModeIcon = util::AddButtonIcon(button, ViewModeIconSize);
-        SetViewModeIcon();
+            Application::Get()->GetWorld()->GetComponent<se::ui::components::ButtonComponent>(entity)->material = material;
+        }
     }
 
     void AssetBrowserWindow::AddFileWidget(const io::VFSFile& file)
@@ -459,11 +514,11 @@ void main()
 
     void AssetBrowserWindow::CreateSearchBar(ecs::World* world, const ecs::Id& parent)
     {
-        m_Search = util::CreateSearchField(parent, "Search");
+        m_Search = util::CreateSearchField(parent, "Search this folder");
         const auto rect = world->GetComponent<se::ui::components::RectTransformComponent>(m_Search.background);
         rect->anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        rect->minX = SearchWidth + SearchMargin;
-        rect->maxX = SearchMargin;
+        rect->maxX = ViewModeWidth + SearchMargin * 2.f;
+        rect->minX = rect->maxX + SearchWidth;
         rect->minY = rect->maxY = SearchMargin;
     }
 
@@ -483,12 +538,8 @@ void main()
         util::ClearSearchField(m_Search);
     }
 
-    void AssetBrowserWindow::CreatePathBar(const asset::AssetReference<asset::Font>& font)
+    void AssetBrowserWindow::CreatePathBar()
     {
-        auto app = Application::Get();
-        auto world = app->GetWorld();
-        auto editor = app->GetEditor();
-
         std::string cumulativePath = { };
         std::string lhs, rhs;
         std::string path = m_ActiveFolder;
@@ -501,67 +552,81 @@ void main()
             }
             cumulativePath += '/';
             cumulativePath += lhs;
-            CreatePathItem(world, lhs, cumulativePath, font);
-
-            auto separatorEntity = world->CreateEntity(editor->GetEditorScene(), "Separator");
-            auto separatorText = world->AddComponent<se::ui::components::TextComponent>(separatorEntity);
-            separatorText->font = font;
-            separatorText->fontSize = style::FontSizeTitle;
-            separatorText->text = "/";
-            separatorText->alignment = se::ui::text::Alignment::Center;
-            auto separatorRect = world->AddComponent<se::ui::components::RectTransformComponent>(separatorEntity);
-            separatorRect->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 1.f };
-            world->AddComponent<se::ui::components::WidgetComponent>(separatorEntity);
-            world->AddChild(m_PathBarBox, separatorEntity);
-
-            m_PathBarItems.push_back(separatorEntity);
+            CreatePathButton(lhs, cumulativePath, style::StatusColour);
+            CreatePathSeparator();
         }
 
         cumulativePath += '/';
         cumulativePath += path;
-        CreatePathItem(world, path, cumulativePath, font);
-
-        auto horBox = world->GetComponent<se::ui::components::RectTransformComponent>(m_PathBarBox);
-        horBox->needsLayout = true;
+        CreatePathButton(path, cumulativePath, style::TextColour);
+        m_ItemCount = CreatePathText({}, style::SecondaryTextColour);
+        Application::Get()->GetWorld()->GetComponent<se::ui::components::RectTransformComponent>(m_ItemCount)->minX = ItemCountMargin;
     }
 
-    void AssetBrowserWindow::CreatePathItem(ecs::World* world,
-                                            const std::string& name,
-                                            const std::string& path,
-                                            const asset::AssetReference<asset::Font>& font)
+    ecs::Id AssetBrowserWindow::CreatePathItem(const std::string& name)
     {
-        const auto app = Application::Get();
-        const auto editor = app->GetEditor();
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id entity = world->CreateEntity(Application::Get()->GetEditor()->GetEditorScene(), name);
+        world->AddComponent<se::ui::components::RectTransformComponent>(entity);
+        world->AddComponent<se::ui::components::WidgetComponent>(entity);
+        world->AddChild(m_PathBarBox, entity);
+        m_PathBarItems.push_back(entity);
+        return entity;
+    }
 
-        const ecs::Id pathItemEntity = world->CreateEntity(editor->GetEditorScene(), "Path Item");
-        world->AddComponent<se::ui::components::RectTransformComponent>(pathItemEntity);
-        world->AddComponent<se::ui::components::WidgetComponent>(pathItemEntity);
+    ecs::Id AssetBrowserWindow::CreatePathText(const std::string& value, const math::Vec3& colour)
+    {
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id item = CreatePathItem("Path Item");
+        const ecs::Id entity = world->CreateEntity(Application::Get()->GetEditor()->GetEditorScene(), "Path Item Text");
+        auto* text = world->AddComponent<se::ui::components::TextComponent>(entity);
+        text->font = style::FontPath;
+        text->fontSize = style::FontSize;
+        text->text = value;
+        text->textColour = colour;
+        text->wrap = se::ui::text::WrapMode::None;
+        auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(entity);
+        rect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        rect->minY = PathTextY;
+        world->AddComponent<se::ui::components::WidgetComponent>(entity);
+        world->AddChild(item, entity);
+        return entity;
+    }
 
-        world->AddChild(m_PathBarBox, pathItemEntity);
-
-        const ecs::Id buttonEntity = world->CreateEntity(editor->GetEditorScene(), "Button");
-        const auto buttonRect = world->AddComponent<se::ui::components::RectTransformComponent>(buttonEntity);
-        buttonRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        const auto buttonWidget = world->AddComponent<se::ui::components::WidgetComponent>(buttonEntity);
-        buttonWidget->visibility = se::ui::Visibility::Hidden;
-        const auto button = world->AddComponent<se::ui::components::ButtonComponent>(buttonEntity);
+    void AssetBrowserWindow::CreatePathButton(const std::string& name, const std::string& path, const math::Vec3& colour)
+    {
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id item = world->GetParent(CreatePathText(name, colour));
+        const ecs::Id entity = world->CreateEntity(Application::Get()->GetEditor()->GetEditorScene(), "Button");
+        world->AddComponent<se::ui::components::RectTransformComponent>(entity)->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        world->AddComponent<se::ui::components::WidgetComponent>(entity)->visibility = se::ui::Visibility::Hidden;
+        auto* button = world->AddComponent<se::ui::components::ButtonComponent>(entity);
+        world->AddChild(item, entity);
         button->onReleased.Subscribe([this, path](input::MouseButton, bool)
         {
             SetActiveFolder(path, false);
         });
+    }
 
-        const auto labelEntity = world->CreateEntity(editor->GetEditorScene(), "Path Item Text");
-        const auto labelText = world->AddComponent<se::ui::components::TextComponent>(labelEntity);
-        labelText->font = font;
-        labelText->fontSize = style::FontSizeTitle;
-        labelText->text = name;
-        labelText->alignment = se::ui::text::Alignment::Center;
-        const auto textRect = world->AddComponent<se::ui::components::RectTransformComponent>(labelEntity);
-        textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        world->AddComponent<se::ui::components::WidgetComponent>(labelEntity);
-        world->AddChild(pathItemEntity, labelEntity);
-        world->AddChild(pathItemEntity, buttonEntity);
+    void AssetBrowserWindow::CreatePathSeparator()
+    {
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id item = CreatePathItem("Separator");
+        const ecs::Id icon = util::AddButtonIcon(item, PathIconSize);
+        util::SetButtonIcon(icon, "/engine_assets/textures/editor_chevron_collapsed.sass");
+        auto* rect = world->GetComponent<se::ui::components::RectTransformComponent>(icon);
+        rect->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 0.f };
+        rect->minX = 0.f;
+        rect->maxX = PathIconSize;
+        rect->minY = PathIconY;
+        rect->maxY = PathIconY + PathIconSize;
+    }
 
-        m_PathBarItems.push_back(pathItemEntity);
+    void AssetBrowserWindow::UpdateItemCount() const
+    {
+        auto* world = Application::Get()->GetWorld();
+        const size_t count = m_FileWidgets.size();
+        world->GetComponent<se::ui::components::TextComponent>(m_ItemCount)->text = std::format("{} {}", count, count == 1 ? "item" : "items");
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_PathBarBox)->needsLayout = true;
     }
 }

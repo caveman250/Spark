@@ -34,6 +34,7 @@
 #include "systems/EditorShortcutsSystem.h"
 #include "ui/PackageLogWindow.h"
 #include "ui/ProjectSettingsWindow.h"
+#include "ui/StatusBarWindow.h"
 #include "ui/ToolbarWindow.h"
 #include "ui/profiler/ProfilerWindow.h"
 #include "ui/util/MenuBarUtil.h"
@@ -119,7 +120,12 @@ namespace se::editor
         m_ToolbarWindow->ConstructUI();
 
         const float menuBarHeight = CreateMainMenuBar(ui::ToolbarWindow::Height);
-        world->GetComponent<se::ui::components::RectTransformComponent>(rootSplitView)->minY = ui::ToolbarWindow::Height + menuBarHeight;
+        auto* rootRect = world->GetComponent<se::ui::components::RectTransformComponent>(rootSplitView);
+        rootRect->minY = ui::ToolbarWindow::Height + menuBarHeight;
+        rootRect->maxY = ui::StatusBarWindow::Height;
+
+        m_StatusBarWindow = new ui::StatusBarWindow(this);
+        m_StatusBarWindow->ConstructUI();
 
         //Create camera
         m_Camera = world->CreateEntity(GetEditorScene(), "Editor Camera");
@@ -243,6 +249,7 @@ namespace se::editor
         }
         m_AssetBrowserWindow->Update();
         m_OutlineWindow->Update();
+        m_StatusBarWindow->Update();
         if (m_ProjectSettingsWindow)
         {
             m_ProjectSettingsWindow->Update();

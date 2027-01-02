@@ -66,7 +66,7 @@ namespace se::io
         return fileContents;
     }
 
-    char* VFS::ReadBinary(const std::string& path, size_t& outSize)
+    char* VFS::ReadBinary(const std::string& path, size_t& outSize, const size_t maxSize)
     {
         auto fsPath = ResolveFSPath(path, false);
         if (!fsPath.has_value())
@@ -83,7 +83,7 @@ namespace se::io
         std::ifstream myfile;
         myfile.open(fsPath.value().data(), std::ios::binary | std::ios::ate);
         SPARK_ASSERT(myfile.is_open(), "Could not open {}", fsPath.value());
-        std::streamsize size = myfile.tellg();
+        const auto size = static_cast<std::streamsize>(std::min(static_cast<size_t>(myfile.tellg()), maxSize));
         myfile.seekg(0, std::ios::beg);
         char* data = static_cast<char*>(std::malloc(size));
         myfile.read(data, size);

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "spark.h"
-#include "engine/asset/AssetReference.h"
+#include "editor/ui/util/AssetTypeUtil.h"
 #include "engine/asset/texture/Texture.h"
 #include "engine/io/VFS.h"
 
@@ -26,9 +26,12 @@ namespace se::editor::ui::asset_browser
 
         void Update();
     private:
+        template <typename T>
+        void SetImage(const T& texture, float size) const;
         void UpdateThumbnail();
         void UpdateSelection();
         static void BeginRename(const ecs::Id& labelEntity, const std::string& fileName);
+        static void StopEditingLabel(const ecs::Id& labelEntity, FileViewMode viewMode);
         static void DoRename(const std::string& newName, const io::VFSFile& file);
         void EndRename(const std::string& newName);
         static void DuplicateFile(const io::VFSFile& file, const std::weak_ptr<AssetBrowserWindow>& weakAssetBrowser);
@@ -37,12 +40,11 @@ namespace se::editor::ui::asset_browser
         ecs::Id m_Id = {};
         ecs::Id m_Label = {};
         ecs::Id m_Image = {};
+        ecs::Id m_ThumbnailBackground = {};
+        util::AssetTypeInfo m_Type = {};
         bool m_Selected = false;
         std::shared_ptr<asset::Texture> m_Thumbnail = nullptr;
         FileViewMode m_ViewMode = FileViewMode::Grid;
         io::VFSFile m_File = {};
-
-        static asset::AssetReference<asset::Texture> FileTexture;
-        static asset::AssetReference<asset::Texture> FolderTexture;
     };
 }

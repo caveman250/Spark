@@ -26,12 +26,15 @@ namespace se::editor::ui
 
 
     private:
+        void CreatePlayFrame();
+        void UpdatePlayFrame() const;
         void HandleDragDrop();
 
         bool m_Valid = false;
         bool m_UIVisible = true;
         ecs::Id m_Window = {};
         ecs::Id m_Viewport = {};
+        ecs::Id m_PlayFrame = ecs::InvalidEntity;
         util::CheckBox m_UIVisibleCheckBox = {};
         std::vector<ecs::Id> m_ToolbarEntities = {};
         se::ui::Rect m_ViewportRect = {};

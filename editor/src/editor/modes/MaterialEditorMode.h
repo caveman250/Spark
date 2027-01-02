@@ -24,6 +24,7 @@ namespace se::editor::modes
         void Update() override;
         void Save() override;
         bool ShowsGrid() const override { return false; }
+        std::string GetOpenShader() const override { return m_OpenShader; }
 
     protected:
         std::optional<render::preview::PreviewScene> CreateScene() override;

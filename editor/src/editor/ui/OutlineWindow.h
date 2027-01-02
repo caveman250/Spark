@@ -38,6 +38,7 @@ namespace se::editor::ui
         void RestorePlacement(const ecs::Id& entity, const OutlinePlacement& placement);
 
         ecs::Id GetWindow() const { return m_Window; }
+        size_t GetItemCount() const { return m_Nodes.size(); }
 
     private:
         struct OutlineNode

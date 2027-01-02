@@ -30,6 +30,7 @@ namespace se::editor::modes
         virtual math::Vec4 GetClearColour() const { return { 0.1f, 0.1f, 0.1f, 1.f }; }
         virtual void Render(size_t) {}
         virtual bool ShowsGrid() const { return true; }
+        virtual std::string GetOpenShader() const { return {}; }
         virtual bool IsPreviewedAsset(const std::shared_ptr<asset::Asset>&) const { return false; }
 
         virtual void OnPlayPressed();
