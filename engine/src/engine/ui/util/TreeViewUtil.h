@@ -22,6 +22,7 @@ namespace se::ui::util
         components::RectTransformComponent* treeViewRect = nullptr;
         std::vector<std::pair<std::string, std::function<void()>>> contextOptions = {};
         bool collapsed = false;
+        std::string icon = {};
     };
     struct NewTreeNode
     {

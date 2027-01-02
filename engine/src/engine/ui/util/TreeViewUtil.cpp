@@ -40,10 +40,10 @@ namespace se::ui::util
         ret.treeNode->contextOptions = params.contextOptions;
         ret.treeNode->collapsed = params.collapsed;
         ret.treeNode->treeView = params.treeViewEntity;
-        std::function collapsedTreeViewCb = [params](bool)
+        std::function collapsedTreeViewCb = [treeViewEntity = ecs::Id(params.treeViewEntity)](bool)
         {
             auto world = Application::Get()->GetWorld();
-            const auto treeView = world->GetComponent<TreeViewComponent>(params.treeViewEntity);
+            const auto treeView = world->GetComponent<TreeViewComponent>(treeViewEntity);
             treeView->dirty = true;
         };
         ret.treeNode->onCollapsedStateChange.Subscribe(std::move(collapsedTreeViewCb));
@@ -59,35 +59,35 @@ namespace se::ui::util
         SetEditTextMouseInputEnabled(editText.mouseInput, false);
         const auto textRect = world->AddComponent<RectTransformComponent>(editText.entity);
         textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        textRect->minX = 12;
+        textRect->minX = params.icon.empty() ? 20.f : 42.f;
         textRect->maxX = 0;
-        textRect->minY = 0;
+        textRect->minY = 4;
         textRect->maxY = 0;
         world->AddChild(ret.entity, editText.entity);
 
-        static asset::AssetReference<asset::Texture> expanded_indicator_texture = "/engine_assets/textures/tree_node_indicator_expanded.sass";
-        static asset::AssetReference<asset::Texture> collapsed_indicator_texture = "/engine_assets/textures/tree_node_indicator_collapsed.sass";
+        static asset::AssetReference<asset::Texture> expanded_indicator_texture = "/engine_assets/textures/editor_chevron_expanded.sass";
+        static asset::AssetReference<asset::Texture> collapsed_indicator_texture = "/engine_assets/textures/editor_chevron_collapsed.sass";
 
         auto statusIcon = world->CreateEntity(params.scene, "Status Icon");
         const auto rect = world->AddComponent<RectTransformComponent>(statusIcon);
-        rect->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 1.f };
+        rect->anchors = { .left = 0.f, .right = 0.f, .top = 0.5f, .bottom = 0.5f };
         rect->minX = 2;
-        rect->maxX = 10;
-        rect->minY = 4;
-        rect->maxY = 6;
+        rect->maxX = 18;
+        rect->minY = -8;
+        rect->maxY = 8;
         world->AddComponent<ImageComponent>(statusIcon);
         const auto button = world->AddComponent<ButtonComponent>(statusIcon);
         const auto& indicator = params.collapsed ? collapsed_indicator_texture : expanded_indicator_texture;
         button->image = indicator;
         button->hoveredImage = indicator;
         button->pressedImage = indicator;
-        std::function statusIconCallback = [world, entity = ret.entity, params, statusIcon](input::MouseButton)
+        std::function statusIconCallback = [world, entity = ret.entity, treeViewEntity = ecs::Id(params.treeViewEntity), statusIcon](input::MouseButton)
         {
             const auto buttonComp = Application::Get()->GetWorld()->GetComponent<ButtonComponent>(statusIcon);
 
-            const auto treeView = world->GetComponent<TreeViewComponent>(params.treeViewEntity);
+            const auto treeView = world->GetComponent<TreeViewComponent>(treeViewEntity);
             const auto treeNode = world->GetComponent<TreeNodeComponent>(entity);
-            const auto transform = world->GetComponent<RectTransformComponent>(params.treeViewEntity);
+            const auto transform = world->GetComponent<RectTransformComponent>(treeViewEntity);
 
             treeNode->collapsed = !treeNode->collapsed;
             const auto& texture = treeNode->collapsed ? collapsed_indicator_texture : expanded_indicator_texture;
@@ -116,6 +116,21 @@ namespace se::ui::util
         ret.treeNode->onCollapsedStateChange.Subscribe(std::move(collapsedImageCb));
 
         world->AddChild(ret.entity, statusIcon);
+        ret.treeNode->indicator = statusIcon;
+
+        if (!params.icon.empty())
+        {
+            const auto icon = world->CreateEntity(params.scene, "Node Icon");
+            const auto iconRect = world->AddComponent<RectTransformComponent>(icon);
+            iconRect->anchors = { .left = 0.f, .right = 0.f, .top = 0.5f, .bottom = 0.5f };
+            iconRect->minX = 21;
+            iconRect->maxX = 37;
+            iconRect->minY = -8;
+            iconRect->maxY = 8;
+            world->AddComponent<WidgetComponent>(icon);
+            world->AddComponent<ImageComponent>(icon)->texture = params.icon;
+            world->AddChild(ret.entity, icon);
+        }
 
         return ret;
     }

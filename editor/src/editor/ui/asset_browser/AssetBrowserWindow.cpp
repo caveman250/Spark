@@ -29,12 +29,10 @@
 #include "engine/ui/components/WidgetComponent.h"
 #include "engine/ui/components/WindowComponent.h"
 #include "engine/ui/util/ContextMenuUtil.h"
-#include "engine/ui/util/EditableTextUtil.h"
 #include "engine/ui/util/ScrollBoxUtil.h"
 #include "engine/ui/util/TreeViewUtil.h"
 #include "engine/ui/util/WindowUtil.h"
 #include "editor/ui/Style.h"
-#include "editor/ui/properties/util/PropertyUtil.h"
 #include "editor/ui/util/ButtonUtil.h"
 
 namespace se::editor::ui::asset_browser
@@ -92,7 +90,6 @@ namespace se::editor::ui::asset_browser
         se::ui::components::TreeViewComponent* treeViewComp = nullptr;
         auto treeView = se::ui::util::CreateTreeView(&treeViewComp, &transformComp, editor->GetEditorScene());
         transformComp->anchors = { 0.f, 1.f, 0.f, 1.f };
-        transformComp->maxX = 7;
         world->AddChild(treeViewBG, treeView);
 
         for (const auto& mount: io::VFS::Get().GetMounts())
@@ -104,7 +101,8 @@ namespace se::editor::ui::asset_browser
                     .parentNode = treeView,
                     .name = mount.vfsPath,
                     .scene = editor->GetEditorScene(),
-                    .treeViewRect = treeViewRect
+                    .treeViewRect = treeViewRect,
+                    .icon = "/engine_assets/textures/editor_folder.sass"
                 };
                 se::ui::util::NewTreeNode treeNode = se::ui::util::InsertTreeNode(params);
                 treeNode.text->text = mount.vfsPath;
@@ -461,65 +459,17 @@ void main()
 
     void AssetBrowserWindow::CreateSearchBar(ecs::World* world, const ecs::Id& parent)
     {
-        const auto editor = Application::Get()->GetEditor();
-
-        const auto background = world->CreateEntity(editor->GetEditorScene(), "Asset Search Background");
-        const auto backgroundRect = world->AddComponent<se::ui::components::RectTransformComponent>(background);
-        backgroundRect->anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        backgroundRect->minX = SearchWidth + SearchMargin;
-        backgroundRect->maxX = SearchMargin;
-        backgroundRect->minY = backgroundRect->maxY = SearchMargin;
-        world->AddComponent<se::ui::components::WidgetComponent>(background);
-        world->AddComponent<se::ui::components::ImageComponent>(background)->materialInstance =
-            std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_field.sass");
-        world->AddChild(parent, background);
-
-        const auto placeholder = world->CreateEntity(editor->GetEditorScene(), "Asset Search Placeholder");
-        const auto placeholderText = world->AddComponent<se::ui::components::TextComponent>(placeholder);
-        placeholderText->font = style::FontPath;
-        placeholderText->fontSize = style::FontSize;
-        placeholderText->textColour = style::PlaceholderColour;
-        placeholderText->text = "Search";
-        const auto placeholderRect = world->AddComponent<se::ui::components::RectTransformComponent>(placeholder);
-        placeholderRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        placeholderRect->minX = 6;
-        placeholderRect->minY = 4;
-        world->AddComponent<se::ui::components::WidgetComponent>(placeholder);
-        world->AddChild(background, placeholder);
-        m_SearchPlaceholder = placeholder;
-        m_SearchBackground = background;
-
-        const auto search = se::ui::util::CreateEditableText(world, style::FontPath, style::FontSize, editor->GetEditorScene());
-        m_SearchText = search.entity;
-        search.text->wrap = se::ui::text::WrapMode::Crop;
-        search.text->onCancelled.Subscribe([this]()
-        {
-            const auto text = Application::Get()->GetWorld()->GetComponent<se::ui::components::EditableTextComponent>(m_SearchText);
-            text->text = {};
-            text->editText = {};
-        });
-        const auto searchRect = world->AddComponent<se::ui::components::RectTransformComponent>(search.entity);
-        searchRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        searchRect->minX = searchRect->maxX = 6;
-        searchRect->minY = 4;
-        world->AddChild(background, search.entity);
+        m_Search = util::CreateSearchField(parent, "Search");
+        const auto rect = world->GetComponent<se::ui::components::RectTransformComponent>(m_Search.background);
+        rect->anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        rect->minX = SearchWidth + SearchMargin;
+        rect->maxX = SearchMargin;
+        rect->minY = rect->maxY = SearchMargin;
     }
 
     void AssetBrowserWindow::UpdateSearch()
     {
-        auto world = Application::Get()->GetWorld();
-        const auto text = world->GetComponent<se::ui::components::EditableTextComponent>(m_SearchText);
-        const std::string& filter = text->inEditMode ? text->editText : text->text;
-
-        world->GetComponent<se::ui::components::TextComponent>(m_SearchPlaceholder)->text =
-            filter.empty() && !text->inEditMode ? "Search" : "";
-
-        if (text->inEditMode != m_SearchActive)
-        {
-            m_SearchActive = text->inEditMode;
-            properties::util::SetFieldActive(m_SearchBackground, m_SearchActive);
-        }
-
+        const std::string filter = util::UpdateSearchField(m_Search);
         if (filter != m_SearchFilter)
         {
             m_SearchFilter = filter;
@@ -530,11 +480,7 @@ void main()
     void AssetBrowserWindow::ClearSearch()
     {
         m_SearchFilter = {};
-        const auto text = Application::Get()->GetWorld()->GetComponent<se::ui::components::EditableTextComponent>(m_SearchText);
-        text->text = {};
-        text->editText = {};
-        text->caretPosition = 0;
-        text->selectionStart = text->selectionEnd = -1;
+        util::ClearSearchField(m_Search);
     }
 
     void AssetBrowserWindow::CreatePathBar(const asset::AssetReference<asset::Font>& font)

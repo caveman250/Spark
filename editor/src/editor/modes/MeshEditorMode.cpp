@@ -43,7 +43,7 @@ namespace se::editor::modes
 
     static ui::AssetOutlineItem CreateBoneItem(const animation::Skeleton& bones, const int index)
     {
-        ui::AssetOutlineItem item = { .name = bones[index].name };
+        ui::AssetOutlineItem item = { .name = bones[index].name, .icon = "/engine_assets/textures/editor_bone.sass" };
         for (int child = 0; child < static_cast<int>(bones.size()); ++child)
         {
             if (bones[child].parent == index)
@@ -73,8 +73,11 @@ namespace se::editor::modes
     std::optional<ui::AssetOutlineItem> MeshEditorMode::CreateOutline()
     {
         const auto& mesh = GetMesh();
-        ui::AssetOutlineItem root = { .name = m_Asset->GetName() };
-        root.children.push_back({ .name = std::format("Mesh ({} triangles)", mesh.indices.size() / 3) });
+        ui::AssetOutlineItem root = { .name = m_Asset->GetName(), .icon = "/engine_assets/textures/editor_model.sass" };
+        root.children.push_back({
+            .name = std::format("Mesh ({} triangles)", mesh.indices.size() / 3),
+            .icon = "/engine_assets/textures/editor_mesh.sass"
+        });
 
         if (m_Asset->GetReflectType() == asset::SkinnedModel::GetReflection())
         {

@@ -55,10 +55,10 @@ namespace se::ui::util
         ecs::Id titleIndicator = world->CreateEntity(params.scene, "Collapsing Header Title Indicator");
         auto indicatorRect = world->AddComponent<RectTransformComponent>(titleIndicator);
         indicatorRect->anchors = { .left = 1.f, .right = 1.f, .top = 0.5f, .bottom = 0.5f };
-        indicatorRect->minX = 12;
-        indicatorRect->maxX = 4;
-        indicatorRect->minY = -4;
-        indicatorRect->maxY = 4;
+        indicatorRect->minX = 18;
+        indicatorRect->maxX = 2;
+        indicatorRect->minY = -8;
+        indicatorRect->maxY = 8;
         world->AddComponent<WidgetComponent>(titleIndicator);
         auto indicatorImage = world->AddComponent<ImageComponent>(titleIndicator);
         static std::shared_ptr<render::Material> indicatorMaterial = nullptr;
@@ -72,7 +72,7 @@ namespace se::ui::util
             rs.dstBlend = render::BlendMode::OneMinusSrcAlpha;
             indicatorMaterial->SetRenderState(rs);
         }
-        static asset::AssetReference<asset::Texture> expanded_indicator_texture = "/engine_assets/textures/tree_node_indicator_expanded.sass";
+        static asset::AssetReference<asset::Texture> expanded_indicator_texture = "/engine_assets/textures/editor_chevron_expanded.sass";
         indicatorImage->materialInstance = std::make_shared<render::MaterialInstance>(indicatorMaterial);
         indicatorImage->materialInstance->SetUniform("Texture",
                                                      1,

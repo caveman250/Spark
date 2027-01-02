@@ -2,6 +2,7 @@
 
 #include "FileWidget.h"
 #include "editor/ui/ToolWindow.h"
+#include "editor/ui/util/SearchFieldUtil.h"
 #include "engine/ecs/ecs_fwd.h"
 #include "engine/asset/AssetReference.h"
 #include "engine/asset/texture/Texture.h"
@@ -63,10 +64,7 @@ namespace se::editor::ui::asset_browser
         ecs::Id m_GridBG = ecs::InvalidEntity;
         ecs::Id m_PathBarBox = ecs::InvalidEntity;
         std::vector<ecs::Id> m_PathBarItems = {};
-        ecs::Id m_SearchText = ecs::InvalidEntity;
-        ecs::Id m_SearchPlaceholder = ecs::InvalidEntity;
-        ecs::Id m_SearchBackground = ecs::InvalidEntity;
-        bool m_SearchActive = false;
+        util::SearchField m_Search = {};
         std::string m_SearchFilter = {};
         std::string m_ActiveFolder = "/assets";
         std::vector<std::shared_ptr<FileWidget>> m_FileWidgets = {};

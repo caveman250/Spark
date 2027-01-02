@@ -4,6 +4,7 @@
 
 #include "OutlineLayout.h"
 #include "ToolWindow.h"
+#include "editor/ui/util/SearchFieldUtil.h"
 #include "engine/math/math.h"
 #include "engine/ecs/SceneOutlineItem.h"
 #include "engine/ui/Rect.h"
@@ -43,6 +44,7 @@ namespace se::editor::ui
         {
             ecs::Id node = {};
             ecs::Id textEntity = {};
+            ecs::Id countEntity = {};
             uint64_t container = OutlineRoot;
             std::string name;
             bool isPrefabReference = false;
@@ -72,6 +74,10 @@ namespace se::editor::ui
 
         void DestroyNodes(ecs::World* world, const std::unordered_map<uint64_t, OutlineNode>& kept);
         void AddNodeUI(uint64_t id, OutlineNode node, bool collapsed, se::ui::components::RectTransformComponent* treeView);
+        ecs::Id AddFolderCount(const ecs::Id& node) const;
+        void UpdateFilter();
+        void ApplyFilter();
+        bool FilterItem(ecs::World* world, const OutlineItem& item, const std::string& filter);
         bool OrderNodes(ecs::World* world, const OutlineItem& container);
         void SubscribeRename(uint64_t id, se::ui::components::EditableTextComponent* text);
         void BeginRename(uint64_t id);
@@ -95,6 +101,8 @@ namespace se::editor::ui
         OutlineDocument m_SceneDocument = {};
         OutlineDocument m_PrefabDocument = {};
         std::vector<std::pair<ecs::Id, OutlinePlacement>> m_PendingPlacements = {};
+        util::SearchField m_FilterField = {};
+        std::string m_Filter = {};
         bool m_ShowingPrefab = false;
         bool m_NeedsRebuild = false;
         bool m_Valid = false;

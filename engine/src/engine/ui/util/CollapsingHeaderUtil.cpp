@@ -52,16 +52,16 @@ namespace se::ui::util
         world->AddComponent<WidgetComponent>(titleContainer);
         world->AddChild(title, titleContainer);
 
-        static asset::AssetReference<asset::Texture> expanded_indicator_texture = "/engine_assets/textures/tree_node_indicator_expanded.sass";
-        static asset::AssetReference<asset::Texture> collapsed_indicator_texture = "/engine_assets/textures/tree_node_indicator_collapsed.sass";
+        static asset::AssetReference<asset::Texture> expanded_indicator_texture = "/engine_assets/textures/editor_chevron_expanded.sass";
+        static asset::AssetReference<asset::Texture> collapsed_indicator_texture = "/engine_assets/textures/editor_chevron_collapsed.sass";
 
         ecs::Id titleIndicator = world->CreateEntity(scene, std::format("Collapsing Header Title Indicator ({})", name));
         rect = world->AddComponent<RectTransformComponent>(titleIndicator);
         rect->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 0.f };
-        rect->minX = withBackground ? 6.f : 0.f;
-        rect->maxX = rect->minX + 8.f;
-        rect->minY = withBackground ? 8.f : 4.f;
-        rect->maxY = rect->minY + 8.f;
+        rect->minX = withBackground ? 2.f : -4.f;
+        rect->maxX = rect->minX + 16.f;
+        rect->minY = withBackground ? 4.f : 0.f;
+        rect->maxY = rect->minY + 16.f;
         world->AddComponent<WidgetComponent>(titleIndicator);
         auto indicatorImage = world->AddComponent<ImageComponent>(titleIndicator);
         static std::shared_ptr<render::Material> material = nullptr;

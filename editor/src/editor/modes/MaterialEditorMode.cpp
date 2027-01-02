@@ -100,10 +100,19 @@ namespace se::editor::modes
         preview.PushUniforms();
     }
 
+    static std::string GetShaderIcon(const asset::Shader& shader)
+    {
+        return shader.GetReflectType() == asset::GraphShader::GetReflection() ?
+            "/engine_assets/textures/editor_shader_graph.sass" : "/engine_assets/textures/editor_shader.sass";
+    }
+
     std::optional<ui::AssetOutlineItem> MaterialEditorMode::CreateOutline()
     {
         const auto closeShader = [this]() { m_CloseRequested = true; };
-        ui::AssetOutlineItem root = { .name = m_Asset->GetName() };
+        ui::AssetOutlineItem root = {
+            .name = m_Asset->GetName(),
+            .icon = IsShaderAsset() ? GetShaderIcon(static_cast<const asset::Shader&>(*m_Asset)) : "/engine_assets/textures/editor_material.sass"
+        };
         if (!IsShaderAsset())
         {
             root.onSelected = closeShader;
@@ -122,7 +131,7 @@ namespace se::editor::modes
 
     ui::AssetOutlineItem MaterialEditorMode::CreateShaderItem(const std::string& name, const asset::ShaderType type, const ShaderList& shaders)
     {
-        ui::AssetOutlineItem item = { .name = name };
+        ui::AssetOutlineItem item = { .name = name, .icon = "/engine_assets/textures/editor_folder.sass" };
         if (CanEditShaders())
         {
             item.contextOptions = { { "Add Shader", [this, type]() { m_PickerRequest = type; } } };
@@ -130,12 +139,16 @@ namespace se::editor::modes
         }
         for (size_t i = 0; i < shaders.size(); ++i)
         {
-            ui::AssetOutlineItem child = { .name = "None" };
+            ui::AssetOutlineItem child = { .name = "None", .icon = "/engine_assets/textures/editor_shader.sass" };
             if (shaders[i].IsSet())
             {
                 const std::string path = shaders[i].GetAssetPath();
                 child.name = std::filesystem::path(path).stem().string();
                 child.key = path;
+                if (const auto& shader = shaders[i].GetAsset())
+                {
+                    child.icon = GetShaderIcon(*shader);
+                }
                 child.selectable = CanEditShaders();
                 if (CanEditShaders())
                 {

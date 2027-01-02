@@ -57,8 +57,6 @@ namespace se::editor::ui
         se::ui::components::TreeViewComponent* treeView = nullptr;
         m_TreeView = se::ui::util::CreateTreeView(&treeView, &treeRect, scene);
         treeRect->anchors = { 0.f, 1.f, 0.f, 0.f };
-        treeRect->minX = 5;
-        treeRect->maxX = 15;
         treeRect->maxY = 5;
         world->AddChild(scrollBox.scrollViewEntity, m_TreeView);
 
@@ -149,7 +147,8 @@ namespace se::editor::ui
                     { "Move Up", [mode = m_Mode, emitter]() { mode->MoveEmitter(emitter, -1); } },
                     { "Move Down", [mode = m_Mode, emitter]() { mode->MoveEmitter(emitter, 1); } },
                     { "Delete", [mode = m_Mode, emitter]() { mode->RemoveEmitter(emitter); } }
-                }
+                },
+                .icon = "/engine_assets/textures/editor_emitter.sass"
             };
             auto treeNode = se::ui::util::InsertTreeNode(params);
             treeNode.text->text = emitter->name;

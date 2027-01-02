@@ -12,6 +12,7 @@
 #include "engine/ui/components/MouseInputComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/ScrollBoxComponent.h"
+#include "engine/ui/components/TextComponent.h"
 #include "engine/ui/components/TitleBarComponent.h"
 #include "engine/ui/components/TreeNodeComponent.h"
 #include "engine/ui/components/TreeViewComponent.h"
@@ -27,9 +28,14 @@
 #include "editor/ui/util/OutlineLayoutUtil.h"
 #include "editor/ui/util/ReparentUtil.h"
 #include "engine/render/MaterialInstance.h"
+#include "engine/string/util/StringUtil.h"
 
 namespace se::editor::ui
 {
+    static constexpr float FilterMargin = 6.f;
+    static constexpr float FilterHeight = 22.f;
+    static constexpr float FolderCountWidth = 40.f;
+
     static void AppendEntityOrder(const OutlineItem& item, std::vector<uint64_t>& order)
     {
         for (const auto& child : item.children)
@@ -66,7 +72,16 @@ namespace se::editor::ui
         windowTransform->minY = 20;
         windowTransform->maxY = 380;
 
+        m_Filter = {};
+        m_FilterField = util::CreateSearchField(childArea, "Filter entities");
+        auto* filterRect = world->GetComponent<se::ui::components::RectTransformComponent>(m_FilterField.background);
+        filterRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
+        filterRect->minX = filterRect->maxX = FilterMargin;
+        filterRect->minY = FilterMargin;
+        filterRect->maxY = FilterMargin + FilterHeight;
+
         auto scrollBox = ::se::ui::util::CreateScrollBox(editor->GetEditorScene());
+        scrollBox.transform->minY = FilterMargin * 2.f + FilterHeight;
         world->AddChild(childArea, scrollBox.scrollBoxEntity);
 
         se::ui::components::RectTransformComponent* transformComp = nullptr;
@@ -78,8 +93,6 @@ namespace se::editor::ui
         };
         m_ScrollViewEntity = scrollBox.scrollViewEntity;
         transformComp->anchors = { 0.f, 1.f, 0.f, 0.f };
-        transformComp->maxX = 15;
-        transformComp->minX = 5;
         transformComp->maxY = 5;
 
         m_Nodes.clear();
@@ -130,6 +143,9 @@ namespace se::editor::ui
             EndDrag();
             DestroyNodes(world, {});
             m_ShowingPrefab = IsPrefabMode();
+            m_Filter = {};
+            util::ClearSearchField(m_FilterField);
+            ApplyFilter();
         }
 
         ReadCollapsedState();
@@ -208,6 +224,11 @@ namespace se::editor::ui
                 world->GetComponent<se::ui::components::EditableTextComponent>(it->second.textEntity)->text = entry.name;
                 it->second.name = entry.name;
             }
+
+            if (util::IsOutlineFolder(item->id))
+            {
+                world->GetComponent<se::ui::components::TextComponent>(m_Nodes.at(item->id).countEntity)->text = std::to_string(item->children.size());
+            }
         }
 
         if (OrderNodes(world, document.layout.root))
@@ -215,6 +236,52 @@ namespace se::editor::ui
             world->GetComponent<se::ui::components::TreeViewComponent>(m_TreeViewEntity)->dirty = true;
             treeViewRect->needsLayout = true;
         }
+
+        if (!m_Filter.empty())
+        {
+            ApplyFilter();
+        }
+    }
+
+    void OutlineWindow::UpdateFilter()
+    {
+        const std::string filter = string::util::ToLower(util::UpdateSearchField(m_FilterField));
+        if (filter != m_Filter)
+        {
+            m_Filter = filter;
+            ApplyFilter();
+        }
+    }
+
+    void OutlineWindow::ApplyFilter()
+    {
+        auto* world = Application::Get()->GetWorld();
+        for (const auto& item : GetDocument().layout.root.children)
+        {
+            FilterItem(world, item, m_Filter);
+        }
+
+        auto* treeView = world->GetComponent<se::ui::components::TreeViewComponent>(m_TreeViewEntity);
+        treeView->filtering = !m_Filter.empty();
+        treeView->dirty = true;
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_TreeViewEntity)->needsLayout = true;
+    }
+
+    bool OutlineWindow::FilterItem(ecs::World* world, const OutlineItem& item, const std::string& filter)
+    {
+        const auto it = m_Nodes.find(item.id);
+        if (it == m_Nodes.end())
+        {
+            return false;
+        }
+
+        bool visible = string::util::ToLower(it->second.name).contains(filter);
+        for (const auto& child : item.children)
+        {
+            visible |= FilterItem(world, child, filter);
+        }
+        world->GetComponent<se::ui::components::TreeNodeComponent>(it->second.node)->filteredOut = !visible;
+        return visible;
     }
 
     void OutlineWindow::DestroyNodes(ecs::World* world, const std::unordered_map<uint64_t, OutlineNode>& kept)
@@ -693,7 +760,7 @@ namespace se::editor::ui
             const bool canDropInto = canMoveInto(id);
             const auto* item = util::FindOutlineItem(layout.root, id);
             const bool expanded = !item->children.empty() &&
-                !world->GetComponent<se::ui::components::TreeNodeComponent>(node.node)->collapsed;
+                (!m_Filter.empty() || !world->GetComponent<se::ui::components::TreeNodeComponent>(node.node)->collapsed);
             const bool overMiddle = fraction > 0.25f && fraction < 0.75f;
             if (canDropInto && (overMiddle || (fraction >= 0.75f && expanded)))
             {
@@ -718,11 +785,12 @@ namespace se::editor::ui
                 before = firstStationary(*container, ++it);
             }
 
+            const int x = world->GetComponent<se::ui::components::RectTransformComponent>(node.textEntity)->rect.topLeft.x;
             const int y = above ? rect.topLeft.y : rect.topLeft.y + rect.size.y - lineHeight;
             return DropTarget{
                 .container = container->id,
                 .before = before,
-                .indicator = { { rect.topLeft.x, y }, { viewRect.size.x, lineHeight } }
+                .indicator = { { x, y }, { viewRect.topLeft.x + viewRect.size.x - x, lineHeight } }
             };
         }
 
@@ -781,6 +849,7 @@ namespace se::editor::ui
     {
         ToolWindow::Update();
 
+        UpdateFilter();
         UpdateDrag();
         if (m_NeedsRebuild)
         {
@@ -851,6 +920,7 @@ namespace se::editor::ui
     void OutlineWindow::AddNodeUI(const uint64_t id, OutlineNode node, const bool collapsed, se::ui::components::RectTransformComponent* treeViewRect)
     {
         SPARK_PROFILE_BEGIN_BLOCK("Outline::AddEntityUI");
+        auto* world = Application::Get()->GetWorld();
         auto editor = Application::Get()->GetEditor();
         const ecs::Id parentNode = node.container == OutlineRoot ? m_TreeViewEntity : m_Nodes.at(node.container).node;
         const bool isFolder = util::IsOutlineFolder(id);
@@ -947,6 +1017,7 @@ namespace se::editor::ui
             .treeViewRect = treeViewRect,
             .contextOptions = std::move(contextOptions),
             .collapsed = collapsed,
+            .icon = isFolder ? "/engine_assets/textures/editor_folder.sass" : "/engine_assets/textures/editor_entity.sass",
         };
         SPARK_PROFILE_BEGIN_BLOCK("Outline::InsertTreeNode");
         auto treeNode = se::ui::util::InsertTreeNode(params);
@@ -956,6 +1027,8 @@ namespace se::editor::ui
         if (isFolder)
         {
             treeNode.text->textColour = style::FolderColour;
+            world->GetComponent<se::ui::components::RectTransformComponent>(treeNode.textEntity)->maxX = FolderCountWidth;
+            node.countEntity = AddFolderCount(treeNode.entity);
         }
         else if (node.isPrefabReference)
         {
@@ -976,6 +1049,25 @@ namespace se::editor::ui
             };
             treeNode.treeNode->onSelected.Subscribe(std::move(selectedCb));
         }
+    }
+
+    ecs::Id OutlineWindow::AddFolderCount(const ecs::Id& node) const
+    {
+        auto* world = Application::Get()->GetWorld();
+        const ecs::Id count = world->CreateEntity(m_Editor->GetEditorScene(), "Folder Count");
+        auto* text = world->AddComponent<se::ui::components::TextComponent>(count);
+        text->font = style::FontPath;
+        text->fontSize = style::FontSizeSmall;
+        text->textColour = style::SecondaryTextColour;
+        text->alignment = se::ui::text::Alignment::Right;
+        auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(count);
+        rect->anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        rect->minX = FolderCountWidth;
+        rect->maxX = 6.f;
+        rect->minY = 4.f;
+        world->AddComponent<se::ui::components::WidgetComponent>(count);
+        world->AddChild(node, count);
+        return count;
     }
 
     void OutlineWindow::SelectNode(const uint64_t id)
@@ -1068,6 +1160,11 @@ namespace se::editor::ui
 
         mouseComp = world->GetComponent<se::ui::components::MouseInputComponent>(it->second.node);
         mouseComp->enabled = true;
+
+        if (!m_Filter.empty())
+        {
+            ApplyFilter();
+        }
     }
 
     void OutlineWindow::SubscribeRename(const uint64_t id, se::ui::components::EditableTextComponent* text)

@@ -12,6 +12,7 @@ namespace se::ui::components
         SPARK_WIDGET_COMPONENT()
 
         bool dirty = false;
+        bool filtering = false;
         Rect lastRect = {};
         std::vector<ecs::Id> selectedNodes = {};
         std::vector<std::pair<std::string, std::function<void()>>> selectionContextOptions = {};

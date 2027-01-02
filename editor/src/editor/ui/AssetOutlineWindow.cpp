@@ -47,8 +47,6 @@ namespace se::editor::ui
         se::ui::components::TreeViewComponent* treeView = nullptr;
         m_TreeView = se::ui::util::CreateTreeView(&treeView, &treeRect, scene);
         treeRect->anchors = { 0.f, 1.f, 0.f, 0.f };
-        treeRect->minX = 5;
-        treeRect->maxX = 15;
         treeRect->maxY = 5;
         world->AddChild(scrollBox.scrollViewEntity, m_TreeView);
     }
@@ -65,7 +63,7 @@ namespace se::editor::ui
 
     static bool HasSameNames(const AssetOutlineItem& a, const AssetOutlineItem& b)
     {
-        return a.name == b.name && a.key == b.key && std::ranges::equal(a.children, b.children, HasSameNames);
+        return a.name == b.name && a.icon == b.icon && a.key == b.key && std::ranges::equal(a.children, b.children, HasSameNames);
     }
 
     void AssetOutlineWindow::SetRoot(const AssetOutlineItem& root)
@@ -110,7 +108,8 @@ namespace se::editor::ui
             .name = item.name,
             .scene = m_Editor->GetEditorScene(),
             .treeViewRect = world->GetComponent<se::ui::components::RectTransformComponent>(m_TreeView),
-            .contextOptions = item.contextOptions
+            .contextOptions = item.contextOptions,
+            .icon = item.icon
         };
         const auto node = se::ui::util::InsertTreeNode(params);
         node.text->text = item.name;

@@ -9,6 +9,7 @@ namespace se::editor::ui
     struct AssetOutlineItem
     {
         std::string name;
+        std::string icon = {};
         std::vector<AssetOutlineItem> children = {};
         std::function<void()> onSelected = {};
         std::vector<std::pair<std::string, std::function<void()>>> contextOptions = {};
