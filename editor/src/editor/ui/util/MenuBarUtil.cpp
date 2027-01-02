@@ -1,6 +1,7 @@
 #include "MenuBarUtil.h"
 
 #include "editor/components/MenuBarMenuComponent.h"
+#include "editor/ui/Style.h"
 #include "editor/ui/profiler/util/ColorUtil.h"
 #include "editor/ui/profiler/util/ProfilerWidgetUtil.h"
 #include "engine/Application.h"
@@ -22,7 +23,6 @@ namespace se::editor::ui::util
         constexpr float MenuBarHeight = 24.f;
         constexpr float CharacterWidth = 8.f;
         constexpr float TitlePadding = 10.f;
-        constexpr int FontSize = 14;
         constexpr float DropDownPadding = 2.f;
         constexpr auto BackgroundMaterial = "/engine_assets/materials/editor_menu_bg.sass";
 
@@ -54,7 +54,7 @@ namespace se::editor::ui::util
             const auto& rect = world->GetComponent<se::ui::components::RectTransformComponent>(entity)->rect;
 
             se::ui::util::ContextMenuParams params = {
-                .fontSize = FontSize,
+                .fontSize = style::FontSize,
                 .verticalPadding = DropDownPadding,
                 .background = BackgroundMaterial,
                 .mousePos = { rect.topLeft.x, rect.topLeft.y + rect.size.y },
@@ -160,8 +160,8 @@ namespace se::editor::ui::util
         labelTransform->minY = 4;
         world->AddComponent<se::ui::components::WidgetComponent>(labelEntity);
         auto* label = world->AddComponent<se::ui::components::TextComponent>(labelEntity);
-        label->font = "/engine_assets/fonts/CascadiaCode.sass";
-        label->fontSize = FontSize;
+        label->font = style::FontPath;
+        label->fontSize = style::FontSize;
         label->text = title;
         label->alignment = se::ui::text::Alignment::Center;
         label->wrap = se::ui::text::WrapMode::Crop;

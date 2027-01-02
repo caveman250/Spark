@@ -1,5 +1,6 @@
 #include "SceneEditor.h"
 
+#include "editor/ui/Style.h"
 #include "engine/Application.h"
 #include "engine/ecs/SceneSaveData.h"
 #include "engine/ui/components/RectTransformComponent.h"
@@ -29,8 +30,8 @@ namespace se::editor::ui::properties
         textRect->anchors = { 0.f, 1.f, 0.f, 0.f };
         auto text = world->AddComponent<TextComponent>(textEntity);
         text->text = std::format("Num Entities: {}", m_Value->m_Entities.size());
-        text->font = "/engine_assets/fonts/CascadiaCode.sass";
-        text->fontSize = 14;
+        text->font = style::FontPath;
+        text->fontSize = style::FontSize;
         world->AddChild(m_Content, textEntity);
     }
 

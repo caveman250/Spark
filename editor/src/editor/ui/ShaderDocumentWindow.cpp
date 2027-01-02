@@ -1,6 +1,7 @@
 #include "ShaderDocumentWindow.h"
 
 #include "editor/Editor.h"
+#include "editor/ui/Style.h"
 #include "engine/Application.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/TextComponent.h"
@@ -39,8 +40,8 @@ namespace se::editor::ui
         statusTransform->minY = StatusHeight;
         statusTransform->maxY = 0.f;
         auto* status = world->AddComponent<se::ui::components::TextComponent>(m_StatusText);
-        status->font = "/engine_assets/fonts/CascadiaCode.sass";
-        status->fontSize = 14;
+        status->font = style::FontPath;
+        status->fontSize = style::FontSize;
         status->wrap = se::ui::text::WrapMode::Crop;
         world->AddChild(contentArea, m_StatusText);
 
@@ -65,7 +66,7 @@ namespace se::editor::ui
         if (auto* status = world->GetComponent<se::ui::components::TextComponent>(m_StatusText))
         {
             status->text = m_Status;
-            status->textColour = m_StatusIsError ? math::Vec3(1.f, 0.4f, 0.4f) : math::Vec3(0.75f, 0.75f, 0.75f);
+            status->textColour = m_StatusIsError ? style::ErrorColour : style::StatusColour;
         }
     }
 }

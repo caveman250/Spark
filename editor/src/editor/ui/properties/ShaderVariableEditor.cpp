@@ -3,6 +3,7 @@
 #include "editor/Editor.h"
 #include "editor/Transactions.h"
 #include "editor/ui/ShaderNodeProperties.h"
+#include "editor/ui/Style.h"
 #include "engine/Application.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/TextComponent.h"
@@ -23,7 +24,7 @@ namespace se::editor::ui::properties
         const auto selected = std::ranges::find(options, m_Value->name);
         se::ui::util::ComboBoxParams comboBoxParams =
         {
-            .fontSize = 14,
+            .fontSize = style::FontSize,
             .options = options,
             .onItemSelected = [value = &m_Value->name, options](int item)
             {

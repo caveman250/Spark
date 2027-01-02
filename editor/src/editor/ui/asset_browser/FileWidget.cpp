@@ -4,6 +4,7 @@
 #include "editor/Transactions.h"
 #include "editor/components/DragDropComponent.h"
 #include "editor/singleton_components/DragDropStateComponent.h"
+#include "editor/ui/Style.h"
 #include "editor/ui/util/ShaderConvertUtil.h"
 #include "engine/asset/binary/Database.h"
 #include "engine/asset/shader/GraphShader.h"
@@ -55,7 +56,7 @@ namespace se::editor::ui::asset_browser
             debug::Log::Error("Could not convert {}: {}", path, error);
             const auto* input = Application::Get()->GetWorld()->GetSingletonComponent<input::InputComponent>();
             se::ui::util::ContextMenuParams message = {
-                .fontSize = 14,
+                .fontSize = style::FontSize,
                 .mousePos = { input->mouseX, input->mouseY },
                 .scene = Application::Get()->GetEditor()->GetEditorScene()
             };
@@ -103,7 +104,7 @@ namespace se::editor::ui::asset_browser
             rowImage->materialInstance = hover->normal;
         }
 
-        auto label= se::ui::util::CreateEditableText(world, "/engine_assets/fonts/CascadiaCode.sass", 12, editor->GetEditorScene());
+        auto label= se::ui::util::CreateEditableText(world, style::FontPath, style::FontSizeSmall, editor->GetEditorScene());
         fileWidget->m_Label = label.entity;
         label.text->text = file.fileName;
         if (!isList && label.text->text.size() > 18)
@@ -255,7 +256,7 @@ namespace se::editor::ui::asset_browser
                     auto world = Application::Get()->GetWorld();
                     const auto inputComp = world->GetSingletonComponent<input::InputComponent>();
                     se::ui::util::ContextMenuParams params = {
-                        .fontSize = 14,
+                        .fontSize = style::FontSize,
                         .mousePos = { inputComp->mouseX, inputComp->mouseY },
                         .scene = Application::Get()->GetEditor()->GetEditorScene()
                     };

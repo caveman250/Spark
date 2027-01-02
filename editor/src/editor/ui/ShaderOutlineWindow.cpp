@@ -2,6 +2,7 @@
 
 #include "GraphShaderEditorWindow.h"
 #include "editor/Editor.h"
+#include "editor/ui/Style.h"
 #include "engine/Application.h"
 #include "engine/asset/AssetManager.h"
 #include "engine/input/InputComponent.h"
@@ -124,7 +125,7 @@ namespace se::editor::ui
     {
         const auto* input = Application::Get()->GetWorld()->GetSingletonComponent<input::InputComponent>();
         se::ui::util::ContextMenuParams params = {
-            .fontSize = util::PanelFontSize,
+            .fontSize = style::FontSize,
             .mousePos = { input->mouseX, input->mouseY },
             .scene = m_Editor->GetEditorScene()
         };

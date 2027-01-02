@@ -1,14 +1,14 @@
 #include "PackageLogWindow.h"
 
 #include "editor/Editor.h"
+#include "editor/ui/Style.h"
+#include "editor/ui/util/ButtonUtil.h"
 #include "engine/Application.h"
-#include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/CodeEditorComponent.h"
 #include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/KeyInputComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
-#include "engine/ui/components/TextComponent.h"
 #include "engine/ui/components/TitleBarComponent.h"
 #include "engine/ui/components/WidgetComponent.h"
 #include "engine/ui/components/WindowComponent.h"
@@ -113,42 +113,21 @@ namespace se::editor::ui
         world->AddComponent<se::ui::components::MouseInputComponent>(m_Log)->receivesScrollEvents = true;
         world->AddComponent<se::ui::components::KeyInputComponent>(m_Log)->keyMask = input::Key::Unknown;
         auto* log = world->AddComponent<se::ui::components::CodeEditorComponent>(m_Log);
-        log->font = "/engine_assets/fonts/CascadiaCode.sass";
+        log->font = style::FontPath;
         log->readOnly = true;
         world->AddChild(contentArea, m_Log);
 
-        const ecs::Id button = world->CreateEntity(scene, "Close Button");
-        auto* buttonTransform = world->AddComponent<se::ui::components::RectTransformComponent>(button);
-        buttonTransform->anchors = { .left = 1.f, .right = 1.f, .top = 1.f, .bottom = 1.f };
-        buttonTransform->minX = 90.f;
-        buttonTransform->maxX = 10.f;
-        buttonTransform->minY = 32.f;
-        buttonTransform->maxY = 8.f;
-        world->AddComponent<se::ui::components::WidgetComponent>(button);
-        auto* closeButton = world->AddComponent<se::ui::components::ButtonComponent>(button);
-        closeButton->image = "/engine_assets/textures/editor_panel_button.sass";
-        closeButton->pressedImage = "/engine_assets/textures/editor_button_pressed.sass";
-        closeButton->hoveredImage = "/engine_assets/textures/editor_panel_button_hovered.sass";
-        closeButton->onReleased.Subscribe([editor](const input::MouseButton mouseButton, bool)
-        {
-            if (mouseButton == input::MouseButton::Left)
-            {
-                editor->ClosePackageLog();
-            }
+        const ecs::Id button = util::CreateButton({
+            .parent = contentArea,
+            .name = "Close Button",
+            .anchors = { .left = 1.f, .right = 1.f, .top = 1.f, .bottom = 1.f },
+            .minX = 90.f,
+            .maxX = 10.f,
+            .minY = 32.f,
+            .maxY = 8.f,
+            .onClick = [editor] { editor->ClosePackageLog(); }
         });
-        world->AddChild(contentArea, button);
-
-        const ecs::Id label = world->CreateEntity(scene, "Close Text");
-        auto* text = world->AddComponent<se::ui::components::TextComponent>(label);
-        text->font = "/engine_assets/fonts/CascadiaCode.sass";
-        text->fontSize = 14;
-        text->text = "Close";
-        auto* labelTransform = world->AddComponent<se::ui::components::RectTransformComponent>(label);
-        labelTransform->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        labelTransform->minX = 20.f;
-        labelTransform->minY = 5.f;
-        world->AddComponent<se::ui::components::WidgetComponent>(label);
-        world->AddChild(button, label);
+        util::AddButtonLabel(button, "Close", 5.f);
     }
 
     void PackageLogWindow::DestroyUI()

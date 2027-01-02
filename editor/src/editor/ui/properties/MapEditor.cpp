@@ -1,12 +1,13 @@
 #include "MapEditor.h"
 #include "editor/Transactions.h"
+#include "editor/ui/Style.h"
 #include "editor/ui/properties/util/PropertyUtil.h"
+#include "editor/ui/util/ButtonUtil.h"
 #include "engine/Application.h"
 #include "engine/asset/AssetManager.h"
 #include "engine/io/VFS.h"
 #include "engine/render/Material.h"
 #include "engine/render/MaterialInstance.h"
-#include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/CollapsingHeaderComponent.h"
 #include "engine/ui/components/EditableTextComponent.h"
 #include "engine/ui/components/ImageComponent.h"
@@ -67,16 +68,12 @@ namespace se::editor::ui::properties
 
         auto newButtonEntity = world->CreateEntity(editor->GetEditorScene(), "New Button");
         world->AddComponent<WidgetComponent>(newButtonEntity);
-        auto newButton = world->AddComponent<ButtonComponent>(newButtonEntity);
-        newButton->image = "/engine_assets/textures/editor_plus.sass";
-        newButton->pressedImage = "/engine_assets/textures/editor_plus.sass";
-        newButton->hoveredImage = "/engine_assets/textures/editor_plus.sass";
-        newButton->onReleased.Subscribe([this, world](input::MouseButton, bool)
+        ui::util::AddIconButton(newButtonEntity, "/engine_assets/textures/editor_plus.sass", [this, world]
         {
             auto inputComp = world->GetSingletonComponent<input::InputComponent>();
             const auto& derivedTypes = m_MapType->GetContainedValueType(nullptr)->GetDerivedTypes();
             se::ui::util::ContextMenuParams params = {
-                .fontSize = 14,
+                .fontSize = style::FontSize,
                 .mousePos = { inputComp->mouseX, inputComp->mouseY },
                 .scene = Application::Get()->GetEditor()->GetEditorScene()
             };
@@ -144,8 +141,8 @@ namespace se::editor::ui::properties
             m_EmptyItem = world->CreateEntity(editor->GetEditorScene(), "Title");
             world->AddComponent<WidgetComponent>(m_EmptyItem);
             auto text = world->AddComponent<TextComponent>(m_EmptyItem);
-            text->font = "/engine_assets/fonts/CascadiaCode.sass";
-            text->fontSize = 14;
+            text->font = style::FontPath;
+            text->fontSize = style::FontSize;
             text->text = "empty.";
             auto textRect = world->AddComponent<RectTransformComponent>(m_EmptyItem);
             textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };

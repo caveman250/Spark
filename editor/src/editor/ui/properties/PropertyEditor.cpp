@@ -19,6 +19,8 @@
 #include "engine/ui/util/ContextMenuUtil.h"
 #include "engine/ui/util/EditableTextUtil.h"
 #include "platform/IWindow.h"
+#include "editor/ui/Style.h"
+#include "editor/ui/util/ButtonUtil.h"
 
 namespace se::ui::components
 {
@@ -41,7 +43,6 @@ namespace se::editor::ui::properties
 
     void PropertyEditor::ConstructUI(const PropertyEditorParams& params)
     {
-        constexpr int titleFontSize = 14;
         auto app = Application::Get();
         auto world = app->GetWorld();
         auto editor = app->GetEditor();
@@ -64,15 +65,11 @@ namespace se::editor::ui::properties
             if (!params.contextOptions.empty())
             {
                 auto contextButton = world->CreateEntity(editor->GetEditorScene(), "Context Button");
-                auto button = world->AddComponent<ButtonComponent>(contextButton);
-                button->image = "/engine_assets/textures/editor_context.sass";
-                button->pressedImage = "/engine_assets/textures/editor_context.sass";
-                button->hoveredImage = "/engine_assets/textures/editor_context.sass";
-                button->onReleased.Subscribe([world, editor, options = params.contextOptions](input::MouseButton, bool)
+                ui::util::AddIconButton(contextButton, "/engine_assets/textures/editor_context.sass", [world, editor, options = params.contextOptions]
                 {
                     auto inputComp = world->GetSingletonComponent<input::InputComponent>();
                     se::ui::util::ContextMenuParams contextParams = {
-                        .fontSize = 14,
+                        .fontSize = style::FontSize,
                         .minWidth = 200,
                         .mousePos = { inputComp->mouseX, inputComp->mouseY },
                         .scene = editor->GetEditorScene(),
@@ -117,7 +114,7 @@ namespace se::editor::ui::properties
         {
             if (params.editableTitle)
             {
-                auto newText = se::ui::util::CreateEditableText(world, "/engine_assets/fonts/CascadiaCode.sass", titleFontSize, editor->GetEditorScene());
+                auto newText = se::ui::util::CreateEditableText(world, style::FontPath, style::FontSize, editor->GetEditorScene());
                 m_Title = newText.entity;
                 newText.text->text = m_Name;
                 newText.text->wrap = se::ui::text::WrapMode::Crop;
@@ -127,13 +124,13 @@ namespace se::editor::ui::properties
             {
                 m_Title = world->CreateEntity(editor->GetEditorScene(), std::format("Property Title ({})", params.name));
                 auto titleText = world->AddComponent<TextComponent>(m_Title);
-                titleText->font = "/engine_assets/fonts/CascadiaCode.sass";
-                titleText->fontSize = titleFontSize;
+                titleText->font = style::FontPath;
+                titleText->fontSize = style::FontSize;
                 titleText->text = m_Name;
                 titleText->wrap = se::ui::text::WrapMode::Crop;
                 if (GetTitleMode() == PropertyTitleMode::Inline)
                 {
-                    titleText->textColour = { 0.84f };
+                    titleText->textColour = style::PropertyNameColour;
                 }
             }
 
@@ -168,7 +165,7 @@ namespace se::editor::ui::properties
                     {
                         auto inputComp = world->GetSingletonComponent<input::InputComponent>();
                         se::ui::util::ContextMenuParams contextParams = {
-                            .fontSize = 14,
+                            .fontSize = style::FontSize,
                             .minWidth = 200,
                             .mousePos = { inputComp->mouseX, inputComp->mouseY },
                             .scene = editor->GetEditorScene(),

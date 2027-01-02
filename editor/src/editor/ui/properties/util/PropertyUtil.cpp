@@ -1,4 +1,5 @@
 #include "PropertyUtil.h"
+#include "editor/ui/Style.h"
 #include "engine/Application.h"
 #include "engine/ui/components/TextComponent.h"
 #include "engine/ui/components/ImageComponent.h"
@@ -16,8 +17,8 @@ namespace se::editor::ui::properties::util
         auto world = app->GetWorld();
         auto textEntity = world->CreateEntity(editor->GetEditorScene(), "MissingPropertyEditorText");
         auto text = world->AddComponent<se::ui::components::TextComponent>(textEntity);
-        text->font = "/engine_assets/fonts/CascadiaCode.sass";
-        text->fontSize = 14;
+        text->font = style::FontPath;
+        text->fontSize = style::FontSize;
         text->text = std::format("Missing Property Editor of type {}.",
                                  type->GetTypeName(nullptr));
         text->wrap = se::ui::text::WrapMode::WordChar;

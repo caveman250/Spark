@@ -2,6 +2,7 @@
 #include "engine/render/Renderer.h"
 
 #include "editor/singleton_components/DragDropStateComponent.h"
+#include "editor/ui/Style.h"
 #include "editor/util/ViewportUtil.h"
 #include "engine/Application.h"
 #include "engine/asset/AssetManager.h"
@@ -109,8 +110,8 @@ namespace se::editor::ui
 
         ecs::Id titleBarTextEntity = world->CreateEntity(editor->GetEditorScene(), "TitleBarText");
         auto titleBarText = world->AddComponent<se::ui::components::TextComponent>(titleBarTextEntity);
-        titleBarText->font = "/engine_assets/fonts/CascadiaCode.sass";
-        titleBarText->fontSize = 14;
+        titleBarText->font = style::FontPath;
+        titleBarText->fontSize = style::FontSize;
         titleBarText->text = "Show UI";
         auto titleBarTextTransform = world->AddComponent<se::ui::components::RectTransformComponent>(titleBarTextEntity);
         titleBarTextTransform->minX = 82;

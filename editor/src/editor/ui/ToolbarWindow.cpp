@@ -3,7 +3,9 @@
 #include <filesystem>
 
 #include "editor/Editor.h"
+#include "editor/ui/Style.h"
 #include "editor/ui/profiler/util/ProfilerWidgetUtil.h"
+#include "editor/ui/util/ButtonUtil.h"
 #include "engine/Application.h"
 #include "engine/render/MaterialInstance.h"
 #include "engine/ui/components/ButtonComponent.h"
@@ -30,7 +32,6 @@ namespace se::editor::ui
     static constexpr float IconInset = (ToolbarWindow::Height - IconSize) / 2.f;
     static constexpr float IconSpacing = 10.f;
     static constexpr float TitleCharacterWidth = 8.5f;
-    static constexpr int ToolbarFontSize = 14;
 
     static ecs::Id CreateToolbarButton(const ecs::Id& parent,
                                        const std::string& name,
@@ -40,24 +41,17 @@ namespace se::editor::ui
                                        const float inset,
                                        const std::function<void()>& onClick)
     {
-        auto* world = Application::Get()->GetWorld();
-        const ecs::Id entity = world->CreateEntity(Application::Get()->GetEditor()->GetEditorScene(), name);
-        auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(entity);
-        rect->anchors = { .left = anchor, .right = anchor, .top = 0.f, .bottom = 0.f };
-        rect->minX = minX;
-        rect->maxX = maxX;
-        rect->minY = inset;
-        rect->maxY = ToolbarWindow::Height - inset;
-        world->AddComponent<se::ui::components::WidgetComponent>(entity);
-        world->AddComponent<se::ui::components::ButtonComponent>(entity)->onReleased.Subscribe([onClick](const input::MouseButton button, bool)
-        {
-            if (button == input::MouseButton::Left)
-            {
-                onClick();
-            }
+        return util::CreateButton({
+            .parent = parent,
+            .name = name,
+            .style = util::ButtonStyle::TitleBar,
+            .anchors = { .left = anchor, .right = anchor, .top = 0.f, .bottom = 0.f },
+            .minX = minX,
+            .maxX = maxX,
+            .minY = inset,
+            .maxY = ToolbarWindow::Height - inset,
+            .onClick = onClick
         });
-        world->AddChild(parent, entity);
-        return entity;
     }
 
     static void SetButtonImages(const ecs::Id& entity,
@@ -71,69 +65,26 @@ namespace se::editor::ui
         button->pressedImage = std::format("/engine_assets/textures/{}.sass", pressedImage);
     }
 
-    static void SetButtonImages(const ecs::Id& entity, const std::string& image)
-    {
-        SetButtonImages(entity, image, image + "_hovered", image + "_pressed");
-    }
-
     static void SetGizmoButtonImages(const ecs::Id& entity, const std::string& image, const bool active)
     {
         const std::string activeImage = image + "_active";
         SetButtonImages(entity, active ? activeImage : image, active ? activeImage : image + "_hovered", activeImage);
     }
 
-    static ecs::Id CreateTextButton(const ecs::Id& parent,
-                                    const std::string& label,
-                                    const float anchor,
-                                    const float minX,
-                                    const float maxX,
-                                    const std::function<void()>& onClick)
-    {
-        const ecs::Id button = CreateToolbarButton(parent, label + " Button", anchor, minX, maxX, TextButtonInset, onClick);
-        SetButtonImages(button, "editor_button");
-
-        auto* world = Application::Get()->GetWorld();
-        const ecs::Id textEntity = world->CreateEntity(Application::Get()->GetEditor()->GetEditorScene(), label + " Text");
-        auto* text = world->AddComponent<se::ui::components::TextComponent>(textEntity);
-        text->font = "/engine_assets/fonts/CascadiaCode.sass";
-        text->fontSize = ToolbarFontSize;
-        text->text = label;
-        text->alignment = se::ui::text::Alignment::Center;
-        auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(textEntity);
-        rect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        rect->minY = 3;
-        world->AddComponent<se::ui::components::WidgetComponent>(textEntity);
-        world->AddChild(button, textEntity);
-        return button;
-    }
-
     static void CreateIconButton(const ecs::Id& parent,
-                                    const std::string& name,
-                                    const float anchor,
-                                    const float minX,
-                                    const float maxX,
-                                    ecs::Id& icon,
-                                    const std::function<void()>& onClick)
+                                 const std::string& name,
+                                 const float anchor,
+                                 const float minX,
+                                 const float maxX,
+                                 ecs::Id& icon,
+                                 const std::function<void()>& onClick)
     {
-        const ecs::Id button = CreateToolbarButton(parent, name, anchor, minX, maxX, TextButtonInset, onClick);
-        SetButtonImages(button, "editor_button");
-
-        auto* world = Application::Get()->GetWorld();
-        icon = world->CreateEntity(Application::Get()->GetEditor()->GetEditorScene(), name + " Icon");
-        auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(icon);
-        rect->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.5f, .bottom = 0.5f };
-        rect->minX = rect->minY = -IconButtonIconSize / 2.f;
-        rect->maxX = rect->maxY = IconButtonIconSize / 2.f;
-        world->AddComponent<se::ui::components::WidgetComponent>(icon);
-        world->AddComponent<se::ui::components::ImageComponent>(icon)->materialInstance =
-            std::make_shared<render::MaterialInstance>("/engine_assets/materials/ui_alpha_texture.sass");
-        world->AddChild(button, icon);
+        icon = util::AddButtonIcon(CreateToolbarButton(parent, name, anchor, minX, maxX, TextButtonInset, onClick), IconButtonIconSize);
     }
 
     static void SetIcon(const ecs::Id& entity, const std::string& image)
     {
-        const asset::AssetReference<asset::Texture> texture = std::format("/engine_assets/textures/{}.sass", image);
-        Application::Get()->GetWorld()->GetComponent<se::ui::components::ImageComponent>(entity)->materialInstance->SetUniform("Texture", 1, &texture);
+        util::SetButtonIcon(entity, std::format("/engine_assets/textures/{}.sass", image));
     }
 
     static void SetVisible(const ecs::Id& entity, const bool visible)
@@ -177,10 +128,11 @@ namespace se::editor::ui
         world->AddComponent<se::ui::components::ImageComponent>(m_Window)->materialInstance =
             std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_title_bar_bg.sass");
 
-        m_ExitButton = CreateTextButton(m_Window, "Exit", 0.f, ToolbarMargin, ToolbarMargin + TextButtonWidth, [this]
+        m_ExitButton = CreateToolbarButton(m_Window, "Exit Button", 0.f, ToolbarMargin, ToolbarMargin + TextButtonWidth, TextButtonInset, [this]
         {
             m_Editor->GetModeManager().RequestExit();
         });
+        util::AddButtonLabel(m_ExitButton, "Exit", 3.f);
         CreateTitle();
         m_TranslateButton = CreateToolbarButton(m_Window, "Translate Button", 0.f, 0.f, IconSize, IconInset, [this]
         {
@@ -237,8 +189,8 @@ namespace se::editor::ui
         auto* world = Application::Get()->GetWorld();
         m_Title = world->CreateEntity(m_Editor->GetEditorScene(), "Toolbar Title");
         auto* text = world->AddComponent<se::ui::components::TextComponent>(m_Title);
-        text->font = "/engine_assets/fonts/CascadiaCode.sass";
-        text->fontSize = ToolbarFontSize;
+        text->font = style::FontPath;
+        text->fontSize = style::FontSize;
         text->wrap = se::ui::text::WrapMode::Crop;
         auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(m_Title);
         rect->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 1.f };
@@ -270,7 +222,7 @@ namespace se::editor::ui
     void ToolbarWindow::CreatePlayerCountBox()
     {
         se::ui::util::ComboBoxParams players = {
-            .fontSize = ToolbarFontSize,
+            .fontSize = style::FontSize,
             .onItemSelected = [editor = m_Editor](const int index) { editor->SetPlayerCount(index + 1); },
             .selectedIndex = m_Editor->GetPlayerCount() - 1,
             .scene = m_Editor->GetEditorScene(),

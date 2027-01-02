@@ -3,6 +3,7 @@
 #include <engine/Application.h>
 #include <engine/ui/components/RectTransformComponent.h>
 
+#include "editor/ui/Style.h"
 #include "engine/asset/shader/ast/MainNode.h"
 #include "engine/ui/components/TextComponent.h"
 
@@ -28,8 +29,8 @@ namespace se::editor::ui::properties
         textRect->anchors = { 0.f, 1.f, 0.f, 0.f };
         auto text = world->AddComponent<TextComponent>(textEntity);
         text->text = std::format("Num child nodes: {}", m_Value->m_Children.size());
-        text->font = "/engine_assets/fonts/CascadiaCode.sass";
-        text->fontSize = 14;
+        text->font = style::FontPath;
+        text->fontSize = style::FontSize;
         world->AddChild(m_Content, textEntity);
     }
 

@@ -1,6 +1,7 @@
 #include "ShaderEditorWindow.h"
 
 #include "editor/Editor.h"
+#include "editor/ui/Style.h"
 #include "engine/Application.h"
 #include "engine/ui/components/CodeEditorComponent.h"
 #include "engine/ui/components/KeyInputComponent.h"
@@ -26,7 +27,7 @@ namespace se::editor::ui
         mouse->receivesScrollEvents = true;
         world->AddComponent<se::ui::components::KeyInputComponent>(m_CodeEditor)->keyMask = input::Key::Unknown;
         auto* codeEditor = world->AddComponent<se::ui::components::CodeEditorComponent>(m_CodeEditor);
-        codeEditor->font = "/engine_assets/fonts/CascadiaCode.sass";
+        codeEditor->font = style::FontPath;
         codeEditor->onSaveRequested.Subscribe([onSave = m_OnSave]() { onSave(); });
         world->AddComponent<se::ui::components::SslHighlightComponent>(m_CodeEditor);
         return m_CodeEditor;

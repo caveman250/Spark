@@ -1,6 +1,7 @@
 #include "GraphShaderEditorWindow.h"
 
 #include "editor/Editor.h"
+#include "editor/ui/Style.h"
 #include "editor/ui/util/ShaderGraphViewUtil.h"
 #include "engine/Application.h"
 #include "engine/asset/shader/graph/ShaderGraphImporter.h"
@@ -32,7 +33,7 @@ namespace se::editor::ui
         auto* mouse = world->AddComponent<se::ui::components::MouseInputComponent>(m_NodeGraph);
         mouse->receivesScrollEvents = true;
         world->AddComponent<se::ui::components::KeyInputComponent>(m_NodeGraph)->keyMask = input::Key::Unknown;
-        world->AddComponent<NodeGraphComponent>(m_NodeGraph)->font = "/engine_assets/fonts/CascadiaCode.sass";
+        world->AddComponent<NodeGraphComponent>(m_NodeGraph)->font = style::FontPath;
         return m_NodeGraph;
     }
 
@@ -457,7 +458,7 @@ namespace se::editor::ui
     {
         const auto* input = Application::Get()->GetWorld()->GetSingletonComponent<input::InputComponent>();
         se::ui::util::ContextMenuParams params = {
-            .fontSize = 14,
+            .fontSize = style::FontSize,
             .mousePos = { input->mouseX, input->mouseY },
             .scene = m_Editor->GetEditorScene()
         };

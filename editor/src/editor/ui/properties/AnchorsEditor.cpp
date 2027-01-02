@@ -3,9 +3,7 @@
 #include "editor/Transactions.h"
 #include "editor/util/RectPlacementUtil.h"
 #include "engine/Application.h"
-#include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
-#include "engine/ui/components/TextComponent.h"
 #include "engine/ui/components/VerticalBoxComponent.h"
 #include "engine/ui/components/WidgetComponent.h"
 #include "platform/IWindow.h"
@@ -116,37 +114,12 @@ namespace se::editor::ui::properties
 
     static void AddSnapButton(const ecs::Id& parent, const ecs::Id& entity)
     {
-        auto* app = Application::Get();
-        auto* world = app->GetWorld();
-        const auto* editor = app->GetEditor();
-
-        const ecs::Id buttonEntity = world->CreateEntity(editor->GetEditorScene(), "Anchors To Corners Button");
-        world->AddComponent<se::ui::components::RectTransformComponent>(buttonEntity);
-        world->AddComponent<se::ui::components::ImageComponent>(buttonEntity);
-        auto* button = world->AddComponent<se::ui::components::ButtonComponent>(buttonEntity);
-        button->image = "/engine_assets/textures/editor_panel_button.sass";
-        button->hoveredImage = "/engine_assets/textures/editor_panel_button_hovered.sass";
-        button->pressedImage = "/engine_assets/textures/editor_button_pressed.sass";
-        button->onReleased.Subscribe([entity](const input::MouseButton mouseButton, bool)
-        {
-            if (mouseButton == input::MouseButton::Left)
-            {
-                SnapAnchorsToCorners(entity);
-            }
+        const ecs::Id button = ui::util::CreateButton({
+            .parent = parent,
+            .name = "Anchors To Corners Button",
+            .onClick = [entity] { SnapAnchorsToCorners(entity); }
         });
-        world->AddChild(parent, buttonEntity);
-
-        const ecs::Id textEntity = world->CreateEntity(editor->GetEditorScene(), "Text");
-        auto* text = world->AddComponent<se::ui::components::TextComponent>(textEntity);
-        text->font = "/engine_assets/fonts/CascadiaCode.sass";
-        text->fontSize = 14;
-        text->text = "Anchors to Corners";
-        text->alignment = se::ui::text::Alignment::Center;
-        auto* textRect = world->AddComponent<se::ui::components::RectTransformComponent>(textEntity);
-        textRect->minY = 4;
-        textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        world->AddComponent<se::ui::components::WidgetComponent>(textEntity);
-        world->AddChild(buttonEntity, textEntity);
+        ui::util::AddButtonLabel(button, "Anchors to Corners", 4.f);
     }
 
     void AnchorsEditor::SetValue(void* value, const reflect::Type*)

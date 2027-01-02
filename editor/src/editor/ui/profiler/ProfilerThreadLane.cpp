@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <initializer_list>
 
+#include "editor/ui/Style.h"
 #include "engine/Application.h"
 #include "engine/render/MaterialInstance.h"
 #include "engine/ui/components/ImageComponent.h"
@@ -45,9 +46,9 @@ namespace se::editor::ui::profiler
         labelTransform->anchors = { 0.f, 0.f, 0.f, 0.f };
         labelTransform->needsLayout = false;
         auto* label = world->AddComponent<se::ui::components::TextComponent>(m_Label);
-        label->font = "/engine_assets/fonts/CascadiaCode.sass";
-        label->fontSize = 14;
-        label->textColour = math::Vec3(1.f);
+        label->font = style::FontPath;
+        label->fontSize = style::FontSize;
+        label->textColour = style::TextColour;
         label->wrap = se::ui::text::WrapMode::Crop;
         world->AddComponent<se::ui::components::WidgetComponent>(m_Label);
         world->AddChild(m_LabelBackground, m_Label);
@@ -314,7 +315,7 @@ namespace se::editor::ui::profiler
             auto* labelWidget = world->GetComponent<se::ui::components::WidgetComponent>(slot.label);
             labelWidget->visibility = se::ui::Visibility::Collapsed;
             auto* eventLabel = world->GetComponent<se::ui::components::TextComponent>(slot.label);
-            eventLabel->font = "/engine_assets/fonts/CascadiaCode.sass";
+            eventLabel->font = style::FontPath;
             eventLabel->fontSize = EventLabelFontSize;
             eventLabel->wrap = se::ui::text::WrapMode::None;
             eventLabel->alignment = se::ui::text::Alignment::Center;

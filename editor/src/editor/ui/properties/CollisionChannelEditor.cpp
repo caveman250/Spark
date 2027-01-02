@@ -5,6 +5,7 @@
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/util/ComboBoxUtil.h"
 #include "editor/Transactions.h"
+#include "editor/ui/Style.h"
 #include "engine/ui/components/TextComponent.h"
 
 namespace se::editor::ui::properties
@@ -24,12 +25,12 @@ namespace se::editor::ui::properties
         auto world = app->GetWorld();
         auto editor = app->GetEditor();
         auto assetManager = asset::AssetManager::Get();
-        auto ariel = assetManager->GetAsset<asset::Font>("/engine_assets/fonts/CascadiaCode.sass");
+        auto ariel = assetManager->GetAsset<asset::Font>(style::FontPath);
 
         const auto& collisionSettings = geo::CollisionSettings::Get();
         se::ui::util::ComboBoxParams comboBoxParams =
         {
-            .fontSize = 14,
+            .fontSize = style::FontSize,
             .options = { },
             .onItemSelected = [this, collisionSettings](int item)
             {

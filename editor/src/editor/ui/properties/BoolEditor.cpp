@@ -1,6 +1,7 @@
 #include "BoolEditor.h"
 
 #include "editor/Transactions.h"
+#include "editor/ui/Style.h"
 #include "engine/Application.h"
 #include "engine/asset/AssetManager.h"
 #include "engine/ui/components/ButtonComponent.h"
@@ -26,7 +27,7 @@ namespace se::editor::ui::properties
         auto world = app->GetWorld();
         auto editor = app->GetEditor();
         auto assetManager = asset::AssetManager::Get();
-        auto ariel = assetManager->GetAsset<asset::Font>("/engine_assets/fonts/CascadiaCode.sass");
+        auto ariel = assetManager->GetAsset<asset::Font>(style::FontPath);
 
         auto bg = world->CreateEntity(editor->GetEditorScene(), "Bool Editor");
         auto bgTransform = world->AddComponent<RectTransformComponent>(bg);

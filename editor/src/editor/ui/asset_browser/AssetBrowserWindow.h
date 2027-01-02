@@ -41,7 +41,7 @@ namespace se::editor::ui::asset_browser
     private:
         void CreateFileContainer();
         void SetViewMode(FileViewMode viewMode);
-        void CreateViewModeButton(ecs::World* world, const ecs::Id& parent);
+        void CreateViewModeButton(const ecs::Id& parent);
         void SetViewModeIcon();
         void RebuildFiles();
         void AddFileWidget(const io::VFSFile& file);

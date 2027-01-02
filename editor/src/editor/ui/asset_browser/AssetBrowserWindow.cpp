@@ -33,12 +33,13 @@
 #include "engine/ui/util/ScrollBoxUtil.h"
 #include "engine/ui/util/TreeViewUtil.h"
 #include "engine/ui/util/WindowUtil.h"
+#include "editor/ui/Style.h"
+#include "editor/ui/util/ButtonUtil.h"
 
 namespace se::editor::ui::asset_browser
 {
     static constexpr float SearchWidth = 220.f;
     static constexpr float SearchMargin = 4.f;
-    static constexpr int SearchFontSize = 14;
     static constexpr float ViewModeButtonWidth = 30.f;
     static constexpr float ViewModeIconSize = 16.f;
 
@@ -126,7 +127,7 @@ namespace se::editor::ui::asset_browser
         pathBarBGImage->materialInstance = std::make_shared<render::MaterialInstance>(bgMaterial);
         world->AddChild(verticalBoxEntity, pathBarBG);
 
-        auto font = assetManager->GetAsset<asset::Font>("/engine_assets/fonts/CascadiaCode.sass");
+        auto font = assetManager->GetAsset<asset::Font>(style::FontPath);
         m_PathBarBox = world->CreateEntity(editor->GetEditorScene(), "Path Bar");
         auto pathBarRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_PathBarBox);
         pathBarRect->anchors = { 0.f, 1.f, 0.f, 1.f };
@@ -137,7 +138,7 @@ namespace se::editor::ui::asset_browser
         horBox->spacing = 5;
         world->AddChild(pathBarBG, m_PathBarBox);
         CreateSearchBar(world, pathBarBG);
-        CreateViewModeButton(world, pathBarBG);
+        CreateViewModeButton(pathBarBG);
 
         m_GridBG = world->CreateEntity(editor->GetEditorScene(), "Grid Box BG");
         auto* gridBGRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_GridBG);
@@ -176,7 +177,7 @@ namespace se::editor::ui::asset_browser
             if (event.state == input::KeyState::Up)
             {
                 se::ui::util::ContextMenuParams params = {
-                    .fontSize = 14,
+                    .fontSize = style::FontSize,
                     .mousePos = { inputComp->mouseX, inputComp->mouseY },
                     .scene = Application::Get()->GetEditor()->GetEditorScene()
                 };
@@ -330,7 +331,7 @@ void main()
 
         RebuildFiles();
 
-        CreatePathBar("/engine_assets/fonts/CascadiaCode.sass");
+        CreatePathBar(style::FontPath);
 
         if (setSelection)
         {
@@ -422,48 +423,29 @@ void main()
 
     void AssetBrowserWindow::SetViewModeIcon()
     {
-        const asset::AssetReference<asset::Texture> icon = m_ViewMode == FileViewMode::Grid
+        util::SetButtonIcon(m_ViewModeIcon, m_ViewMode == FileViewMode::Grid
             ? "/engine_assets/textures/editor_view_list.sass"
-            : "/engine_assets/textures/editor_view_grid.sass";
-        const auto image = Application::Get()->GetWorld()->GetComponent<se::ui::components::ImageComponent>(m_ViewModeIcon);
-        image->materialInstance->SetUniform("Texture", 1, &icon);
+            : "/engine_assets/textures/editor_view_grid.sass");
     }
 
-    void AssetBrowserWindow::CreateViewModeButton(ecs::World* world, const ecs::Id& parent)
+    void AssetBrowserWindow::CreateViewModeButton(const ecs::Id& parent)
     {
-        const auto editor = Application::Get()->GetEditor();
-
-        const auto buttonEntity = world->CreateEntity(editor->GetEditorScene(), "View Mode Button");
-        const auto rect = world->AddComponent<se::ui::components::RectTransformComponent>(buttonEntity);
-        rect->anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        rect->maxX = SearchWidth + SearchMargin * 2.f;
-        rect->minX = rect->maxX + ViewModeButtonWidth;
-        rect->minY = rect->maxY = SearchMargin;
-        world->AddComponent<se::ui::components::ImageComponent>(buttonEntity);
-        const auto button = world->AddComponent<se::ui::components::ButtonComponent>(buttonEntity);
-        button->image = "/engine_assets/textures/editor_panel_button.sass";
-        button->hoveredImage = "/engine_assets/textures/editor_panel_button_hovered.sass";
-        button->pressedImage = "/engine_assets/textures/editor_button_pressed.sass";
-        button->onReleased.Subscribe([this](const input::MouseButton mouseButton, bool)
-        {
-            if (mouseButton == input::MouseButton::Left)
+        const float right = SearchWidth + SearchMargin * 2.f;
+        const ecs::Id button = util::CreateButton({
+            .parent = parent,
+            .name = "View Mode Button",
+            .anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 1.f },
+            .minX = right + ViewModeButtonWidth,
+            .maxX = right,
+            .minY = SearchMargin,
+            .maxY = SearchMargin,
+            .onClick = [this]
             {
                 SetViewMode(m_ViewMode == FileViewMode::Grid ? FileViewMode::List : FileViewMode::Grid);
             }
         });
-        world->AddChild(parent, buttonEntity);
-
-        m_ViewModeIcon = world->CreateEntity(editor->GetEditorScene(), "View Mode Icon");
-        const auto iconRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_ViewModeIcon);
-        iconRect->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.5f, .bottom = 0.5f };
-        iconRect->minX = iconRect->minY = -ViewModeIconSize / 2.f;
-        iconRect->maxX = iconRect->maxY = ViewModeIconSize / 2.f;
-        world->AddComponent<se::ui::components::WidgetComponent>(m_ViewModeIcon);
-        world->AddComponent<se::ui::components::ImageComponent>(m_ViewModeIcon)->materialInstance =
-            std::make_shared<render::MaterialInstance>(
-                asset::AssetManager::Get()->GetAsset<render::Material>("/engine_assets/materials/ui_alpha_texture.sass"));
+        m_ViewModeIcon = util::AddButtonIcon(button, ViewModeIconSize);
         SetViewModeIcon();
-        world->AddChild(buttonEntity, m_ViewModeIcon);
     }
 
     void AssetBrowserWindow::AddFileWidget(const io::VFSFile& file)
@@ -493,9 +475,9 @@ void main()
 
         const auto placeholder = world->CreateEntity(editor->GetEditorScene(), "Asset Search Placeholder");
         const auto placeholderText = world->AddComponent<se::ui::components::TextComponent>(placeholder);
-        placeholderText->font = "/engine_assets/fonts/CascadiaCode.sass";
-        placeholderText->fontSize = SearchFontSize;
-        placeholderText->textColour = { 0.5f };
+        placeholderText->font = style::FontPath;
+        placeholderText->fontSize = style::FontSize;
+        placeholderText->textColour = style::PlaceholderColour;
         placeholderText->text = "Search";
         const auto placeholderRect = world->AddComponent<se::ui::components::RectTransformComponent>(placeholder);
         placeholderRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
@@ -505,7 +487,7 @@ void main()
         world->AddChild(background, placeholder);
         m_SearchPlaceholder = placeholder;
 
-        const auto search = se::ui::util::CreateEditableText(world, "/engine_assets/fonts/CascadiaCode.sass", SearchFontSize, editor->GetEditorScene());
+        const auto search = se::ui::util::CreateEditableText(world, style::FontPath, style::FontSize, editor->GetEditorScene());
         m_SearchText = search.entity;
         search.text->wrap = se::ui::text::WrapMode::Crop;
         search.text->onCancelled.Subscribe([this]()
@@ -570,7 +552,7 @@ void main()
             auto separatorEntity = world->CreateEntity(editor->GetEditorScene(), "Separator");
             auto separatorText = world->AddComponent<se::ui::components::TextComponent>(separatorEntity);
             separatorText->font = font;
-            separatorText->fontSize = 18;
+            separatorText->fontSize = style::FontSizeTitle;
             separatorText->text = "/";
             separatorText->alignment = se::ui::text::Alignment::Center;
             auto separatorRect = world->AddComponent<se::ui::components::RectTransformComponent>(separatorEntity);
@@ -617,7 +599,7 @@ void main()
         const auto labelEntity = world->CreateEntity(editor->GetEditorScene(), "Path Item Text");
         const auto labelText = world->AddComponent<se::ui::components::TextComponent>(labelEntity);
         labelText->font = font;
-        labelText->fontSize = 18;
+        labelText->fontSize = style::FontSizeTitle;
         labelText->text = name;
         labelText->alignment = se::ui::text::Alignment::Center;
         const auto textRect = world->AddComponent<se::ui::components::RectTransformComponent>(labelEntity);

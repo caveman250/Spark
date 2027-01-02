@@ -1,6 +1,7 @@
 #include <editor/ui/properties/util/PropertyUtil.h>
 #include "ClassEditor.h"
 
+#include "editor/ui/Style.h"
 #include "engine/Application.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/WidgetComponent.h"
@@ -62,8 +63,8 @@ namespace se::editor::ui::properties
         {
             auto textEntity = world->CreateEntity(editor->GetEditorScene(), "Text");
             auto text = world->AddComponent<TextComponent>(textEntity);
-            text->font = "/engine_assets/fonts/CascadiaCode.sass";
-            text->fontSize = 14;
+            text->font = style::FontPath;
+            text->fontSize = style::FontSize;
             text->text = "No properties.";
             auto transform = world->AddComponent<RectTransformComponent>(textEntity);
             transform->anchors = { 0.f, 1.f, 0.f, 0.f };

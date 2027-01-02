@@ -12,6 +12,7 @@
 #include "engine/render/Material.h"
 #include "engine/ui/util/EditableTextUtil.h"
 #include "editor/Transactions.h"
+#include "editor/ui/Style.h"
 
 namespace se::editor::ui::properties
 {
@@ -46,15 +47,13 @@ namespace se::editor::ui::properties
     {
         PropertyEditor::ConstructUI(params);
 
-        constexpr int fontSize = 14;
-
         auto* app = Application::Get();
         auto* world = app->GetWorld();
         auto* editor = app->GetEditor();
 
         m_Field = util::CreateField("String Editor", m_Content, params);
 
-        auto editText = se::ui::util::CreateEditableText(world, "/engine_assets/fonts/CascadiaCode.sass", fontSize, editor->GetEditorScene());
+        auto editText = se::ui::util::CreateEditableText(world, style::FontPath, style::FontSize, editor->GetEditorScene());
         m_Label = editText.entity;
         editText.text->text = std::format("{}", *m_Value);
         std::function cb = [this](std::string newVal)

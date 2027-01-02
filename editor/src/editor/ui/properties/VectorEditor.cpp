@@ -10,8 +10,9 @@
 #include "engine/render/Material.h"
 #include "engine/render/MaterialInstance.h"
 #include "engine/ui/components/TextComponent.h"
-#include "engine/ui/components/ButtonComponent.h"
 #include "editor/Transactions.h"
+#include "editor/ui/Style.h"
+#include "editor/ui/util/ButtonUtil.h"
 
 namespace se::editor::ui::properties
 {
@@ -64,11 +65,7 @@ namespace se::editor::ui::properties
 
         auto newButtonEntity = world->CreateEntity(editor->GetEditorScene(), "New Button");
         world->AddComponent<WidgetComponent>(newButtonEntity);
-        auto newButton = world->AddComponent<ButtonComponent>(newButtonEntity);
-        newButton->image = "/engine_assets/textures/editor_plus.sass";
-        newButton->pressedImage = "/engine_assets/textures/editor_plus.sass";
-        newButton->hoveredImage = "/engine_assets/textures/editor_plus.sass";
-        newButton->onReleased.Subscribe([this](input::MouseButton, bool)
+        ui::util::AddIconButton(newButtonEntity, "/engine_assets/textures/editor_plus.sass", [this]
         {
             size_t newIndex = m_VectorType->GetNumContainedElements(m_Value);
             Transactions::Get()->PushAction([vectorType = m_VectorType, value = m_Value]()
@@ -132,8 +129,8 @@ namespace se::editor::ui::properties
             m_EmptyItem = world->CreateEntity(editor->GetEditorScene(), "Title");
             world->AddComponent<WidgetComponent>(m_EmptyItem);
             auto text = world->AddComponent<TextComponent>(m_EmptyItem);
-            text->font = "/engine_assets/fonts/CascadiaCode.sass";
-            text->fontSize = 16;
+            text->font = style::FontPath;
+            text->fontSize = style::FontSizeLarge;
             text->text = "empty.";
             auto textRect = world->AddComponent<RectTransformComponent>(m_EmptyItem);
             textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };

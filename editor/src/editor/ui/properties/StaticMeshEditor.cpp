@@ -3,6 +3,7 @@
 #include <engine/Application.h>
 #include <engine/ui/components/RectTransformComponent.h>
 
+#include "editor/ui/Style.h"
 #include "engine/ui/components/TextComponent.h"
 
 namespace se::editor::ui::properties
@@ -31,8 +32,8 @@ namespace se::editor::ui::properties
             m_Value->indices.size(),
             m_Value->uvs.size(),
             m_Value->normals.size());
-        text->font = "/engine_assets/fonts/CascadiaCode.sass";
-        text->fontSize = 14;
+        text->font = style::FontPath;
+        text->fontSize = style::FontSize;
         world->AddChild(m_Content, textEntity);
     }
 

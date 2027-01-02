@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "editor/ui/Style.h"
 #include "engine/ecs/ecs_fwd.h"
 #include "engine/profiling/Profiler.h"
 #include "engine/ui/Rect.h"
@@ -16,7 +17,7 @@ namespace se::editor::ui::profiler
     {
     public:
         static constexpr float BarHeight = 18.f;
-        static constexpr int EventLabelFontSize = 12;
+        static constexpr int EventLabelFontSize = style::FontSizeSmall;
 
         struct EventWidgetSlot
         {

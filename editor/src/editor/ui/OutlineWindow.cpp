@@ -23,6 +23,7 @@
 #include "engine/ui/util/TreeViewUtil.h"
 #include "engine/ui/util/WindowUtil.h"
 #include "editor/Transactions.h"
+#include "editor/ui/Style.h"
 #include "editor/ui/util/OutlineLayoutUtil.h"
 #include "editor/ui/util/ReparentUtil.h"
 #include "engine/render/MaterialInstance.h"
@@ -803,7 +804,7 @@ namespace se::editor::ui
             if (event.button == input::MouseButton::Right && event.state == input::KeyState::Up)
             {
                 se::ui::util::ContextMenuParams params = {
-                    .fontSize = 14,
+                    .fontSize = style::FontSize,
                     .mousePos = { inputComp->mouseX, inputComp->mouseY },
                     .scene = Application::Get()->GetEditor()->GetEditorScene()
                 };
@@ -954,11 +955,11 @@ namespace se::editor::ui
         treeNode.text->text = name;
         if (isFolder)
         {
-            treeNode.text->textColour = math::Vec3(0.95f, 0.8f, 0.35f);
+            treeNode.text->textColour = style::FolderColour;
         }
         else if (node.isPrefabReference)
         {
-            treeNode.text->textColour = math::Vec3(0.2f, 0.8f, 1.0f);
+            treeNode.text->textColour = style::PrefabColour;
         }
         node.node = treeNode.entity;
         node.textEntity = treeNode.textEntity;

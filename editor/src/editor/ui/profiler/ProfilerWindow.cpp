@@ -7,11 +7,12 @@
 #include <functional>
 
 #include "editor/Editor.h"
+#include "editor/ui/Style.h"
+#include "editor/ui/util/ButtonUtil.h"
 #include "engine/Application.h"
 #include "engine/input/InputComponent.h"
 #include "engine/profiling/CaptureFile.h"
 #include "engine/render/MaterialInstance.h"
-#include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/KeyInputComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
@@ -29,49 +30,23 @@ namespace se::editor::ui::profiler
         constexpr float StatusLineHeight = 22.f;
         constexpr float ToolbarHeight = 32.f;
 
-        ecs::Id CreateButton(ecs::World* world,
-                             const ecs::Id& scene,
-                             const ecs::Id& parent,
+        ecs::Id CreateButton(const ecs::Id& parent,
                              const std::string& text,
                              const float x,
                              const float y,
                              const float width,
                              std::function<void()> onClick)
         {
-            const auto entity = world->CreateEntity(scene, text);
-            auto* transform = world->AddComponent<se::ui::components::RectTransformComponent>(entity);
-            transform->anchors = { 0.f, 0.f, 0.f, 0.f };
-            transform->minX = x;
-            transform->maxX = x + width;
-            transform->minY = y + 3.f;
-            transform->maxY = y + 27.f;
-            world->AddComponent<se::ui::components::WidgetComponent>(entity);
-
-            world->AddComponent<se::ui::components::ImageComponent>(entity);
-            auto* button = world->AddComponent<se::ui::components::ButtonComponent>(entity);
-            button->image = "/engine_assets/textures/editor_panel_button.sass";
-            button->hoveredImage = "/engine_assets/textures/editor_panel_button_hovered.sass";
-            button->pressedImage = "/engine_assets/textures/editor_button_pressed.sass";
-            button->onReleased.Subscribe([onClick = std::move(onClick)](input::MouseButton, bool)
-            {
-                onClick();
+            const ecs::Id entity = ui::util::CreateButton({
+                .parent = parent,
+                .name = text,
+                .minX = x,
+                .maxX = x + width,
+                .minY = y + 3.f,
+                .maxY = y + 27.f,
+                .onClick = std::move(onClick)
             });
-
-            const auto labelEntity = world->CreateEntity(scene, text + " Label");
-            auto* labelTransform = world->AddComponent<se::ui::components::RectTransformComponent>(labelEntity);
-            labelTransform->anchors = { 0.f, 1.f, 0.f, 1.f };
-            labelTransform->needsLayout = true;
-            labelTransform->minY = 6;
-            world->AddComponent<se::ui::components::WidgetComponent>(labelEntity);
-            auto* label = world->AddComponent<se::ui::components::TextComponent>(labelEntity);
-            label->font = "/engine_assets/fonts/CascadiaCode.sass";
-            label->fontSize = 14;
-            label->text = text;
-            label->alignment = se::ui::text::Alignment::Center;
-            label->wrap = se::ui::text::WrapMode::Crop;
-            label->textColour = { 0.8f, 0.8f, 0.8f };
-            world->AddChild(entity, labelEntity);
-            world->AddChild(parent, entity);
+            ui::util::AddButtonLabel(entity, text, 6.f, style::ToolTextColour);
             return entity;
         }
     }
@@ -157,26 +132,26 @@ namespace se::editor::ui::profiler
         statusTransform->maxY = StatusLineHeight;
         world->AddComponent<se::ui::components::WidgetComponent>(m_StatusText);
         auto* status = world->AddComponent<se::ui::components::TextComponent>(m_StatusText);
-        status->font = "/engine_assets/fonts/CascadiaCode.sass";
-        status->fontSize = 14;
+        status->font = style::FontPath;
+        status->fontSize = style::FontSize;
         status->wrap = se::ui::text::WrapMode::Crop;
-        status->textColour = { 0.8f, 0.8f, 0.8f };
+        status->textColour = style::ToolTextColour;
         world->AddChild(contentArea, m_StatusText);
 
-        m_LoadButton = CreateButton(world, scene, contentArea, "Load Profile", 4.f, StatusLineHeight, 132.f, [this]
+        m_LoadButton = CreateButton(contentArea, "Load Profile", 4.f, StatusLineHeight, 132.f, [this]
         {
             RequestFileDialog(NativeFileDialogMode::Open);
         });
-        m_SaveButton = CreateButton(world, scene, contentArea, "Save Profile", 140.f, StatusLineHeight, 132.f, [this]
+        m_SaveButton = CreateButton(contentArea, "Save Profile", 140.f, StatusLineHeight, 132.f, [this]
         {
             RequestFileDialog(NativeFileDialogMode::Save);
         });
 
-        const auto startButton = CreateButton(world, scene, contentArea, "Start Profiling", 276.f, StatusLineHeight, 132.f, [this]
+        const auto startButton = CreateButton(contentArea, "Start Profiling", 276.f, StatusLineHeight, 132.f, [this]
         {
             RequestCapture();
         });
-        const auto stopButton = CreateButton(world, scene, contentArea, "Stop Profiling", 412.f, StatusLineHeight, 132.f, [this]
+        const auto stopButton = CreateButton(contentArea, "Stop Profiling", 412.f, StatusLineHeight, 132.f, [this]
         {
             if (m_FramesUntilCapture)
             {

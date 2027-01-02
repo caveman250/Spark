@@ -2,14 +2,13 @@
 
 #include "editor/Editor.h"
 #include "editor/modes/ParticleEditorMode.h"
+#include "editor/ui/Style.h"
+#include "editor/ui/util/ButtonUtil.h"
 #include "engine/Application.h"
 #include "engine/input/InputComponent.h"
-#include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/EditableTextComponent.h"
-#include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/MouseInputComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
-#include "engine/ui/components/TextComponent.h"
 #include "engine/ui/components/TitleBarComponent.h"
 #include "engine/ui/components/TreeNodeComponent.h"
 #include "engine/ui/components/TreeViewComponent.h"
@@ -63,38 +62,17 @@ namespace se::editor::ui
         treeRect->maxY = 5;
         world->AddChild(scrollBox.scrollViewEntity, m_TreeView);
 
-        const auto addButton = world->CreateEntity(scene, "Add Emitter Button");
-        auto buttonRect = world->AddComponent<se::ui::components::RectTransformComponent>(addButton);
-        buttonRect->anchors = { .left = 0.f, .right = 1.f, .top = 1.f, .bottom = 1.f };
-        buttonRect->minX = 4;
-        buttonRect->maxX = 4;
-        buttonRect->minY = -(AddButtonHeight + 2.f);
-        buttonRect->maxY = -2.f;
-        world->AddComponent<se::ui::components::ImageComponent>(addButton);
-        auto button = world->AddComponent<se::ui::components::ButtonComponent>(addButton);
-        button->image = "/engine_assets/textures/editor_panel_button.sass";
-        button->hoveredImage = "/engine_assets/textures/editor_panel_button_hovered.sass";
-        button->pressedImage = "/engine_assets/textures/editor_button_pressed.sass";
-        button->onReleased.Subscribe([mode = m_Mode](const input::MouseButton mouseButton, bool)
-        {
-            if (mouseButton == input::MouseButton::Left)
-            {
-                mode->AddEmitter();
-            }
+        const ecs::Id addButton = util::CreateButton({
+            .parent = contentArea,
+            .name = "Add Emitter Button",
+            .anchors = { .left = 0.f, .right = 1.f, .top = 1.f, .bottom = 1.f },
+            .minX = 4.f,
+            .maxX = 4.f,
+            .minY = -(AddButtonHeight + 2.f),
+            .maxY = -2.f,
+            .onClick = [mode = m_Mode] { mode->AddEmitter(); }
         });
-        world->AddChild(contentArea, addButton);
-
-        const auto label = world->CreateEntity(scene, "Add Emitter Text");
-        auto text = world->AddComponent<se::ui::components::TextComponent>(label);
-        text->font = "/engine_assets/fonts/CascadiaCode.sass";
-        text->fontSize = 14;
-        text->text = "Add Emitter";
-        text->alignment = se::ui::text::Alignment::Center;
-        auto labelRect = world->AddComponent<se::ui::components::RectTransformComponent>(label);
-        labelRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        labelRect->minY = 4;
-        world->AddComponent<se::ui::components::WidgetComponent>(label);
-        world->AddChild(addButton, label);
+        util::AddButtonLabel(addButton, "Add Emitter", 4.f);
     }
 
     void EmittersWindow::DestroyUI()
@@ -190,7 +168,7 @@ namespace se::editor::ui
     {
         const auto* input = Application::Get()->GetWorld()->GetSingletonComponent<input::InputComponent>();
         se::ui::util::ContextMenuParams params = {
-            .fontSize = 14,
+            .fontSize = style::FontSize,
             .mousePos = { input->mouseX, input->mouseY },
             .scene = m_Editor->GetEditorScene()
         };

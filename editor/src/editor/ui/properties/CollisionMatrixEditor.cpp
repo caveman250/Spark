@@ -6,6 +6,7 @@
 #include "engine/ui/util/ComboBoxUtil.h"
 #include "editor/Transactions.h"
 #include "editor/ui/ProjectSettingsWindow.h"
+#include "editor/ui/Style.h"
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/TextComponent.h"
@@ -27,7 +28,7 @@ namespace se::editor::ui::properties
         auto world = app->GetWorld();
         auto editor = app->GetEditor();
         auto assetManager = asset::AssetManager::Get();
-        auto ariel = assetManager->GetAsset<asset::Font>("/engine_assets/fonts/CascadiaCode.sass");
+        auto ariel = assetManager->GetAsset<asset::Font>(style::FontPath);
 
         auto& collisionSettings = geo::CollisionSettings::Get();
         collisionSettings.matrix.Init(collisionSettings.channels);
@@ -40,8 +41,8 @@ namespace se::editor::ui::properties
         {
             auto label = world->CreateEntity(editor->GetEditorScene(), std::format("Property Title ({})", params.name));
             auto titleText = world->AddComponent<TextComponent>(label);
-            titleText->font = "/engine_assets/fonts/CascadiaCode.sass";
-            titleText->fontSize = 14;
+            titleText->font = style::FontPath;
+            titleText->fontSize = style::FontSize;
             titleText->text = channel.ToStringView();
             titleText->wrap = se::ui::text::WrapMode::Char;
             auto labelTransform = world->AddComponent<RectTransformComponent>(label);
@@ -63,8 +64,8 @@ namespace se::editor::ui::properties
 
             auto label = world->CreateEntity(editor->GetEditorScene(), std::format("Property Title ({})", params.name));
             auto titleText = world->AddComponent<TextComponent>(label);
-            titleText->font = "/engine_assets/fonts/CascadiaCode.sass";
-            titleText->fontSize = 14;
+            titleText->font = style::FontPath;
+            titleText->fontSize = style::FontSize;
             titleText->text = channel.ToStringView();
             titleText->wrap = se::ui::text::WrapMode::Char;
             auto labelTransform = world->AddComponent<RectTransformComponent>(label);

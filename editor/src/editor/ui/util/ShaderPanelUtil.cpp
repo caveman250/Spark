@@ -1,5 +1,7 @@
 #include "ShaderPanelUtil.h"
 
+#include "editor/ui/Style.h"
+#include "editor/ui/util/ButtonUtil.h"
 #include "engine/Application.h"
 #include "engine/asset/AssetManager.h"
 #include "engine/input/InputComponent.h"
@@ -77,7 +79,7 @@ namespace se::editor::ui::util
     {
         const ecs::Id entity = CreateWidget(scene, parent, anchors);
         auto* text = Application::Get()->GetWorld()->AddComponent<TextComponent>(entity);
-        text->font = PanelFontPath;
+        text->font = style::FontPath;
         text->fontSize = fontSize;
         text->wrap = se::ui::text::WrapMode::Crop;
         text->text = label;
@@ -87,24 +89,12 @@ namespace se::editor::ui::util
     ecs::Id AddEditableText(const ecs::Id& scene, const ecs::Id& parent, std::function<void(const std::string&)> onCommitted)
     {
         auto world = Application::Get()->GetWorld();
-        const auto field = se::ui::util::CreateEditableText(world, PanelFontPath, PanelFontSize, scene);
+        const auto field = se::ui::util::CreateEditableText(world, style::FontPath, style::FontSize, scene);
         field.text->wrap = se::ui::text::WrapMode::Crop;
         field.text->onComitted.Subscribe(std::move(onCommitted));
         world->AddComponent<RectTransformComponent>(field.entity)->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
         world->AddChild(parent, field.entity);
         return field.entity;
-    }
-
-    void AddIconButton(const ecs::Id& entity, const char* texture, std::function<void()> onClick)
-    {
-        auto* button = Application::Get()->GetWorld()->AddComponent<ButtonComponent>(entity);
-        button->image = texture;
-        button->hoveredImage = texture;
-        button->pressedImage = texture;
-        button->onReleased.Subscribe([onClick = std::move(onClick)](input::MouseButton, bool)
-        {
-            onClick();
-        });
     }
 
     Section CreateSection(const ecs::Id& scene, const ecs::Id& parent, const std::string& title, std::function<void()> onAdd)

@@ -1,5 +1,6 @@
 #include "ThumbnailCache.h"
 
+#include "editor/ui/Style.h"
 #include "editor/ui/util/ShaderGraphViewUtil.h"
 #include "engine/asset/AssetManager.h"
 #include "engine/asset/binary/Database.h"
@@ -192,7 +193,7 @@ namespace se::editor::thumbnails
         {
             const auto shader = std::static_pointer_cast<asset::GraphShader>(assetManager->GetAsset<asset::Shader>(path));
             se::ui::components::NodeGraphComponent view = {};
-            view.font = "/engine_assets/fonts/CascadiaCode.sass";
+            view.font = ui::style::FontPath;
             ui::util::BuildShaderGraphView(shader->m_Graph, view);
             return render::preview::CreateNodeGraphPreviewScene(view, ThumbnailSize);
         }
@@ -205,7 +206,7 @@ namespace se::editor::thumbnails
                 return std::nullopt;
             }
             se::ui::components::CodeEditorComponent view = {};
-            view.font = "/engine_assets/fonts/CascadiaCode.sass";
+            view.font = ui::style::FontPath;
             se::ui::util::SetCodeText(view, se::ui::util::SanitiseCodeText(io::VFS::Get().ReadText(sourcePath).c_str()));
             se::ui::util::ApplySslHighlight(view, {});
             return render::preview::CreateCodeEditorPreviewScene(view, ThumbnailSize);

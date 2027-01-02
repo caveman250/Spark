@@ -4,9 +4,7 @@
 #include "engine/ecs/components/RootComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/ui/util/RectTransformUtil.h"
-#include "engine/ui/components/ButtonComponent.h"
 #include "engine/ui/components/CollapsingHeaderComponent.h"
-#include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/TextComponent.h"
 #include "engine/ui/components/TitleBarComponent.h"
@@ -19,6 +17,8 @@
 #include "properties/PropertyGroupEditor.h"
 #include "profiler/util/ProfilerWidgetUtil.h"
 #include "editor/Editor.h"
+#include "editor/ui/Style.h"
+#include "editor/ui/util/ButtonUtil.h"
 #include "platform/IWindow.h"
 
 namespace se::editor::ui
@@ -267,12 +267,12 @@ namespace se::editor::ui
             {
                 if (world->IsAlive(*entity))
                 {
-                    AddEntityProperties(*entity, world, "/engine_assets/fonts/CascadiaCode.sass");
+                    AddEntityProperties(*entity, world, style::FontPath);
                 }
             }
             else if (const auto* asset = std::get_if<std::shared_ptr<asset::Asset>>(&m_Target))
             {
-                AddAssetProperties(*asset, world, "/engine_assets/fonts/CascadiaCode.sass");
+                AddAssetProperties(*asset, world, style::FontPath);
             }
             else if (const auto* list = std::get_if<PropertyList>(&m_Target))
             {
@@ -282,8 +282,8 @@ namespace se::editor::ui
             {
                 const auto textEntity = world->CreateEntity(m_Editor->GetEditorScene(), "Text");
                 auto text = world->AddComponent<se::ui::components::TextComponent>(textEntity);
-                text->font = "/engine_assets/fonts/CascadiaCode.sass";
-                text->fontSize = 14;
+                text->font = style::FontPath;
+                text->fontSize = style::FontSize;
                 text->text = "Multiple entities selected";
                 world->AddComponent<se::ui::components::RectTransformComponent>(textEntity);
                 world->AddComponent<se::ui::components::WidgetComponent>(textEntity);
@@ -291,7 +291,7 @@ namespace se::editor::ui
             }
             else if (selectedEntity)
             {
-                AddEntityProperties(selectedEntity, world, "/engine_assets/fonts/CascadiaCode.sass");
+                AddEntityProperties(selectedEntity, world, style::FontPath);
             }
             else if (selectedSingletonComp)
             {
@@ -299,7 +299,7 @@ namespace se::editor::ui
             }
             else if (selectedAsset)
             {
-                AddAssetProperties(selectedAsset, world, "/engine_assets/fonts/CascadiaCode.sass");
+                AddAssetProperties(selectedAsset, world, style::FontPath);
             }
 
             scrollBoxTransform->needsLayout = true;
@@ -326,7 +326,7 @@ namespace se::editor::ui
             auto textEntity = world->CreateEntity(editor->GetEditorScene(), "Text");
             auto text = world->AddComponent<se::ui::components::TextComponent>(textEntity);
             text->font = font;
-            text->fontSize = 18;
+            text->fontSize = style::FontSizeTitle;
             text->text = *entity.name;
             world->AddComponent<se::ui::components::RectTransformComponent>(textEntity);
             world->AddComponent<se::ui::components::WidgetComponent>(textEntity);
@@ -389,41 +389,22 @@ namespace se::editor::ui
     void PropertiesWindow::CreateAddComponentButton(const ecs::Id& entity)
     {
         auto* world = Application::Get()->GetWorld();
-        const auto scene = m_Editor->GetEditorScene();
 
-        m_AddComponentButton = world->CreateEntity(scene, "Add Component Button");
-        auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(m_AddComponentButton);
-        rect->anchors = { .left = 0.f, .right = 1.f, .top = 1.f, .bottom = 1.f };
-        rect->minX = 4;
-        rect->maxX = 4;
-        rect->minY = AddComponentButtonHeight + 2.f;
-        rect->maxY = 2.f;
-        world->AddComponent<se::ui::components::ImageComponent>(m_AddComponentButton);
-        auto* button = world->AddComponent<se::ui::components::ButtonComponent>(m_AddComponentButton);
-        button->image = "/engine_assets/textures/editor_panel_button.sass";
-        button->hoveredImage = "/engine_assets/textures/editor_panel_button_hovered.sass";
-        button->pressedImage = "/engine_assets/textures/editor_button_pressed.sass";
-        button->onReleased.Subscribe([this, entity](input::MouseButton btn, bool)
-        {
-            if (btn == input::MouseButton::Left)
+        m_AddComponentButton = util::CreateButton({
+            .parent = m_ContentArea,
+            .name = "Add Component Button",
+            .anchors = { .left = 0.f, .right = 1.f, .top = 1.f, .bottom = 1.f },
+            .minX = 4.f,
+            .maxX = 4.f,
+            .minY = AddComponentButtonHeight + 2.f,
+            .maxY = 2.f,
+            .onClick = [this, entity]
             {
                 m_ComponentPickerEntity = entity;
                 m_OpenComponentPickerRequested = true;
             }
         });
-        world->AddChild(m_ContentArea, m_AddComponentButton);
-
-        const auto textEntity = world->CreateEntity(scene, "Text");
-        auto* text = world->AddComponent<se::ui::components::TextComponent>(textEntity);
-        text->font = "/engine_assets/fonts/CascadiaCode.sass";
-        text->fontSize = 14;
-        text->text = "Add Component";
-        text->alignment = se::ui::text::Alignment::Center;
-        auto* textRect = world->AddComponent<se::ui::components::RectTransformComponent>(textEntity);
-        textRect->minY = 5;
-        textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        world->AddComponent<se::ui::components::WidgetComponent>(textEntity);
-        world->AddChild(m_AddComponentButton, textEntity);
+        util::AddButtonLabel(m_AddComponentButton, "Add Component", 5.f);
 
         world->GetComponent<se::ui::components::RectTransformComponent>(m_ScrollContainer)->maxY = AddComponentButtonHeight + 4.f;
     }
@@ -521,8 +502,8 @@ namespace se::editor::ui
 
         auto filePathEntity = world->CreateEntity(editor->GetEditorScene(), "File Path");
         auto filePathText = world->AddComponent<se::ui::components::TextComponent>(filePathEntity);
-        filePathText->font = "/engine_assets/fonts/CascadiaCode.sass";
-        filePathText->fontSize = 12;
+        filePathText->font = style::FontPath;
+        filePathText->fontSize = style::FontSizeSmall;
         filePathText->text = path;
         world->AddComponent<se::ui::components::RectTransformComponent>(filePathEntity);
         world->AddComponent<se::ui::components::WidgetComponent>(filePathEntity);
@@ -566,7 +547,7 @@ namespace se::editor::ui
         auto filePathEntity = world->CreateEntity(editor->GetEditorScene(), "File Path");
         auto filePathText = world->AddComponent<se::ui::components::TextComponent>(filePathEntity);
         filePathText->font = font;
-        filePathText->fontSize = 12;
+        filePathText->fontSize = style::FontSizeSmall;
         filePathText->text = asset->m_Path;
         world->AddComponent<se::ui::components::RectTransformComponent>(filePathEntity);
         world->AddComponent<se::ui::components::WidgetComponent>(filePathEntity);

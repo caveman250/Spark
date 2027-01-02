@@ -5,6 +5,7 @@
 #include "spark.h"
 #include "editor/Transactions.h"
 #include "editor/singleton_components/DragDropStateComponent.h"
+#include "editor/ui/Style.h"
 #include "editor/ui/util/SearchPopupUtil.h"
 #include "engine/Application.h"
 #include "engine/asset/font/Font.h"
@@ -95,7 +96,7 @@ namespace se::editor::ui::properties
         auto world = app->GetWorld();
         auto editor = app->GetEditor();
         auto assetManager = asset::AssetManager::Get();
-        auto ariel = assetManager->GetAsset<asset::Font>("/engine_assets/fonts/CascadiaCode.sass");
+        auto ariel = assetManager->GetAsset<asset::Font>(style::FontPath);
 
         m_Root = world->CreateEntity(editor->GetEditorScene(), "Asset Reference Editor");
         auto bgTransform = world->AddComponent<RectTransformComponent>(m_Root);
@@ -131,8 +132,8 @@ namespace se::editor::ui::properties
         m_Label = world->CreateEntity(editor->GetEditorScene(), "Title");
         world->AddComponent<WidgetComponent>(m_Label);
         auto text = world->AddComponent<TextComponent>(m_Label);
-        text->font = "/engine_assets/fonts/CascadiaCode.sass";
-        text->fontSize = 14;
+        text->font = style::FontPath;
+        text->fontSize = style::FontSize;
         text->wrap = se::ui::text::WrapMode::Crop;
         SetupIconAndText(text, iconImage);
         auto textRect = world->AddComponent<RectTransformComponent>(m_Label);
@@ -144,9 +145,9 @@ namespace se::editor::ui::properties
         const auto typeLabel = world->CreateEntity(editor->GetEditorScene(), "Asset Type");
         world->AddComponent<WidgetComponent>(typeLabel);
         auto typeText = world->AddComponent<TextComponent>(typeLabel);
-        typeText->font = "/engine_assets/fonts/CascadiaCode.sass";
-        typeText->fontSize = 12;
-        typeText->textColour = { 0.59f };
+        typeText->font = style::FontPath;
+        typeText->fontSize = style::FontSizeSmall;
+        typeText->textColour = style::SecondaryTextColour;
         typeText->wrap = se::ui::text::WrapMode::Crop;
         typeText->text = util::GetDisplayName(std::string_view(T::GetReflection()->name));
         auto typeRect = world->AddComponent<RectTransformComponent>(typeLabel);
@@ -174,7 +175,7 @@ namespace se::editor::ui::properties
             else if (button == input::MouseButton::Right)
             {
                 se::ui::util::ContextMenuParams params = {
-                    .fontSize = 14,
+                    .fontSize = style::FontSize,
                     .mousePos = { input->mouseX, input->mouseY },
                     .scene = Application::Get()->GetEditor()->GetEditorScene()
                 };

@@ -1,6 +1,7 @@
 #include "SearchPopupUtil.h"
 
 #include "editor/Editor.h"
+#include "editor/ui/Style.h"
 #include "engine/Application.h"
 #include "engine/asset/util/AssetUtil.h"
 #include "engine/string/util/StringUtil.h"
@@ -27,8 +28,6 @@ namespace se::editor::ui
     static constexpr float PickerHeight = 320.f;
     static constexpr float PickerSearchHeight = 22.f;
     static constexpr float PickerBorder = 2.f;
-    static constexpr int PickerFontSize = 14;
-    static constexpr const char* PickerFont = "/engine_assets/fonts/CascadiaCode.sass";
 
     static void AddRow(const SearchPopupUtil& picker, const std::string& label, const std::string& value)
     {
@@ -36,7 +35,7 @@ namespace se::editor::ui
         const auto scene = Application::Get()->GetEditor()->GetEditorScene();
 
         const auto row = world->CreateEntity(scene, "Search Picker Row");
-        world->AddComponent<RectTransformComponent>(row)->minHeight = PickerFontSize + 8.f;
+        world->AddComponent<RectTransformComponent>(row)->minHeight = style::FontSize + 8.f;
         world->AddComponent<WidgetComponent>(row);
         world->AddComponent<MouseInputComponent>(row);
         const auto image = world->AddComponent<ImageComponent>(row);
@@ -47,8 +46,8 @@ namespace se::editor::ui
 
         const auto textEntity = world->CreateEntity(scene, "Label");
         const auto text = world->AddComponent<TextComponent>(textEntity);
-        text->font = PickerFont;
-        text->fontSize = PickerFontSize;
+        text->font = style::FontPath;
+        text->fontSize = style::FontSize;
         text->text = label;
         text->wrap = se::ui::text::WrapMode::Crop;
         const auto textRect = world->AddComponent<RectTransformComponent>(textEntity);
@@ -153,7 +152,7 @@ namespace se::editor::ui
             std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_darkbg.sass");
         world->AddChild(picker.root, searchBackground);
 
-        const auto search = se::ui::util::CreateEditableText(world, PickerFont, PickerFontSize, scene);
+        const auto search = se::ui::util::CreateEditableText(world, style::FontPath, style::FontSize, scene);
         picker.search = search.entity;
         search.text->wrap = se::ui::text::WrapMode::Crop;
         search.text->onCancelled.Subscribe([isOpen = picker.isOpen, root = picker.root]()

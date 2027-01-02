@@ -4,6 +4,8 @@
 
 #include "GraphShaderEditorWindow.h"
 #include "editor/Editor.h"
+#include "editor/ui/Style.h"
+#include "editor/ui/util/ButtonUtil.h"
 #include "engine/Application.h"
 #include "engine/asset/AssetManager.h"
 #include "engine/input/InputComponent.h"
@@ -68,9 +70,9 @@ namespace se::editor::ui
 
     static ecs::Id AddStringField(const ecs::Id& scene, const ecs::Id& parent, std::function<void(const std::string&)> onCommitted)
     {
-        const auto font = asset::AssetManager::Get()->GetAsset<asset::Font>(util::PanelFontPath);
+        const auto font = asset::AssetManager::Get()->GetAsset<asset::Font>(style::FontPath);
         const ecs::Id field = CreateWidget(scene, parent, { .left = properties::PropertyValueAnchor, .right = 1.f, .top = 0.f, .bottom = 0.f });
-        GetRect(field).maxY = font->GetLineHeight(util::PanelFontSize) + 4.f + BorderSize * 2.f + 0.5f;
+        GetRect(field).maxY = font->GetLineHeight(style::FontSize) + 4.f + BorderSize * 2.f + 0.5f;
         SetImage(field, DarkMaterial);
 
         const ecs::Id inner = CreateWidget(scene, field, { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f });
@@ -184,7 +186,7 @@ namespace se::editor::ui
                 }
                 const auto* input = Application::Get()->GetWorld()->GetSingletonComponent<input::InputComponent>();
                 se::ui::util::ContextMenuParams params = {
-                    .fontSize = util::PanelFontSize,
+                    .fontSize = style::FontSize,
                     .minWidth = 200,
                     .mousePos = { input->mouseX, input->mouseY },
                     .scene = m_Editor->GetEditorScene()
@@ -209,7 +211,7 @@ namespace se::editor::ui
         }
         const auto selected = std::ranges::find(types, variable.type);
         se::ui::util::ComboBoxParams comboParams = {
-            .fontSize = util::PanelFontSize,
+            .fontSize = style::FontSize,
             .options = types,
             .onItemSelected = [commitType = std::move(actions.type), types](const int item) { commitType(types[item]); },
             .selectedIndex = static_cast<int>(selected - types.begin()),
