@@ -14,9 +14,9 @@ namespace se::ui::util
     {
         int fontSize = 14;
         int minWidth = 200;
-        float verticalPadding = 0.f;
-        std::string background = "/engine_assets/materials/editor_context_menu.sass";
-        std::string highlight = "/engine_assets/materials/editor_tree_hovered.sass";
+        float padding = 4.f;
+        std::string background = "/engine_assets/materials/editor_popup.sass";
+        std::string highlight = "/engine_assets/materials/editor_popup_item_highlighted.sass";
         math::IntVec2 mousePos = {};
         ecs::Id scene = ecs::InvalidEntity;
         std::vector<std::pair<std::string, std::function<void()>>> options = {};

@@ -6,6 +6,7 @@
 #include "editor/Editor.h"
 #include "editor/ui/Style.h"
 #include "editor/ui/util/ButtonUtil.h"
+#include "editor/ui/util/CheckBoxUtil.h"
 #include "engine/Application.h"
 #include "engine/asset/AssetManager.h"
 #include "engine/input/InputComponent.h"
@@ -55,9 +56,7 @@ namespace se::editor::ui
     using util::SetImage;
 
     static constexpr float BorderSize = 2.f;
-    static constexpr const char* DarkMaterial = "/engine_assets/materials/editor_darkbg.sass";
-    static constexpr const char* CheckedTexture = "/engine_assets/textures/checkbox_checked.sass";
-    static constexpr const char* UncheckedTexture = "/engine_assets/textures/checkbox_unchecked.sass";
+    static constexpr const char* FieldMaterial = "/engine_assets/materials/editor_field.sass";
     static constexpr const char* ContextTexture = "/engine_assets/textures/editor_context.sass";
 
     static ecs::Id AddProperty(const ecs::Id& scene, const ecs::Id& parent, const std::string& title)
@@ -73,12 +72,11 @@ namespace se::editor::ui
         const auto font = asset::AssetManager::Get()->GetAsset<asset::Font>(style::FontPath);
         const ecs::Id field = CreateWidget(scene, parent, { .left = properties::PropertyValueAnchor, .right = 1.f, .top = 0.f, .bottom = 0.f });
         GetRect(field).maxY = font->GetLineHeight(style::FontSize) + 4.f + BorderSize * 2.f + 0.5f;
-        SetImage(field, DarkMaterial);
+        SetImage(field, FieldMaterial);
 
         const ecs::Id inner = CreateWidget(scene, field, { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f });
         auto& innerRect = GetRect(inner);
         innerRect.minX = innerRect.maxX = innerRect.minY = innerRect.maxY = BorderSize;
-        SetImage(inner, DarkMaterial);
 
         const ecs::Id text = util::AddEditableText(scene, inner, std::move(onCommitted));
         auto& textRect = GetRect(text);
@@ -239,7 +237,7 @@ namespace se::editor::ui
             const ecs::Id box = CreateWidget(scene, row, { .left = properties::PropertyValueAnchor, .right = properties::PropertyValueAnchor, .top = 0.f, .bottom = 0.f });
             GetRect(box).maxX = 18.f;
             GetRect(box).maxY = 18.f;
-            AddIconButton(box, toggle.checked ? CheckedTexture : UncheckedTexture, std::move(toggle.toggle));
+            util::CreateCheckBox(box, toggle.checked, std::move(toggle.toggle));
         }
 
         return { element, entity, title, name, value };

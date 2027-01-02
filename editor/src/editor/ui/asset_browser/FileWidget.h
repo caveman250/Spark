@@ -27,6 +27,7 @@ namespace se::editor::ui::asset_browser
         void Update();
     private:
         void UpdateThumbnail();
+        void UpdateSelection();
         static void BeginRename(const ecs::Id& labelEntity, const std::string& fileName);
         static void DoRename(const std::string& newName, const io::VFSFile& file);
         void EndRename(const std::string& newName);
@@ -36,6 +37,7 @@ namespace se::editor::ui::asset_browser
         ecs::Id m_Id = {};
         ecs::Id m_Label = {};
         ecs::Id m_Image = {};
+        bool m_Selected = false;
         std::shared_ptr<asset::Texture> m_Thumbnail = nullptr;
         FileViewMode m_ViewMode = FileViewMode::Grid;
         io::VFSFile m_File = {};

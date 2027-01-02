@@ -19,6 +19,7 @@
 #include "editor/Editor.h"
 #include "editor/ui/Style.h"
 #include "editor/ui/util/ButtonUtil.h"
+#include "editor/ui/util/FloatingWindowUtil.h"
 #include "platform/IWindow.h"
 
 namespace se::editor::ui
@@ -181,6 +182,7 @@ namespace se::editor::ui
 
         if (m_OnClose)
         {
+            util::StyleFloatingWindow(m_Window, titleArea, contentArea);
             for (const ecs::Id& child : world->GetChildren(titleArea))
             {
                 if (auto* text = world->GetComponent<se::ui::components::TextComponent>(child))

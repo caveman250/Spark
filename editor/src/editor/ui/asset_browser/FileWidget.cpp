@@ -65,6 +65,22 @@ namespace se::editor::ui::asset_browser
         });
     }
 
+    static void SetHighlight(se::ui::components::HoverHighlightComponent& highlight, const FileViewMode viewMode, const bool selected)
+    {
+        const bool isList = viewMode == FileViewMode::List;
+        if (selected)
+        {
+            highlight.normal = std::make_shared<render::MaterialInstance>(isList ?
+                "/engine_assets/materials/editor_tree_selected.sass" : "/engine_assets/materials/editor_card_selected.sass");
+            highlight.highlighted = highlight.normal;
+            return;
+        }
+
+        highlight.normal = isList ? nullptr : std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_card.sass");
+        highlight.highlighted = std::make_shared<render::MaterialInstance>(isList ?
+            "/engine_assets/materials/editor_tree_hovered.sass" : "/engine_assets/materials/editor_card_hovered.sass");
+    }
+
     static constexpr float ListRowHeight = 22.f;
     static constexpr float ListIconSize = 18.f;
     static constexpr float ListIconMargin = 4.f;
@@ -94,15 +110,9 @@ namespace se::editor::ui::asset_browser
         rect->minWidth = 100;
         rect->minHeight = isList ? ListRowHeight : 100;
         world->AddComponent<se::ui::components::WidgetComponent>(fileWidget->m_Id);
-        if (isList)
-        {
-            world->AddComponent<se::ui::components::MouseInputComponent>(fileWidget->m_Id);
-            const auto rowImage = world->AddComponent<se::ui::components::ImageComponent>(fileWidget->m_Id);
-            const auto hover = world->AddComponent<se::ui::components::HoverHighlightComponent>(fileWidget->m_Id);
-            hover->normal = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_asset_browser_bg.sass");
-            hover->highlighted = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_tree_hovered.sass");
-            rowImage->materialInstance = hover->normal;
-        }
+        world->AddComponent<se::ui::components::MouseInputComponent>(fileWidget->m_Id);
+        world->AddComponent<se::ui::components::ImageComponent>(fileWidget->m_Id);
+        SetHighlight(*world->AddComponent<se::ui::components::HoverHighlightComponent>(fileWidget->m_Id), viewMode, false);
 
         auto label= se::ui::util::CreateEditableText(world, style::FontPath, style::FontSizeSmall, editor->GetEditorScene());
         fileWidget->m_Label = label.entity;
@@ -185,6 +195,7 @@ namespace se::editor::ui::asset_browser
         else
         {
             imageRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+            imageRect->minY = 4;
             imageRect->maxY = 20;
             imageRect->minAspectRatio = 1.f;
             imageRect->maxAspectRatio = 1.f;
@@ -343,6 +354,7 @@ namespace se::editor::ui::asset_browser
     void FileWidget::Update()
     {
         UpdateThumbnail();
+        UpdateSelection();
 
         if (!m_File.isDirectory)
         {
@@ -371,6 +383,20 @@ namespace se::editor::ui::asset_browser
                 editor->GetAssetBrowserWindow()->SetActiveFolder(editor->GetAssetBrowserWindow()->GetActiveFolder(), false);
             }
         }
+    }
+
+    void FileWidget::UpdateSelection()
+    {
+        auto* app = Application::Get();
+        const auto& selectedAsset = app->GetEditor()->GetSelectedAsset();
+        const bool selected = selectedAsset && selectedAsset->m_Path == m_File.fullPath;
+        if (selected == m_Selected)
+        {
+            return;
+        }
+
+        m_Selected = selected;
+        SetHighlight(*app->GetWorld()->GetComponent<se::ui::components::HoverHighlightComponent>(m_Id), m_ViewMode, selected);
     }
 
     void FileWidget::UpdateThumbnail()

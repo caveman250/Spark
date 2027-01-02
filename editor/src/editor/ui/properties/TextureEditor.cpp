@@ -47,8 +47,7 @@ namespace se::editor::ui::properties
         previewInnerContainerRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
         world->AddComponent<WidgetComponent>(previewInnerContainer);
         auto image = world->AddComponent<ImageComponent>(previewInnerContainer);
-        auto imageMaterial = asset::AssetManager::Get()->GetAsset<render::Material>("/engine_assets/materials/editor_darkbg.sass");
-        image->materialInstance = std::make_shared<render::MaterialInstance>(imageMaterial);
+        image->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_field.sass");
         world->AddChild(previewContainer, previewInnerContainer);
 
         auto preview = world->CreateEntity(editor->GetEditorScene(), "Preview");

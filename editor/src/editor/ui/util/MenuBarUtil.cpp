@@ -23,7 +23,6 @@ namespace se::editor::ui::util
         constexpr float MenuBarHeight = 24.f;
         constexpr float CharacterWidth = 8.f;
         constexpr float TitlePadding = 10.f;
-        constexpr float DropDownPadding = 2.f;
         constexpr auto BackgroundMaterial = "/engine_assets/materials/editor_menu_bg.sass";
 
         std::shared_ptr<render::MaterialInstance> CreateHighlightMaterial()
@@ -55,8 +54,6 @@ namespace se::editor::ui::util
 
             se::ui::util::ContextMenuParams params = {
                 .fontSize = style::FontSize,
-                .verticalPadding = DropDownPadding,
-                .background = BackgroundMaterial,
                 .mousePos = { rect.topLeft.x, rect.topLeft.y + rect.size.y },
                 .scene = *entity.scene,
                 .options = menu->options,

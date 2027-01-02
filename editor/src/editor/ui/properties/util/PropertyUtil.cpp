@@ -46,12 +46,11 @@ namespace se::editor::ui::properties::util
         rootRect->maxY = PropertyRowHeight;
         world->AddComponent<WidgetComponent>(field.root);
         world->AddComponent<ImageComponent>(field.root)->materialInstance =
-            std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_darkbg.sass");
+            std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_field.sass");
         world->AddChild(parent, field.root);
 
         field.inner = world->CreateEntity(scene, "Field");
-        world->AddComponent<ImageComponent>(field.inner)->materialInstance =
-            std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_darkbg.sass");
+        world->AddComponent<WidgetComponent>(field.inner);
         auto* innerRect = world->AddComponent<RectTransformComponent>(field.inner);
         innerRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
         innerRect->minX = innerRect->maxX = innerRect->minY = innerRect->maxY = 1;
@@ -61,23 +60,25 @@ namespace se::editor::ui::properties::util
         {
             const auto strip = world->CreateEntity(scene, "Accent");
             auto* image = world->AddComponent<ImageComponent>(strip);
-            image->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_runtime_flat_color.sass");
-            image->materialInstance->SetUniform("uniform_color", 1, &*params.accent);
+            image->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_field_accent.sass");
+            image->materialInstance->SetUniform("fill_color", 1, &*params.accent);
             auto* stripRect = world->AddComponent<RectTransformComponent>(strip);
             stripRect->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 1.f };
-            stripRect->maxX = 3;
+            stripRect->minX = 3;
+            stripRect->maxX = 6;
+            stripRect->minY = stripRect->maxY = 4;
             world->AddChild(field.root, strip);
         }
 
         return field;
     }
 
-    void SetFieldActive(const PropertyField& field, const bool active)
+    void SetFieldActive(const ecs::Id& field, const bool active)
     {
-        if (auto* image = Application::Get()->GetWorld()->GetComponent<ImageComponent>(field.root))
+        if (auto* image = Application::Get()->GetWorld()->GetComponent<ImageComponent>(field))
         {
             image->materialInstance = std::make_shared<render::MaterialInstance>(active ?
-                "/engine_assets/materials/editor_tree_selected.sass" : "/engine_assets/materials/editor_darkbg.sass");
+                "/engine_assets/materials/editor_field_active.sass" : "/engine_assets/materials/editor_field.sass");
         }
     }
 

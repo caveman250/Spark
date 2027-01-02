@@ -80,7 +80,7 @@ namespace se::ui::util
         tooltipWidget->visibility = se::ui::Visibility::Hidden;
         auto* tooltipImage = world->AddComponent<se::ui::components::ImageComponent>(tooltip.entity);
         tooltipImage->materialInstance = std::make_shared<render::MaterialInstance>(
-            "/engine_assets/materials/editor_darkbg.sass");
+            "/engine_assets/materials/editor_popup.sass");
 
         tooltip.text = world->CreateEntity(scene, "Tooltip Text");
         auto* tooltipTextTransform = world->AddComponent<se::ui::components::RectTransformComponent>(tooltip.text);

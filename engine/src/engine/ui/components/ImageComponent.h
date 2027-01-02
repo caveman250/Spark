@@ -21,6 +21,7 @@ namespace se::ui::components
         render::VertexBufferHandle vertBuffer = {};
         render::IndexBufferHandle indexBuffer = {};
         Rect lastRect = {};
+        float lastContentScale = 0.f;
         std::string lastTexturePath = {};
         const render::MaterialInstance* lastMaterialInstance = nullptr;
     };

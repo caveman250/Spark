@@ -51,7 +51,7 @@ namespace se::editor::ui::properties
         bool m_OpenPickerRequested = false;
         ui::SearchPopupUtil m_Picker = {};
 
-        inline static const math::Vec4 s_DefaultColor = math::Vec4(0.2f, 0.2f, 0.2f, 1.f);
+        inline static const math::Vec4 s_DefaultColor = math::Vec4(0.227f, 0.227f, 0.227f, 1.f);
         inline static const math::Vec4 s_GreenColor = math::Vec4(0.f, 1.f, 0.f, 1.f);
         inline static const math::Vec4 s_RedColor = math::Vec4(1.f, 0.f, 0.f, 1.f);
     };
@@ -104,19 +104,15 @@ namespace se::editor::ui::properties
         bgTransform->maxY = rowHeight;
         world->AddComponent<WidgetComponent>(m_Root);
         auto image = world->AddComponent<ImageComponent>(m_Root);
-        auto material = assetManager->GetAsset<render::Material>("/engine_assets/materials/editor_runtime_flat_color.sass");
-        image->materialInstance = std::make_shared<render::MaterialInstance>(material);
-        image->materialInstance->SetUniform("uniform_color", 1, &s_DefaultColor);
+        image->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_field.sass");
         world->AddChild(m_Content, m_Root);
 
-        auto innerImageEntity = world->CreateEntity(editor->GetEditorScene(), "Border");
-        auto innerImage = world->AddComponent<ImageComponent>(innerImageEntity);
-        auto innerMaterial = asset::AssetManager::Get()->GetAsset<render::Material>("/engine_assets/materials/editor_darkbg.sass");
-        innerImage->materialInstance = std::make_shared<render::MaterialInstance>(innerMaterial);
-        auto innerTransform = world->AddComponent<RectTransformComponent>(innerImageEntity);
+        auto innerEntity = world->CreateEntity(editor->GetEditorScene(), "Border");
+        world->AddComponent<WidgetComponent>(innerEntity);
+        auto innerTransform = world->AddComponent<RectTransformComponent>(innerEntity);
         innerTransform->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
         innerTransform->minX = innerTransform->maxX = innerTransform->minY = innerTransform->maxY = borderSize;
-        world->AddChild(m_Root, innerImageEntity);
+        world->AddChild(m_Root, innerEntity);
 
         m_Icon = world->CreateEntity(editor->GetEditorScene(), "Icon");
         auto iconImage = world->AddComponent<ImageComponent>(m_Icon);
@@ -126,7 +122,7 @@ namespace se::editor::ui::properties
         iconTransform->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 0.f };
         iconTransform->minX = iconTransform->minY = iconOffset;
         iconTransform->maxX = iconTransform->maxY = iconOffset + iconSize;
-        world->AddChild(innerImageEntity, m_Icon);
+        world->AddChild(innerEntity, m_Icon);
 
         m_Label = world->CreateEntity(editor->GetEditorScene(), "Title");
         world->AddComponent<WidgetComponent>(m_Label);
@@ -139,7 +135,7 @@ namespace se::editor::ui::properties
         textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
         textRect->minX = iconSize + borderSize * 3;
         textRect->minY = 3;
-        world->AddChild(innerImageEntity, m_Label);
+        world->AddChild(innerEntity, m_Label);
 
         const auto typeLabel = world->CreateEntity(editor->GetEditorScene(), "Asset Type");
         world->AddComponent<WidgetComponent>(typeLabel);
@@ -153,7 +149,7 @@ namespace se::editor::ui::properties
         typeRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
         typeRect->minX = iconSize + borderSize * 3;
         typeRect->minY = 19;
-        world->AddChild(innerImageEntity, typeLabel);
+        world->AddChild(innerEntity, typeLabel);
 
         if (params.constructTitle && GetTitleMode() == PropertyTitleMode::Inline)
         {
@@ -217,7 +213,7 @@ namespace se::editor::ui::properties
         {
             if (m_IsHighlighted)
             {
-                image->materialInstance->SetUniform("uniform_color", 1, &s_DefaultColor);
+                image->materialInstance->SetUniform("border_color", 1, &s_DefaultColor);
             }
         }
         else
@@ -231,11 +227,11 @@ namespace se::editor::ui::properties
                     m_IsHighlighted = true;
                     if (isValid)
                     {
-                        image->materialInstance->SetUniform("uniform_color", 1, &s_GreenColor);
+                        image->materialInstance->SetUniform("border_color", 1, &s_GreenColor);
                     }
                     else
                     {
-                        image->materialInstance->SetUniform("uniform_color", 1, &s_RedColor);
+                        image->materialInstance->SetUniform("border_color", 1, &s_RedColor);
                     }
                 }
 
@@ -249,7 +245,7 @@ namespace se::editor::ui::properties
             }
             else if (m_IsHighlighted)
             {
-                image->materialInstance->SetUniform("uniform_color", 1, &s_DefaultColor);
+                image->materialInstance->SetUniform("border_color", 1, &s_DefaultColor);
                 m_IsHighlighted = false;
             }
         }

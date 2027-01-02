@@ -3,6 +3,7 @@
 #include "ToolWindow.h"
 #include "engine/ecs/ecs_fwd.h"
 #include "engine/ui/Rect.h"
+#include "editor/ui/util/CheckBoxUtil.h"
 
 namespace se::editor::ui
 {
@@ -31,7 +32,7 @@ namespace se::editor::ui
         bool m_UIVisible = true;
         ecs::Id m_Window = {};
         ecs::Id m_Viewport = {};
-        ecs::Id m_UIVisibleCheckBox = {};
+        util::CheckBox m_UIVisibleCheckBox = {};
         std::vector<ecs::Id> m_ToolbarEntities = {};
         se::ui::Rect m_ViewportRect = {};
         std::function<void(int, int)> m_OnViewportSizeChanged = nullptr;

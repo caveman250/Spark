@@ -54,10 +54,10 @@ namespace se::ui::util
 
         auto verticalBox = world->CreateEntity(params.scene, "Vertical Box");
         auto verticalBoxComp = world->AddComponent<VerticalBoxComponent>(verticalBox);
-        verticalBoxComp->paddingTop = 2 + params.verticalPadding;
-        verticalBoxComp->paddingBottom = params.verticalPadding;
-        verticalBoxComp->paddingLeft = 2;
-        verticalBoxComp->paddingRight = 2;
+        verticalBoxComp->paddingTop = params.padding;
+        verticalBoxComp->paddingBottom = params.padding;
+        verticalBoxComp->paddingLeft = params.padding;
+        verticalBoxComp->paddingRight = params.padding;
         auto verticalBoxTransform = world->AddComponent<RectTransformComponent>(verticalBox);
         verticalBoxTransform->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
         verticalBoxTransform->layer = ContextMenuLayer;
@@ -81,11 +81,9 @@ namespace se::ui::util
             rowRect->minHeight = static_cast<float>(params.fontSize) + 8.f;
             world->AddComponent<WidgetComponent>(rowEntity);
             world->AddComponent<MouseInputComponent>(rowEntity);
-            auto rowImage = world->AddComponent<ImageComponent>(rowEntity);
+            world->AddComponent<ImageComponent>(rowEntity);
             auto hover = world->AddComponent<HoverHighlightComponent>(rowEntity);
-            hover->normal = std::make_shared<render::MaterialInstance>(params.background);
             hover->highlighted = std::make_shared<render::MaterialInstance>(params.highlight);
-            rowImage->materialInstance = hover->normal;
 
             textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
             textRect->minX = 6;
@@ -117,14 +115,12 @@ namespace se::ui::util
             .size = math::IntVec2(window->GetWidth(), window->GetHeight())
         };
         contextMenuTransform->rect = CalculateScreenSpaceRect(*contextMenuTransform, windowRect);
-        auto desiredHeight = DesiredSizeCalculator::GetDesiredSize(params.system,
+        const auto desiredHeight = DesiredSizeCalculator::GetDesiredSize(params.system,
             verticalBox,
             verticalBoxWidget,
             *contextMenuTransform,
             *verticalBoxTransform,
             verticalBoxComp).y;
-        // The desired size counts padding unscaled, while the layout scales it.
-        desiredHeight += static_cast<int>(params.verticalPadding * 2.f * (window->GetContentScale() - 1.f));
 
         if (desiredHeight < 400 * window->GetContentScale())
         {

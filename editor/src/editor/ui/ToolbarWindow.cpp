@@ -39,12 +39,13 @@ namespace se::editor::ui
                                        const float minX,
                                        const float maxX,
                                        const float inset,
-                                       const std::function<void()>& onClick)
+                                       const std::function<void()>& onClick,
+                                       const util::ButtonStyle style = util::ButtonStyle::TitleBar)
     {
         return util::CreateButton({
             .parent = parent,
             .name = name,
-            .style = util::ButtonStyle::TitleBar,
+            .style = style,
             .anchors = { .left = anchor, .right = anchor, .top = 0.f, .bottom = 0.f },
             .minX = minX,
             .maxX = maxX,
@@ -137,11 +138,11 @@ namespace se::editor::ui
         m_TranslateButton = CreateToolbarButton(m_Window, "Translate Button", 0.f, 0.f, IconSize, IconInset, [this]
         {
             m_PendingAction = [this] { m_Editor->GetGizmoManager().SetGizmoType(GizmoType::Translate); };
-        });
+        }, util::ButtonStyle::Icon);
         m_RotateButton = CreateToolbarButton(m_Window, "Rotate Button", 0.f, 0.f, IconSize, IconInset, [this]
         {
             m_PendingAction = [this] { m_Editor->GetGizmoManager().SetGizmoType(GizmoType::Rotate); };
-        });
+        }, util::ButtonStyle::Icon);
         CreatePlayControls();
         if (Application::HasNetworking())
         {

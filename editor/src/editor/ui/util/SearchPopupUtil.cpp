@@ -27,7 +27,7 @@ namespace se::editor::ui
     static constexpr float PickerWidth = 360.f;
     static constexpr float PickerHeight = 320.f;
     static constexpr float PickerSearchHeight = 22.f;
-    static constexpr float PickerBorder = 2.f;
+    static constexpr float PickerBorder = 4.f;
 
     static void AddRow(const SearchPopupUtil& picker, const std::string& label, const std::string& value)
     {
@@ -38,11 +38,9 @@ namespace se::editor::ui
         world->AddComponent<RectTransformComponent>(row)->minHeight = style::FontSize + 8.f;
         world->AddComponent<WidgetComponent>(row);
         world->AddComponent<MouseInputComponent>(row);
-        const auto image = world->AddComponent<ImageComponent>(row);
+        world->AddComponent<ImageComponent>(row);
         const auto hover = world->AddComponent<HoverHighlightComponent>(row);
-        hover->normal = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_context_menu.sass");
-        hover->highlighted = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_tree_hovered.sass");
-        image->materialInstance = hover->normal;
+        hover->highlighted = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_popup_item_highlighted.sass");
 
         const auto textEntity = world->CreateEntity(scene, "Label");
         const auto text = world->AddComponent<TextComponent>(textEntity);
@@ -140,7 +138,7 @@ namespace se::editor::ui
         world->AddComponent<KeyInputComponent>(picker.root)->keyMask = input::Key::Unknown;
         world->AddComponent<ContextMenuComponent>(picker.root)->isOpen = picker.isOpen;
         world->AddComponent<ImageComponent>(picker.root)->materialInstance =
-            std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_context_menu.sass");
+            std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_popup.sass");
 
         const auto searchBackground = world->CreateEntity(scene, "Search Background");
         const auto backgroundRect = world->AddComponent<RectTransformComponent>(searchBackground);
@@ -149,7 +147,7 @@ namespace se::editor::ui
         backgroundRect->maxY = PickerBorder + PickerSearchHeight;
         world->AddComponent<WidgetComponent>(searchBackground);
         world->AddComponent<ImageComponent>(searchBackground)->materialInstance =
-            std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_darkbg.sass");
+            std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_field_active.sass");
         world->AddChild(picker.root, searchBackground);
 
         const auto search = se::ui::util::CreateEditableText(world, style::FontPath, style::FontSize, scene);

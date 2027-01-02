@@ -102,7 +102,6 @@ namespace se::editor::ui::properties
         auto& collisionSettings = geo::CollisionSettings::Get();
         for (auto& tuple : m_CheckBoxes)
         {
-            const ecs::Id& id = std::get<0>(tuple);
             const string::Symbol& channel = std::get<1>(tuple);
             const string::Symbol& otherChannel = std::get<2>(tuple);
             bool& lastValue = std::get<3>(tuple);
@@ -111,25 +110,13 @@ namespace se::editor::ui::properties
 
             if (value != lastValue)
             {
-                const auto& texture = value ? m_CheckedTexture : m_UncheckedTexture;
-                if (auto button = Application::Get()->GetWorld()->GetComponent<ButtonComponent>(id))
-                {
-                    button->image = texture;
-                    button->pressedImage = texture;
-                    button->hoveredImage = texture;
-                }
-
-                if (auto image = Application::Get()->GetWorld()->GetComponent<ImageComponent>(id))
-                {
-                    image->materialInstance->SetUniform("Texture", 1, &texture);
-                }
-
+                ui::util::SetCheckBoxChecked(std::get<0>(tuple), value);
                 lastValue = value;
             }
         }
     }
 
-    ecs::Id CollisionMatrixEditor::CreateCheckBox(const math::Vec2& pos, const math::Vec2& size, const string::Symbol& a, const string::Symbol& b)
+    ui::util::CheckBox CollisionMatrixEditor::CreateCheckBox(const math::Vec2& pos, const math::Vec2& size, const string::Symbol& a, const string::Symbol& b)
     {
         auto* world = Application::Get()->GetWorld();
         auto* editor = Application::Get()->GetEditor();
@@ -145,13 +132,7 @@ namespace se::editor::ui::properties
         world->AddComponent<WidgetComponent>(ret);
         world->AddChild(m_Content, ret);
 
-        ecs::Id border = world->CreateEntity(editor->GetEditorScene(), "Border");
-        auto button = world->AddComponent<ButtonComponent>(border);
-        bool ticked = collisionSettings.matrix.Collides(a, b);
-        button->image = ticked ? m_CheckedTexture : m_UncheckedTexture;
-        button->pressedImage = ticked ? m_CheckedTexture : m_UncheckedTexture;
-        button->hoveredImage = ticked ? m_CheckedTexture : m_UncheckedTexture;
-        button->onReleased.Subscribe([&collisionSettings, a, b](input::MouseButton, bool)
+        return ui::util::CreateCheckBox(ret, collisionSettings.matrix.Collides(a, b), [&collisionSettings, a, b]()
         {
             bool oldVal = collisionSettings.matrix.Collides(a, b);
             bool newVal =  !oldVal;
@@ -164,10 +145,5 @@ namespace se::editor::ui::properties
                 collisionSettings.matrix.SetCollides(a, b, oldVal);
             });
         });
-        auto innerTransform = world->AddComponent<RectTransformComponent>(border);
-        innerTransform->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        world->AddChild(ret, border);
-
-        return border;
     }
 }

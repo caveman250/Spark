@@ -88,9 +88,9 @@ namespace se::ui::util
             world->AddComponent<WidgetComponent>(closeEntity);
             world->AddComponent<ImageComponent>(closeEntity);
             auto* closeButton = world->AddComponent<ButtonComponent>(closeEntity);
-            closeButton->image = "/engine_assets/textures/close_button_idle.sass";
-            closeButton->hoveredImage = "/engine_assets/textures/close_button_hovered.sass";
-            closeButton->pressedImage = "/engine_assets/textures/close_button_pressed.sass";
+            closeButton->material = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_button.sass");
+            closeButton->hoveredMaterial = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_button_hovered.sass");
+            closeButton->pressedMaterial = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_button_pressed.sass");
             closeButton->onReleased.Subscribe([onClose](input::MouseButton button, bool)
             {
                 if (button == input::MouseButton::Left)
@@ -99,6 +99,14 @@ namespace se::ui::util
                 }
             });
             world->AddChild(titleArea, closeEntity);
+
+            const ecs::Id closeIcon = world->CreateEntity(scene, "CloseIcon");
+            auto* iconTransform = world->AddComponent<RectTransformComponent>(closeIcon);
+            iconTransform->anchors = { 0.f, 1.f, 0.f, 1.f };
+            iconTransform->minX = iconTransform->maxX = iconTransform->minY = iconTransform->maxY = 4;
+            world->AddComponent<WidgetComponent>(closeIcon);
+            world->AddComponent<ImageComponent>(closeIcon)->texture = "/engine_assets/textures/editor_close.sass";
+            world->AddChild(closeEntity, closeIcon);
         }
 
         childArea = world->CreateEntity(scene, "Content");

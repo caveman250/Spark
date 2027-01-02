@@ -69,11 +69,22 @@ namespace se::ui::systems
 
                 if (image.materialInstance)
                 {
+                    const bool materialChanged = image.materialInstance.get() != image.lastMaterialInstance;
+                    const float contentScale = window->GetContentScale();
                     if (transform.rect.topLeft != image.lastRect.topLeft ||
-                        image.materialInstance.get() != image.lastMaterialInstance)
+                        materialChanged)
                     {
                         auto floatVec = math::Vec2(transform.rect.topLeft);
                         image.materialInstance->SetUniform("pos", 1, &floatVec);
+                    }
+
+                    if (transform.rect.size != image.lastRect.size ||
+                        contentScale != image.lastContentScale ||
+                        materialChanged)
+                    {
+                        const auto rectSize = math::Vec2(transform.rect.size);
+                        image.materialInstance->SetUniform("rectSize", 1, &rectSize, true);
+                        image.materialInstance->SetUniform("contentScale", 1, &contentScale, true);
                     }
 
                     if (!image.vertBuffer || image.lastRect.size != transform.rect.size)
@@ -84,6 +95,7 @@ namespace se::ui::systems
                     }
 
                     image.lastRect = transform.rect;
+                    image.lastContentScale = contentScale;
                     image.lastMaterialInstance = image.materialInstance.get();
 
                     math::Vec2 windowSize = ecs::IsEditorEntity(entity) ?

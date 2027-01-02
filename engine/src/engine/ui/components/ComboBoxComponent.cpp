@@ -31,15 +31,18 @@ namespace se::ui
                 rectTransform->rect.topLeft = comboBoxRect.rect.topLeft;
                 rectTransform->rect.size.x = comboBoxRect.rect.size.x;
                 rectTransform->rect.size.y = DesiredSizeCalculator::GetDesiredSize(system, entity, *rectTransform, widgetComp).y;
+                rectTransform->layer = layer;
                 childLayer = layer;
             }
             else if (entity == comboBox->expandedEntity)
             {
+                constexpr float expandedGap = 4.f;
                 rectTransform->rect.topLeft = comboBoxRect.rect.topLeft;
+                rectTransform->rect.topLeft.y += comboBoxRect.rect.size.y + static_cast<int>(expandedGap * Application::Get()->GetWindow()->GetContentScale());
                 rectTransform->rect.size.x = comboBoxRect.rect.size.x;
                 rectTransform->rect.size.y = DesiredSizeCalculator::GetDesiredSize(system, entity, *rectTransform, widgetComp).y;
-                rectTransform->layer = -1;
-                childLayer = -1;
+                rectTransform->layer = layer - 1;
+                childLayer = layer - 1;
             }
             else
             {

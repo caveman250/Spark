@@ -65,6 +65,8 @@ namespace se::editor::ui::asset_browser
         std::vector<ecs::Id> m_PathBarItems = {};
         ecs::Id m_SearchText = ecs::InvalidEntity;
         ecs::Id m_SearchPlaceholder = ecs::InvalidEntity;
+        ecs::Id m_SearchBackground = ecs::InvalidEntity;
+        bool m_SearchActive = false;
         std::string m_SearchFilter = {};
         std::string m_ActiveFolder = "/assets";
         std::vector<std::shared_ptr<FileWidget>> m_FileWidgets = {};

@@ -6,6 +6,7 @@
 #include "engine/ecs/Component.h"
 #include "engine/asset/AssetReference.h"
 #include "engine/input/InputComponent.h"
+#include "engine/render/MaterialInstance.h"
 
 namespace se::ui::systems
 {
@@ -31,6 +32,10 @@ namespace se::ui::components
 
         SPARK_MEMBER(Serialized)
         asset::AssetReference<asset::Texture> hoveredImage = {};
+
+        std::shared_ptr<render::MaterialInstance> material = {};
+        std::shared_ptr<render::MaterialInstance> pressedMaterial = {};
+        std::shared_ptr<render::MaterialInstance> hoveredMaterial = {};
 
         SPARK_MEMBER(Serialized)
         ecs::Signal<input::MouseButton> onPressed = {};

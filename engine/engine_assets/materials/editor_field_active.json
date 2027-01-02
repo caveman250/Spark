@@ -1,0 +1,205 @@
+{
+    "structs": [
+        {
+            "Material": {
+                "m_FragShaders": "Array",
+                "m_RenderState": "Object",
+                "m_ShaderSettings": "Object",
+                "m_UniformDefaults": "Object",
+                "m_VertShaders": "Array"
+            }
+        },
+        {
+            "AssetReference<Shader>": {
+                "m_AssetPath": "String"
+            }
+        },
+        {
+            "RenderState": {
+                "depthComp": "String",
+                "dstBlend": "String",
+                "lit": "bool",
+                "srcBlend": "String",
+                "stencilFunc": "String",
+                "stencilReadMask": "Uint32",
+                "stencilWriteMask": "Uint32"
+            }
+        },
+        {
+            "ShaderSettings": {
+                "m_Settings": "Array"
+            }
+        },
+        {
+            "Internal_MapItemString_Object": {
+                "key": "String",
+                "value": "Object"
+            }
+        },
+        {
+            "UniformStorage": {
+                "m_Storage": "Array"
+            }
+        },
+        {
+            "UniformValue<float>": {
+                "value": "Array"
+            }
+        },
+        {
+            "float": {
+                "val": "Float"
+            }
+        },
+        {
+            "UniformValue<Vec4>": {
+                "value": "Array"
+            }
+        },
+        {
+            "Vec4": {
+                "x": "Float",
+                "y": "Float",
+                "z": "Float",
+                "w": "Float"
+            }
+        }
+    ],
+    "root": {
+        "Material": {
+            "m_VertShaders": {
+                "struct": "AssetReference<Shader>",
+                "contents": [
+                    {
+                        "AssetReference<Shader>": {
+                            "m_AssetPath": "/engine_assets/shaders/ui.sass"
+                        }
+                    }
+                ]
+            },
+            "m_FragShaders": {
+                "struct": "AssetReference<Shader>",
+                "contents": [
+                    {
+                        "AssetReference<Shader>": {
+                            "m_AssetPath": "/engine_assets/shaders/rounded_rect.sass"
+                        }
+                    }
+                ]
+            },
+            "m_RenderState": {
+                "RenderState": {
+                    "depthComp": "None",
+                    "srcBlend": "SrcAlpha",
+                    "dstBlend": "OneMinusSrcAlpha",
+                    "stencilWriteMask": 0,
+                    "stencilFunc": "None",
+                    "stencilReadMask": 0,
+                    "lit": false
+                }
+            },
+            "m_ShaderSettings": {
+                "ShaderSettings": {
+                    "m_Settings": {
+                        "struct": "Internal_MapItemString_Object",
+                        "contents": null
+                    }
+                }
+            },
+            "m_UniformDefaults": {
+                "UniformStorage": {
+                    "m_Storage": {
+                        "struct": "Internal_MapItemString_Object",
+                        "contents": [
+                            {
+                                "Internal_MapItemString_Object": {
+                                    "key": "border_color",
+                                    "value": {
+                                        "UniformValue<Vec4>": {
+                                            "value": {
+                                                "struct": "Vec4",
+                                                "contents": [
+                                                    {
+                                                        "Vec4": {
+                                                            "x": 0.5098039215686274,
+                                                            "y": 0.7254901960784313,
+                                                            "z": 1.0,
+                                                            "w": 1.0
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "Internal_MapItemString_Object": {
+                                    "key": "border_width",
+                                    "value": {
+                                        "UniformValue<float>": {
+                                            "value": {
+                                                "struct": "float",
+                                                "contents": [
+                                                    {
+                                                        "float": {
+                                                            "val": 1.0
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "Internal_MapItemString_Object": {
+                                    "key": "corner_radius",
+                                    "value": {
+                                        "UniformValue<Vec4>": {
+                                            "value": {
+                                                "struct": "Vec4",
+                                                "contents": [
+                                                    {
+                                                        "Vec4": {
+                                                            "x": 4.0,
+                                                            "y": 4.0,
+                                                            "z": 4.0,
+                                                            "w": 4.0
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "Internal_MapItemString_Object": {
+                                    "key": "fill_color",
+                                    "value": {
+                                        "UniformValue<Vec4>": {
+                                            "value": {
+                                                "struct": "Vec4",
+                                                "contents": [
+                                                    {
+                                                        "Vec4": {
+                                                            "x": 0.2,
+                                                            "y": 0.2,
+                                                            "z": 0.2,
+                                                            "w": 1.0
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+    }
+}

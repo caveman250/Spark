@@ -12,7 +12,8 @@ namespace se::editor::ui::util
     enum class ButtonStyle
     {
         Panel,
-        TitleBar
+        TitleBar,
+        Icon
     };
 
     struct ButtonParams

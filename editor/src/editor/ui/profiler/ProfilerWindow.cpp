@@ -9,6 +9,7 @@
 #include "editor/Editor.h"
 #include "editor/ui/Style.h"
 #include "editor/ui/util/ButtonUtil.h"
+#include "editor/ui/util/FloatingWindowUtil.h"
 #include "engine/Application.h"
 #include "engine/input/InputComponent.h"
 #include "engine/profiling/CaptureFile.h"
@@ -117,6 +118,7 @@ namespace se::editor::ui::profiler
         else
         {
             windowTransform->anchors = { 0.08f, 0.92f, 0.06f, 0.94f };
+            ui::util::StyleFloatingWindow(window, titleArea, contentArea);
         }
         world->AddChild(m_InputBlocker, window);
 

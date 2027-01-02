@@ -25,11 +25,17 @@ namespace se::editor::ui::util
         world->AddComponent<se::ui::components::WidgetComponent>(entity);
         world->AddComponent<se::ui::components::ImageComponent>(entity);
 
-        const bool panel = params.style == ButtonStyle::Panel;
         auto* button = world->AddComponent<se::ui::components::ButtonComponent>(entity);
-        button->image = panel ? "/engine_assets/textures/editor_panel_button.sass" : "/engine_assets/textures/editor_button.sass";
-        button->hoveredImage = panel ? "/engine_assets/textures/editor_panel_button_hovered.sass" : "/engine_assets/textures/editor_button_hovered.sass";
-        button->pressedImage = "/engine_assets/textures/editor_button_pressed.sass";
+        if (params.style != ButtonStyle::Icon)
+        {
+            const bool panel = params.style == ButtonStyle::Panel;
+            button->material = std::make_shared<render::MaterialInstance>(panel ?
+                "/engine_assets/materials/editor_button.sass" : "/engine_assets/materials/editor_title_bar_button.sass");
+            button->hoveredMaterial = std::make_shared<render::MaterialInstance>(panel ?
+                "/engine_assets/materials/editor_button_hovered.sass" : "/engine_assets/materials/editor_title_bar_button_hovered.sass");
+            button->pressedMaterial = std::make_shared<render::MaterialInstance>(panel ?
+                "/engine_assets/materials/editor_button_pressed.sass" : "/engine_assets/materials/editor_title_bar_button_pressed.sass");
+        }
         button->onReleased.Subscribe([onClick = params.onClick](const input::MouseButton mouseButton, bool)
         {
             if (mouseButton == input::MouseButton::Left)

@@ -3,6 +3,7 @@
 #include "editor/Editor.h"
 #include "editor/ui/Style.h"
 #include "editor/ui/util/ButtonUtil.h"
+#include "editor/ui/util/FloatingWindowUtil.h"
 #include "engine/Application.h"
 #include "engine/ui/components/CodeEditorComponent.h"
 #include "engine/ui/components/ImageComponent.h"
@@ -103,6 +104,7 @@ namespace se::editor::ui
                                                           scene,
                                                           [editor] { editor->ClosePackageLog(); });
         windowTransform->anchors = { 0.15f, 0.85f, 0.15f, 0.85f };
+        util::StyleFloatingWindow(window, titleArea, contentArea);
         world->AddChild(m_InputBlocker, window);
 
         m_Log = world->CreateEntity(scene, "Package Log");

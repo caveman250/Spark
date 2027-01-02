@@ -121,31 +121,19 @@ namespace se::editor::ui
         world->AddComponent<se::ui::components::WidgetComponent>(titleBarTextEntity);
         world->AddChild(titleArea, titleBarTextEntity);
 
-        m_UIVisibleCheckBox = world->CreateEntity(editor->GetEditorScene(), "Border");
-        auto button = world->AddComponent<se::ui::components::ButtonComponent>(m_UIVisibleCheckBox);
-        static asset::AssetReference<asset::Texture> checkedTexture = "/engine_assets/textures/checkbox_checked.sass";
-        static asset::AssetReference<asset::Texture> unCheckedTexture = "/engine_assets/textures/checkbox_unchecked.sass";
-        button->image = m_UIVisible ? checkedTexture : unCheckedTexture;
-        button->pressedImage = m_UIVisible ? checkedTexture : unCheckedTexture;
-        button->hoveredImage = m_UIVisible ? checkedTexture : unCheckedTexture;
-        button->onReleased.Subscribe([this, world](input::MouseButton, bool)
+        m_UIVisibleCheckBox = util::CreateCheckBox(titleArea, m_UIVisible, [this, world]()
         {
             m_UIVisible = !m_UIVisible;
             world->SetUIVisibility(m_UIVisible);
-
-            auto button = world->GetComponent<se::ui::components::ButtonComponent>(m_UIVisibleCheckBox);
-            button->image = m_UIVisible ? checkedTexture : unCheckedTexture;
-            button->pressedImage = m_UIVisible ? checkedTexture : unCheckedTexture;
-            button->hoveredImage = m_UIVisible ? checkedTexture : unCheckedTexture;
+            util::SetCheckBoxChecked(m_UIVisibleCheckBox, m_UIVisible);
         });
-        auto innerTransform = world->AddComponent<se::ui::components::RectTransformComponent>(m_UIVisibleCheckBox);
+        auto innerTransform = world->GetComponent<se::ui::components::RectTransformComponent>(m_UIVisibleCheckBox.entity);
         innerTransform->anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
         innerTransform->minY = 6;
         innerTransform->minX = 24;
         innerTransform->maxY = 24;
         innerTransform->maxX = 6;
-        world->AddChild(titleArea, m_UIVisibleCheckBox);
-        m_ToolbarEntities = { titleBarTextEntity, m_UIVisibleCheckBox };
+        m_ToolbarEntities = { titleBarTextEntity, m_UIVisibleCheckBox.entity };
     }
 
     void ViewportWindow::SetToolbarVisible(const bool visible)

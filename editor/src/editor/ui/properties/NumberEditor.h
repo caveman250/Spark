@@ -223,7 +223,7 @@ namespace se::editor::ui::properties
 
         auto labelRect = world->AddComponent<RectTransformComponent>(m_Label);
         labelRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        labelRect->minX = params.accent ? 5.f : 4.f;
+        labelRect->minX = params.accent ? 8.f : 4.f;
         labelRect->maxX = 2;
         labelRect->minY = PropertyTextOffset - 1.f;
         world->AddChild(m_Field.inner, m_Label);
@@ -237,7 +237,7 @@ namespace se::editor::ui::properties
             if (text->inEditMode != m_FieldActive)
             {
                 m_FieldActive = text->inEditMode;
-                util::SetFieldActive(m_Field, m_FieldActive);
+                util::SetFieldActive(m_Field.root, m_FieldActive);
             }
 
             if constexpr (std::is_floating_point_v<N>)

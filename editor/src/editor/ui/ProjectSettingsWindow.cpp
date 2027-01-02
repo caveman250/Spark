@@ -1,5 +1,6 @@
 #include "ProjectSettingsWindow.h"
 #include "editor/Editor.h"
+#include "editor/ui/util/FloatingWindowUtil.h"
 #include "engine/Application.h"
 #include "engine/project/ProjectSettings.h"
 #include "engine/ecs/components/TransformComponent.h"
@@ -63,6 +64,7 @@ namespace se::editor::ui
                                                 editor->GetEditorScene(),
                                                 [editor] { editor->CloseProjectSettings(); });
         windowTransform->anchors = {0.2f, 0.8f, 0.1f, 0.9f};
+        util::StyleFloatingWindow(m_Window, titleArea, contentArea);
         world->AddChild(m_InputBlocker, m_Window);
 
         auto scrollBox = ::se::ui::util::CreateScrollBox(editor->GetEditorScene());

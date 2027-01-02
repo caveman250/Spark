@@ -53,7 +53,7 @@ namespace se::ui::systems
                     continue;
                 }
 
-                if (!image.materialInstance)
+                if (!image.materialInstance && !button.material)
                 {
                     static auto material = std::make_shared<render::Material>(
                     std::vector{ asset::AssetReference<asset::Shader>("/engine_assets/shaders/ui.sass") },
@@ -99,7 +99,12 @@ namespace se::ui::systems
                 }
 
                 asset::AssetReference<asset::Texture>* desiredTexture = nullptr;
-                if (button.hovered)
+                if (button.material)
+                {
+                    const auto& stateMaterial = button.hovered ? button.hoveredMaterial : button.pressedMaterial;
+                    image.materialInstance = (button.hovered || button.pressed) && stateMaterial ? stateMaterial : button.material;
+                }
+                else if (button.hovered)
                 {
                     desiredTexture = &button.hoveredImage;
                 }
@@ -112,7 +117,7 @@ namespace se::ui::systems
                     desiredTexture = &button.image;
                 }
 
-                if (SPARK_VERIFY(desiredTexture))
+                if (!button.material && SPARK_VERIFY(desiredTexture))
                 {
                     auto* currentTexture = image.materialInstance->GetUniform<asset::AssetReference<asset::Texture>>("Texture");
                     if (*currentTexture != *desiredTexture)

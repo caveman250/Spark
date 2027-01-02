@@ -15,7 +15,7 @@ namespace se::editor::ui::properties::util
     };
 
     PropertyField CreateField(const std::string& name, const ecs::Id& parent, const PropertyEditorParams& params);
-    void SetFieldActive(const PropertyField& field, bool active);
+    void SetFieldActive(const ecs::Id& field, bool active);
 
     PropertyResolver ResolveChild(const PropertyResolver& parent, std::function<void*(void*)> getChild);
     void PushEdit(const PropertyTarget& target, std::function<void(void*)> apply, std::function<void(void*)> undo);

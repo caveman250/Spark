@@ -9,13 +9,14 @@ namespace se::ui::util
 {
     constexpr int padding = 4;
     constexpr int borderSize = 2;
+    constexpr int popupPadding = 4;
 
     static void SetOptionHighlight(HoverHighlightComponent& hover, const bool selected)
     {
-        hover.normal = std::make_shared<render::MaterialInstance>(selected ?
-            "/engine_assets/materials/editor_tree_selected.sass" : "/engine_assets/materials/editor_darkbg.sass");
+        hover.normal = selected ?
+            std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_popup_item_highlighted.sass") : nullptr;
         hover.highlighted = std::make_shared<render::MaterialInstance>(selected ?
-            "/engine_assets/materials/editor_tree_selected.sass" : "/engine_assets/materials/editor_tree_hovered.sass");
+            "/engine_assets/materials/editor_popup_item_highlighted.sass" : "/engine_assets/materials/editor_popup_item_hovered.sass");
     }
 
     void CreateCollapsedEntity(ComboBoxParams& params, NewComboBox& ret, ecs::Id& collapsedText)
@@ -30,15 +31,14 @@ namespace se::ui::util
         bgTransform->minHeight = params.minHeight;
         world->AddComponent<WidgetComponent>(ret.comboBox->collapsedEntity);
         auto image = world->AddComponent<ImageComponent>(ret.comboBox->collapsedEntity);
-        image->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_darkbg.sass");
+        image->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_field.sass");
 
-        auto innerImageEntity = world->CreateEntity(params.scene, "Border");
-        auto innerImage = world->AddComponent<ImageComponent>(innerImageEntity);
-        innerImage->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_darkbg.sass");
-        auto innerTransform = world->AddComponent<RectTransformComponent>(innerImageEntity);
+        auto innerEntity = world->CreateEntity(params.scene, "Border");
+        world->AddComponent<WidgetComponent>(innerEntity);
+        auto innerTransform = world->AddComponent<RectTransformComponent>(innerEntity);
         innerTransform->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
         innerTransform->minX = innerTransform->maxX = innerTransform->minY = innerTransform->maxY = borderSize;
-        world->AddChild(ret.comboBox->collapsedEntity, innerImageEntity);
+        world->AddChild(ret.comboBox->collapsedEntity, innerEntity);
 
         collapsedText = world->CreateEntity(params.scene, "Label");
         auto text = world->AddComponent<TextComponent>(collapsedText);
@@ -50,7 +50,7 @@ namespace se::ui::util
         labelRect->minX = 4;
         labelRect->maxX = 2;
         labelRect->minY = -static_cast<float>(params.fontSize) / 2.f;
-        world->AddChild(innerImageEntity, collapsedText);
+        world->AddChild(innerEntity, collapsedText);
 
         ecs::Id titleIndicator = world->CreateEntity(params.scene, "Collapsing Header Title Indicator");
         auto indicatorRect = world->AddComponent<RectTransformComponent>(titleIndicator);
@@ -77,7 +77,7 @@ namespace se::ui::util
         indicatorImage->materialInstance->SetUniform("Texture",
                                                      1,
                                                      &expanded_indicator_texture);
-        world->AddChild(innerImageEntity, titleIndicator);
+        world->AddChild(innerEntity, titleIndicator);
 
         world->AddChild(ret.id, ret.comboBox->collapsedEntity);
     }
@@ -94,27 +94,25 @@ namespace se::ui::util
         world->AddComponent<WidgetComponent>(ret.comboBox->expandedEntity);
         world->AddComponent<MouseInputComponent>(ret.comboBox->expandedEntity);
         auto image = world->AddComponent<ImageComponent>(ret.comboBox->expandedEntity);
-        auto bgMaterial = assetManager->GetAsset<render::Material>("/engine_assets/materials/editor_darkbg.sass");
-        image->materialInstance = std::make_shared<render::MaterialInstance>(bgMaterial);
+        image->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_popup.sass");
 
-        auto innerImageEntity = world->CreateEntity(params.scene, "Border");
-        auto innerImage = world->AddComponent<ImageComponent>(innerImageEntity);
-        auto innerMaterial = assetManager->GetAsset<render::Material>("/engine_assets/materials/editor_darkbg.sass");
-        innerImage->materialInstance = std::make_shared<render::MaterialInstance>(innerMaterial);
-        auto innerTransform = world->AddComponent<RectTransformComponent>(innerImageEntity);
+        auto innerEntity = world->CreateEntity(params.scene, "Border");
+        world->AddComponent<WidgetComponent>(innerEntity);
+        auto innerTransform = world->AddComponent<RectTransformComponent>(innerEntity);
         innerTransform->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        innerTransform->minX = innerTransform->maxX = innerTransform->minY = innerTransform->maxY = borderSize;
-        world->AddChild(ret.comboBox->expandedEntity, innerImageEntity);
+        innerTransform->minX = innerTransform->maxX = popupPadding;
+        world->AddChild(ret.comboBox->expandedEntity, innerEntity);
 
         auto verticalBoxEntity = world->CreateEntity(params.scene, "Vertical Box");
         auto verticalBoxTransform = world->AddComponent<RectTransformComponent>(verticalBoxEntity);
         verticalBoxTransform->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
         world->AddComponent<WidgetComponent>(verticalBoxEntity);
         auto verticalBox = world->AddComponent<VerticalBoxComponent>(verticalBoxEntity);
-        verticalBox->paddingTop = 0;
+        verticalBox->paddingTop = popupPadding;
+        verticalBox->paddingBottom = popupPadding;
         verticalBox->paddingLeft = 0;
         verticalBox->paddingRight = 0;
-        world->AddChild(innerImageEntity, verticalBoxEntity);
+        world->AddChild(innerEntity, verticalBoxEntity);
 
         std::vector<ecs::Id> rows;
         for (size_t i = 0; i < params.options.size(); ++i)

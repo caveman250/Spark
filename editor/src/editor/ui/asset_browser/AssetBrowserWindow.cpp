@@ -34,6 +34,7 @@
 #include "engine/ui/util/TreeViewUtil.h"
 #include "engine/ui/util/WindowUtil.h"
 #include "editor/ui/Style.h"
+#include "editor/ui/properties/util/PropertyUtil.h"
 #include "editor/ui/util/ButtonUtil.h"
 
 namespace se::editor::ui::asset_browser
@@ -470,7 +471,7 @@ void main()
         backgroundRect->minY = backgroundRect->maxY = SearchMargin;
         world->AddComponent<se::ui::components::WidgetComponent>(background);
         world->AddComponent<se::ui::components::ImageComponent>(background)->materialInstance =
-            std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_darkbg.sass");
+            std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_field.sass");
         world->AddChild(parent, background);
 
         const auto placeholder = world->CreateEntity(editor->GetEditorScene(), "Asset Search Placeholder");
@@ -486,6 +487,7 @@ void main()
         world->AddComponent<se::ui::components::WidgetComponent>(placeholder);
         world->AddChild(background, placeholder);
         m_SearchPlaceholder = placeholder;
+        m_SearchBackground = background;
 
         const auto search = se::ui::util::CreateEditableText(world, style::FontPath, style::FontSize, editor->GetEditorScene());
         m_SearchText = search.entity;
@@ -511,6 +513,12 @@ void main()
 
         world->GetComponent<se::ui::components::TextComponent>(m_SearchPlaceholder)->text =
             filter.empty() && !text->inEditMode ? "Search" : "";
+
+        if (text->inEditMode != m_SearchActive)
+        {
+            m_SearchActive = text->inEditMode;
+            properties::util::SetFieldActive(m_SearchBackground, m_SearchActive);
+        }
 
         if (filter != m_SearchFilter)
         {

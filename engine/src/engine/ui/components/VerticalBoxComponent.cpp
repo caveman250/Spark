@@ -9,7 +9,8 @@ namespace se::ui
                                                      const components::RectTransformComponent& thisRect,
                                                      const components::VerticalBoxComponent* context)
     {
-        math::IntVec2 desiredSize = { 0, static_cast<int>(context->paddingTop + context->paddingBottom) };
+        const float contentScale = Application::Get()->GetWindow()->GetContentScale();
+        math::IntVec2 desiredSize = { 0, static_cast<int>((context->paddingTop + context->paddingBottom) * contentScale) };
         auto dec = ecs::HeirachyQueryDeclaration()
             .WithComponent<components::RectTransformComponent>()
             .WithComponent<const components::WidgetComponent>()
