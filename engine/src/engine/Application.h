@@ -32,6 +32,7 @@ namespace se
         float GetTickInterval() const;
 
         virtual void Init();
+        virtual void RegisterAppComponents() {}
         virtual void CreateInitialSingletonComponents();
         virtual void CreateInitialObservers();
         virtual void Shutdown();

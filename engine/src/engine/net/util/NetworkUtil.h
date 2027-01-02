@@ -56,7 +56,8 @@ namespace se::net::util
 
         static void SendInput(Session* session, ecs::World& world, const FrameRecord& record);
         static void ApplyInput(Session* session, ecs::World& world, PeerId peer, const InputFrame& frame);
-        static std::vector<ecs::Id> GetTree(ecs::World& world, const ecs::Id& root);
+        static std::vector<ecs::Id> GetTree(const ecs::World& world, const ecs::Id& root);
+        static ecs::Id FindNode(const ecs::World& world, const Replica& replica, NodeId node);
 
     private:
         static void AcceptPeers(Session* session);
@@ -74,14 +75,17 @@ namespace se::net::util
         static void SendAck(Session* session, Peer& peer);
         static void SendSingletons(Session* session, const ecs::World& world);
         static bool HandleSingleton(const ecs::World& world, Reader& reader);
-        static std::vector<std::pair<MemberKey, MemberState>> CaptureMembers(ecs::World& world, const ecs::Id& root);
+        static std::vector<std::pair<MemberKey, MemberState>> CaptureMembers(ecs::World& world, const Replica& replica);
+        static bool HandleStructure(Session* session, ecs::World& world, Reader& reader);
+        static bool ApplyStructure(Session* session, ecs::World& world, Replica& replica, Reader& reader);
+        static void InitNodes(ecs::World& world, Replica& replica);
+        static bool HasStructureChanged(ecs::World& world, const Replica& replica);
+        static ReplicaNodes CaptureNodes(ecs::World& world, Replica& replica);
         static void AttachNetworkComponents(ecs::World& world);
         static void UpdateOwnership(Session* session, ecs::World& world);
         static void SendServerState(Session* session, ecs::World& world);
         static void RemoveUnpredicted(Session* session, ecs::World& world);
-        static std::vector<std::byte> Describe(ecs::World& world, const ecs::Id& root);
-        static std::optional<ecs::Id> Create(ecs::World& world, std::span<const std::byte> description);
-        static void QueueSpawn(Peer& peer, uint32_t netId, const Replica& replica, const SpawnKey& key);
+        static void QueueSpawn(const ecs::World& world, Peer& peer, uint32_t netId, const Replica& replica, const SpawnKey& key);
         static void Close(Session* session);
         static void DropStaleReplicas(Session* session, const ecs::World& world);
     };

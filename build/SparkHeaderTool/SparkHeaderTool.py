@@ -173,7 +173,7 @@ def ProcessHeaders():
 
     files_accounted_for = set()
     Widgets.WriteWidgetHeader(widgets, files_accounted_for)
-    Components.WriteComponentsFile(components, files_accounted_for)
+    Components.WriteComponentsFile(components, source_dirs, files_accounted_for)
     Class.WriteClassFiles(finalised_reflected_classes, enum_list, class_heirachy_map, template_instantiations, files_accounted_for)
     Enum.WriteEnumFiles(enum_list, files_accounted_for)
 

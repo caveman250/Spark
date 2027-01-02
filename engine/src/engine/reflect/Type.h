@@ -21,7 +21,7 @@ namespace se::reflect
         std::function<void*(void*, void*)> inplace_copy_constructor;
         std::function<void*(void*, void*)> inplace_move_constructor;
         std::function<void(void*)> destructor;
-        std::function<const std::vector<Type*>&()> get_derived_types;
+        std::function<std::vector<Type*>&()> get_derived_types;
 
         Type(const std::string& name, size_t size, asset::binary::Type binaryType) : name(name), size(size), binaryType(binaryType) {}
         virtual ~Type() {}

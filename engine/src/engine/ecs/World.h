@@ -125,6 +125,7 @@ namespace se::ecs
             bool unlink = false);
         void UnlinkPrefab(const Id& entity);
         const asset::AssetReference<Prefab>& GetPrefabForEntity(const Id& prefab);
+        const PrefabRecord* FindPrefabRecord(const Id& entity) const;
 
 #if SPARK_EDITOR
         void SaveSceneToTemp(const Id& id);

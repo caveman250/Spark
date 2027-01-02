@@ -14,6 +14,7 @@
 #include "engine/ecs/components/ParentComponent.h"
 #include "engine/io/VFS.h"
 #include "engine/ecs/components/RootComponent.h"
+#include "engine/ecs/components/TransformComponent.h"
 #include "engine/reflect/Reflect.h"
 
 namespace se::net::util
@@ -21,7 +22,7 @@ namespace se::net::util
     namespace
     {
         constexpr uint32_t ProtocolMagic = 0x54454e53;
-        constexpr uint32_t ProtocolVersion = 9;
+        constexpr uint32_t ProtocolVersion = 12;
         constexpr size_t MaxQueuedInputs = 1024;
         constexpr uint32_t MaxMessageSize = 4 * 1024 * 1024;
         constexpr size_t MaxBufferedBytes = 16 * 1024 * 1024;
@@ -40,7 +41,8 @@ namespace se::net::util
             Tick,
             Input,
             Ack,
-            Singleton
+            Singleton,
+            Structure
         };
 
         components::NetworkComponent* FindNetworkComponent(ecs::World& world, const ecs::Id& entity)
@@ -62,6 +64,452 @@ namespace se::net::util
         writer.Value(static_cast<uint32_t>(data.size()));
         writer.Bytes(data.data(), data.size());
         return writer.Data();
+    }
+
+    static bool IsSentComponent(const uint64_t component)
+    {
+        return component != ecs::components::RootComponent::GetComponentId().id &&
+               component != ecs::components::ParentComponent::GetComponentId().id &&
+               component != components::NetworkComponent::GetComponentId().id;
+    }
+
+    static void WriteMembers(Writer& writer, ecs::Component* component)
+    {
+        std::vector<std::pair<const char*, std::vector<std::byte>>> members;
+        for (const auto& member : static_cast<reflect::Class*>(component->GetReflectType())->members)
+        {
+            Writer value;
+            if ((member.serialized || member.replicated) && WriteReflected(value, member.type, member.get(component)))
+            {
+                members.emplace_back(member.name, value.Data());
+            }
+        }
+
+        writer.Value(static_cast<uint16_t>(members.size()));
+        for (const auto& [name, data] : members)
+        {
+            writer.String(name);
+            writer.Value(static_cast<uint32_t>(data.size()));
+            writer.Bytes(data.data(), data.size());
+        }
+    }
+
+    static bool ReadMembers(Reader& reader, reflect::Class* type, void* component, const bool keepOwned)
+    {
+        uint16_t count = 0;
+        if (!reader.Value(count))
+        {
+            return false;
+        }
+
+        for (uint16_t i = 0; i < count; ++i)
+        {
+            std::string name;
+            uint32_t size = 0;
+            if (!reader.String(name) || !reader.Value(size) || size > reader.Remaining())
+            {
+                return false;
+            }
+            std::vector<std::byte> data(size);
+            reader.Bytes(data.data(), size);
+
+            const auto* member = type->GetMember(name);
+            if (!member || !(member->serialized || member->replicated))
+            {
+                return false;
+            }
+            if (keepOwned && (member->ownerAuthority || member->predicted))
+            {
+                continue;
+            }
+            Reader value(data);
+            if (!ReadReflected(value, member->type, member->get(component)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static std::vector<ecs::Id> GetSentComponents(const ecs::World& world, const ecs::Id& entity)
+    {
+        auto components = world.GetComponentIds(entity);
+        std::erase_if(components, [](const ecs::Id& component) { return !IsSentComponent(component.id); });
+        return components;
+    }
+
+    static void WriteStructure(const ecs::World& world, Writer& writer, const ReplicaNodes& from, const ReplicaNodes& to)
+    {
+        std::vector<NodeId> added;
+        std::vector<NodeId> moved;
+        std::vector<NodeId> removed;
+        std::vector<std::pair<NodeId, uint64_t>> addedComponents;
+        std::vector<std::pair<NodeId, uint64_t>> removedComponents;
+
+        const std::function<void(NodeId)> add = [&](const NodeId id)
+        {
+            if (from.contains(id) || std::ranges::contains(added, id))
+            {
+                return;
+            }
+            add(to.at(id).parent);
+            added.push_back(id);
+        };
+        for (const auto& [id, node] : to)
+        {
+            add(id);
+            const auto previous = from.find(id);
+            if (previous != from.end() && previous->second.parent != node.parent)
+            {
+                moved.push_back(id);
+            }
+            for (const auto& [component, values] : node.components)
+            {
+                if (previous == from.end() || !previous->second.components.contains(component) ||
+                    previous->second.components.at(component) != values)
+                {
+                    addedComponents.emplace_back(id, component);
+                }
+            }
+        }
+        for (const auto& [id, node] : from)
+        {
+            const auto next = to.find(id);
+            if (next == to.end())
+            {
+                removed.push_back(id);
+                continue;
+            }
+            for (const auto& component : node.components | std::views::keys)
+            {
+                if (!next->second.components.contains(component))
+                {
+                    removedComponents.emplace_back(id, component);
+                }
+            }
+        }
+
+        writer.Value(static_cast<uint32_t>(added.size()));
+        for (const auto id : added)
+        {
+            writer.Value(id);
+            writer.Value(to.at(id).parent);
+            writer.String(*to.at(id).entity.name);
+        }
+        writer.Value(static_cast<uint32_t>(moved.size()));
+        for (const auto id : moved)
+        {
+            writer.Value(id);
+            writer.Value(to.at(id).parent);
+        }
+        writer.Value(static_cast<uint32_t>(removed.size()));
+        for (const auto id : removed)
+        {
+            writer.Value(id);
+        }
+        writer.Value(static_cast<uint32_t>(removedComponents.size()));
+        for (const auto& [id, component] : removedComponents)
+        {
+            writer.Value(id);
+            writer.String(*world.GetName(component));
+        }
+        writer.Value(static_cast<uint32_t>(addedComponents.size()));
+        for (const auto& [id, component] : addedComponents)
+        {
+            const auto& values = to.at(id).components.at(component);
+            writer.Value(id);
+            writer.String(*world.GetName(component));
+            writer.Value(static_cast<uint32_t>(values.size()));
+            writer.Bytes(values.data(), values.size());
+        }
+    }
+
+    ecs::Id NetworkUtil::FindNode(const ecs::World& world, const Replica& replica, const NodeId node)
+    {
+        const auto it = replica.nodes.find(node);
+        return it != replica.nodes.end() && world.IsAlive(it->second.entity) ? it->second.entity : ecs::Id(ecs::InvalidEntity);
+    }
+
+    void NetworkUtil::InitNodes(ecs::World& world, Replica& replica)
+    {
+        replica.nodes = { { 0, { .entity = replica.entity, .parent = 0, .components = {} } } };
+        const auto prefab = replica.prefab.empty() ? nullptr : asset::AssetManager::Get()->GetAsset<ecs::Prefab>(replica.prefab);
+        const auto* record = world.FindPrefabRecord(replica.entity);
+        if (prefab && record && record->entities.size() == prefab->m_Entities.size())
+        {
+            std::unordered_map<uint64_t, NodeId> ids;
+            for (size_t i = 0; i < record->entities.size(); ++i)
+            {
+                ids[prefab->m_Entities[i].entity] = record->entities[i] == replica.entity ? 0 : replica.nextNode++;
+            }
+            for (size_t i = 0; i < record->entities.size(); ++i)
+            {
+                const auto& entity = prefab->m_Entities[i];
+                auto& node = replica.nodes[ids.at(entity.entity)];
+                node.entity = record->entities[i];
+                for (const auto child : entity.children)
+                {
+                    replica.nodes[ids.at(child)].parent = ids.at(entity.entity);
+                }
+                for (const auto* component : entity.components)
+                {
+                    if (const auto id = component->GetStaticComponentId().id; IsSentComponent(id))
+                    {
+                        node.components[id] = {};
+                    }
+                }
+            }
+        }
+        else
+        {
+            replica.prefab.clear();
+        }
+        replica.spawnNodes = replica.nodes;
+    }
+
+    bool NetworkUtil::HasStructureChanged(ecs::World& world, const Replica& replica)
+    {
+        if (GetTree(world, replica.entity).size() != replica.nodes.size())
+        {
+            return true;
+        }
+        return std::ranges::any_of(replica.nodes, [&world, &replica](const auto& entry)
+        {
+            const auto& [id, node] = entry;
+            if (!world.IsAlive(node.entity) || (id != 0 && world.GetParent(node.entity) != replica.nodes.at(node.parent).entity))
+            {
+                return true;
+            }
+            const auto components = GetSentComponents(world, node.entity);
+            return components.size() != node.components.size() ||
+                   !std::ranges::all_of(components, [&node](const ecs::Id& component) { return node.components.contains(component.id); });
+        });
+    }
+
+    ReplicaNodes NetworkUtil::CaptureNodes(ecs::World& world, Replica& replica)
+    {
+        std::unordered_map<ecs::Id, NodeId> ids;
+        for (const auto& [id, node] : replica.nodes)
+        {
+            ids.emplace(node.entity, id);
+        }
+
+        ReplicaNodes nodes;
+        for (const auto& entity : GetTree(world, replica.entity))
+        {
+            const auto [it, added] = ids.try_emplace(entity, replica.nextNode);
+            if (added)
+            {
+                ++replica.nextNode;
+            }
+            const auto id = it->second;
+            auto& node = nodes[id];
+            node.entity = entity;
+            node.parent = id == 0 ? 0 : ids.at(world.GetParent(entity));
+
+            const auto previous = replica.nodes.find(id);
+            for (const auto& component : GetSentComponents(world, entity))
+            {
+                if (previous != replica.nodes.end() && previous->second.components.contains(component.id))
+                {
+                    node.components[component.id] = previous->second.components.at(component.id);
+                    continue;
+                }
+                Writer values;
+                WriteMembers(values, static_cast<ecs::Component*>(world.GetComponent(entity, component)));
+                node.components[component.id] = values.Data();
+            }
+        }
+        return nodes;
+    }
+
+    bool NetworkUtil::HandleStructure(Session* session, ecs::World& world, Reader& reader)
+    {
+        uint32_t netId = 0;
+        if (!reader.Value(netId))
+        {
+            return false;
+        }
+
+        const auto it = session->replicas.find(netId);
+        if (it == session->replicas.end() || !world.IsAlive(it->second.entity))
+        {
+            return true;
+        }
+        if (!ApplyStructure(session, world, it->second, reader))
+        {
+            return false;
+        }
+        UpdateOwnership(session, world);
+        return true;
+    }
+
+    bool NetworkUtil::ApplyStructure(Session* session, ecs::World& world, Replica& replica, Reader& reader)
+    {
+        uint32_t count = 0;
+        if (!reader.Value(count))
+        {
+            return false;
+        }
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            NodeId id = 0;
+            NodeId parentId = 0;
+            std::string name;
+            if (!reader.Value(id) || !reader.Value(parentId) || !reader.String(name) || replica.nodes.contains(id))
+            {
+                return false;
+            }
+            const auto parent = FindNode(world, replica, parentId);
+            if (parent == ecs::InvalidEntity)
+            {
+                continue;
+            }
+
+            const auto claimed = std::ranges::find_if(replica.unclaimed, [&world, &parent, &name](const ecs::Id& entity)
+            {
+                return world.GetParent(entity) == parent && *entity.name == name;
+            });
+            ecs::Id entity;
+            if (claimed != replica.unclaimed.end())
+            {
+                entity = *claimed;
+                replica.unclaimed.erase(claimed);
+            }
+            else
+            {
+                entity = world.CreateEntity(world.GetDefaultScene(), name);
+                world.AddChild(parent, entity);
+            }
+            replica.nodes[id] = { .entity = entity, .parent = parentId, .components = {} };
+        }
+
+        if (!reader.Value(count))
+        {
+            return false;
+        }
+        std::vector<std::pair<ecs::Id, ecs::Id>> moves;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            NodeId id = 0;
+            NodeId parentId = 0;
+            if (!reader.Value(id) || !reader.Value(parentId) || id == 0)
+            {
+                return false;
+            }
+            const auto entity = FindNode(world, replica, id);
+            const auto parent = FindNode(world, replica, parentId);
+            if (entity == ecs::InvalidEntity || parent == ecs::InvalidEntity)
+            {
+                continue;
+            }
+            replica.nodes.at(id).parent = parentId;
+            const auto previous = world.GetParent(entity);
+            if (previous == parent)
+            {
+                continue;
+            }
+            if (previous != ecs::InvalidEntity)
+            {
+                world.RemoveChild(previous, entity);
+            }
+            moves.emplace_back(parent, entity);
+        }
+        for (const auto& [parent, entity] : moves)
+        {
+            world.AddChild(parent, entity);
+        }
+
+        if (!reader.Value(count))
+        {
+            return false;
+        }
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            NodeId id = 0;
+            if (!reader.Value(id) || id == 0)
+            {
+                return false;
+            }
+            if (const auto entity = FindNode(world, replica, id); entity != ecs::InvalidEntity)
+            {
+                world.DestroyEntity(entity);
+            }
+            replica.nodes.erase(id);
+        }
+
+        if (!reader.Value(count))
+        {
+            return false;
+        }
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            NodeId id = 0;
+            std::string name;
+            if (!reader.Value(id) || !reader.String(name))
+            {
+                return false;
+            }
+            const auto type = world.FindComponentType(name);
+            if (!type)
+            {
+                return false;
+            }
+            const auto entity = FindNode(world, replica, id);
+            if (entity != ecs::InvalidEntity && world.HasComponent(entity, type->first))
+            {
+                world.RemoveComponent(entity, type->first);
+            }
+        }
+
+        if (!reader.Value(count))
+        {
+            return false;
+        }
+        const bool local = replica.owner == session->localPeer;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            NodeId id = 0;
+            std::string name;
+            uint32_t size = 0;
+            if (!reader.Value(id) || !reader.String(name) || !reader.Value(size) || size > reader.Remaining())
+            {
+                return false;
+            }
+            std::vector<std::byte> data(size);
+            reader.Bytes(data.data(), size);
+
+            const auto type = world.FindComponentType(name);
+            if (!type)
+            {
+                return false;
+            }
+            const auto entity = FindNode(world, replica, id);
+            if (entity == ecs::InvalidEntity)
+            {
+                continue;
+            }
+            const bool exists = world.HasComponent(entity, type->first);
+            if (exists && replica.predicted)
+            {
+                continue;
+            }
+            void* component = exists ? world.GetComponent(entity, type->first) : world.AddComponent(entity, type->first, type->second);
+            Reader values(data);
+            if (!ReadMembers(values, type->second, component, exists && local))
+            {
+                return false;
+            }
+        }
+
+        world.ProcessAllPending();
+        world.RefreshTransformParents();
+        std::erase_if(session->simulation.entities, [&world](const auto& entry)
+        {
+            const auto& entity = entry.second.entity;
+            return !world.IsAlive(entity) || !world.HasComponent(entity, ecs::components::TransformComponent::GetComponentId());
+        });
+        return true;
     }
 
     void NetworkUtil::DropStaleReplicas(Session* session, const ecs::World& world)
@@ -212,147 +660,19 @@ namespace se::net::util
         return entities;
     }
 
-    std::vector<std::byte> NetworkUtil::Describe(ecs::World& world, const ecs::Id& root)
-    {
-        const auto tree = GetTree(world, root);
-        Writer writer;
-        writer.Value(static_cast<uint16_t>(tree.size()));
-        for (const auto& entity : tree)
-        {
-            const auto parent = std::ranges::find(tree, world.GetParent(entity));
-            writer.Value(static_cast<uint16_t>(parent != tree.end() ? std::distance(tree.begin(), parent) : 0));
-
-            std::vector<std::pair<reflect::Class*, void*>> parts;
-            for (const auto& componentId : world.GetComponentIds(entity))
-            {
-                if (componentId == ecs::components::RootComponent::GetComponentId() ||
-                    componentId == ecs::components::ParentComponent::GetComponentId() ||
-                    componentId == components::NetworkComponent::GetComponentId())
-                {
-                    continue;
-                }
-                auto* component = static_cast<ecs::Component*>(world.GetComponent(entity, componentId));
-                parts.emplace_back(static_cast<reflect::Class*>(component->GetReflectType()), component);
-            }
-
-            writer.Value(static_cast<uint16_t>(parts.size()));
-            for (const auto& [type, component] : parts)
-            {
-                std::vector<std::pair<const char*, std::vector<std::byte>>> members;
-                for (const auto& member : type->members)
-                {
-                    Writer value;
-                    if ((member.serialized || member.replicated) && WriteReflected(value, member.type, member.get(component)))
-                    {
-                        members.emplace_back(member.name, value.Data());
-                    }
-                }
-
-                writer.String(type->name);
-                writer.Value(static_cast<uint16_t>(members.size()));
-                for (const auto& [name, data] : members)
-                {
-                    writer.String(name);
-                    writer.Value(static_cast<uint32_t>(data.size()));
-                    writer.Bytes(data.data(), data.size());
-                }
-            }
-        }
-        return writer.Data();
-    }
-
-    std::optional<ecs::Id> NetworkUtil::Create(ecs::World& world, const std::span<const std::byte> description)
-    {
-        Reader reader(description);
-        uint16_t entityCount = 0;
-        if (!reader.Value(entityCount) || entityCount == 0)
-        {
-            return std::nullopt;
-        }
-
-        std::vector<ecs::Id> tree;
-        const auto fail = [&world, &tree]() -> std::optional<ecs::Id>
-        {
-            for (const auto& entity : tree)
-            {
-                world.DestroyEntity(entity);
-            }
-            return std::nullopt;
-        };
-
-        for (uint16_t i = 0; i < entityCount; ++i)
-        {
-            uint16_t parent = 0;
-            uint16_t componentCount = 0;
-            if (!reader.Value(parent) || (i > 0 && parent >= i) || !reader.Value(componentCount))
-            {
-                return fail();
-            }
-
-            const auto entity = world.CreateEntity(world.GetDefaultScene(), "Replicated Entity");
-            tree.push_back(entity);
-            if (i > 0)
-            {
-                world.AddChild(tree[parent], entity);
-            }
-
-            for (uint16_t j = 0; j < componentCount; ++j)
-            {
-                std::string typeName;
-                uint16_t memberCount = 0;
-                if (!reader.String(typeName) || !reader.Value(memberCount))
-                {
-                    return fail();
-                }
-
-                const auto type = world.FindComponentType(typeName);
-                if (!type)
-                {
-                    return fail();
-                }
-                void* component = world.AddComponent(entity, type->first, type->second);
-
-                for (uint16_t k = 0; k < memberCount; ++k)
-                {
-                    std::string memberName;
-                    uint32_t size = 0;
-                    if (!reader.String(memberName) || !reader.Value(size) || size > reader.Remaining())
-                    {
-                        return fail();
-                    }
-                    std::vector<std::byte> data(size);
-                    reader.Bytes(data.data(), size);
-
-                    const auto* member = type->second->GetMember(memberName);
-                    Reader value(data);
-                    if (!member || !(member->serialized || member->replicated) ||
-                        !ReadReflected(value, member->type, member->get(component)))
-                    {
-                        return fail();
-                    }
-                }
-            }
-        }
-
-        bits::SetFlag(*tree.front().flags, ecs::IdFlags::Replicated);
-        world.ProcessAllPending();
-        world.RefreshTransformParents();
-        return tree.front();
-    }
-
-    void NetworkUtil::QueueSpawn(Peer& peer, const uint32_t netId, const Replica& replica, const SpawnKey& key)
+    void NetworkUtil::QueueSpawn(const ecs::World& world, Peer& peer, const uint32_t netId, const Replica& replica, const SpawnKey& key)
     {
         const bool predictedIt = key.frame != 0 && key.peer == peer.id;
         Writer spawn;
         spawn.Value(netId);
         spawn.Value(replica.owner);
         spawn.String(replica.prefab);
+        spawn.String(*replica.entity.name);
         spawn.Value(predictedIt ? key.frame : uint32_t{ 0 });
         spawn.Value(predictedIt ? key.index : uint16_t{ 0 });
         spawn.Value(predictedIt ? key.system : uint32_t{ 0 });
         spawn.Value(replica.effect);
-        spawn.Value(static_cast<uint32_t>(replica.description.size()));
-        spawn.Bytes(replica.description.data(), replica.description.size());
+        WriteStructure(world, spawn, replica.spawnNodes, replica.nodes);
         QueueMessage(peer, Spawn, spawn.Data());
     }
 
@@ -559,7 +879,7 @@ namespace se::net::util
             // Existing replicas are sent as the other peers last saw them, later changes follow as deltas.
             for (const auto& [netId, replica] : session->replicas)
             {
-                QueueSpawn(peer, netId, replica, {});
+                QueueSpawn(world, peer, netId, replica, {});
 
                 Writer state;
                 state.Value(netId);
@@ -642,6 +962,8 @@ namespace se::net::util
                 return reader.Value(session->simulation.serverTime);
             case Ack:
                 return peer.ready && HandleAck(session, world, reader);
+            case Structure:
+                return peer.ready && HandleStructure(session, world, reader);
             case Singleton:
                 return peer.ready && HandleSingleton(world, reader);
             default:
@@ -654,19 +976,17 @@ namespace se::net::util
         uint32_t netId = 0;
         PeerId owner = ServerPeer;
         std::string path;
+        std::string entityName;
         uint32_t spawnFrame = 0;
         uint16_t spawnIndex = 0;
         uint32_t spawnSystem = 0;
         uint64_t effect = 0;
-        uint32_t descriptionSize = 0;
-        if (!reader.Value(netId) || !reader.Value(owner) || !reader.String(path) || !reader.Value(spawnFrame) ||
-            !reader.Value(spawnIndex) || !reader.Value(spawnSystem) || !reader.Value(effect) || !reader.Value(descriptionSize) || descriptionSize > reader.Remaining() ||
+        if (!reader.Value(netId) || !reader.Value(owner) || !reader.String(path) || !reader.String(entityName) || !reader.Value(spawnFrame) ||
+            !reader.Value(spawnIndex) || !reader.Value(spawnSystem) || !reader.Value(effect) ||
             session->replicas.contains(netId))
         {
             return false;
         }
-        std::vector<std::byte> description(descriptionSize);
-        reader.Bytes(description.data(), descriptionSize);
 
         std::shared_ptr<ecs::Prefab> prefab;
         if (!path.empty())
@@ -710,13 +1030,10 @@ namespace se::net::util
         {
             entity = world.InstantiatePrefab(world.GetDefaultScene(), prefab).GetEntity();
         }
-        else if (const auto created = Create(world, description))
-        {
-            entity = *created;
-        }
         else
         {
-            return false;
+            entity = world.CreateEntity(world.GetDefaultScene(), entityName);
+            bits::SetFlag(*entity.flags, ecs::IdFlags::Replicated);
         }
         world.ProcessAllPending();
         // The server's copy of the prefab is replicated, so the assets differ.
@@ -736,7 +1053,18 @@ namespace se::net::util
         component->ownerPeer = owner;
 
         Replica replica = { .entity = entity, .owner = owner, .prefab = path, .members = {}, .predicted = adopted };
-        session->replicas.emplace(netId, std::move(replica));
+        InitNodes(world, replica);
+        replica.unclaimed = GetTree(world, entity);
+        std::erase_if(replica.unclaimed, [&replica](const ecs::Id& child)
+        {
+            return std::ranges::any_of(replica.nodes | std::views::values, [&child](const ReplicaNode& node) { return node.entity == child; });
+        });
+        auto& added = session->replicas.emplace(netId, std::move(replica)).first->second;
+        if (!ApplyStructure(session, world, added, reader))
+        {
+            return false;
+        }
+        added.unclaimed.clear();
         UpdateOwnership(session, world);
         return true;
     }
@@ -758,31 +1086,31 @@ namespace se::net::util
         }
 
         auto& replica = it->second;
-        const auto tree = GetTree(world, replica.entity);
         const bool local = replica.owner == session->localPeer;
-        std::map<uint16_t, std::pair<std::optional<math::Vec3>, std::optional<math::Vec3>>> transforms;
+        std::map<NodeId, std::pair<std::optional<math::Vec3>, std::optional<math::Vec3>>> transforms;
         for (uint32_t i = 0; i < count; ++i)
         {
-            uint16_t index = 0;
+            NodeId id = 0;
             std::string componentName;
             std::string memberName;
             std::vector<std::byte> data;
             uint32_t size = 0;
-            if (!reader.Value(index) || !reader.String(componentName) || !reader.String(memberName) ||
+            if (!reader.Value(id) || !reader.String(componentName) || !reader.String(memberName) ||
                 !reader.Value(size) || size > reader.Remaining())
             {
                 return false;
             }
             data.resize(size);
             reader.Bytes(data.data(), size);
-            if (index >= tree.size())
+            const auto entity = FindNode(world, replica, id);
+            if (entity == ecs::InvalidEntity)
             {
                 continue;
             }
 
-            for (const auto& componentId : world.GetComponentIds(tree[index]))
+            for (const auto& componentId : world.GetComponentIds(entity))
             {
-                auto* component = static_cast<ecs::Component*>(world.GetComponent(tree[index], componentId));
+                auto* component = static_cast<ecs::Component*>(world.GetComponent(entity, componentId));
                 auto* type = static_cast<reflect::Class*>(component->GetReflectType());
                 if (type->name != componentName)
                 {
@@ -810,7 +1138,7 @@ namespace se::net::util
                     {
                         return false;
                     }
-                    (memberName == "pos" ? transforms[index].first : transforms[index].second) = vector;
+                    (memberName == "pos" ? transforms[id].first : transforms[id].second) = vector;
                     break;
                 }
                 if (!ReadReflected(value, member->type, member->get(component)))
@@ -821,16 +1149,17 @@ namespace se::net::util
             }
         }
 
-        for (const auto& [index, values] : transforms)
+        for (const auto& [id, values] : transforms)
         {
+            const auto entity = FindNode(world, replica, id);
             const auto component = ecs::components::TransformComponent::GetComponentId();
-            if (!world.HasComponent(tree[index], component))
+            if (!world.HasComponent(entity, component))
             {
                 continue;
             }
 
-            auto* transform = static_cast<ecs::components::TransformComponent*>(world.GetComponent(tree[index], component));
-            auto& samples = session->simulation.samples[{ netId, index }];
+            auto* transform = static_cast<ecs::components::TransformComponent*>(world.GetComponent(entity, component));
+            auto& samples = session->simulation.samples[{ netId, id }];
             const double time = session->simulation.serverTime;
             TransformSample sample = samples.empty() ? TransformSample{ time, transform->pos, transform->rot } : samples.back();
             if (samples.empty())
@@ -860,29 +1189,25 @@ namespace se::net::util
         return true;
     }
 
-    std::vector<ecs::Id> NetworkUtil::GetTree(ecs::World& world, const ecs::Id& root)
+    std::vector<ecs::Id> NetworkUtil::GetTree(const ecs::World& world, const ecs::Id& root)
     {
         std::vector<ecs::Id> tree = { root };
         for (size_t i = 0; i < tree.size(); ++i)
         {
-            if (world.HasComponent<ecs::components::ParentComponent>(tree[i]))
-            {
-                const auto& children = world.GetChildren(tree[i]);
-                tree.insert(tree.end(), children.begin(), children.end());
-            }
+            const auto& children = world.GetChildren(tree[i]);
+            tree.insert(tree.end(), children.begin(), children.end());
         }
         return tree;
     }
 
-    std::vector<std::pair<MemberKey, MemberState>> NetworkUtil::CaptureMembers(ecs::World& world, const ecs::Id& root)
+    std::vector<std::pair<MemberKey, MemberState>> NetworkUtil::CaptureMembers(ecs::World& world, const Replica& replica)
     {
         std::vector<std::pair<MemberKey, MemberState>> members;
-        const auto tree = GetTree(world, root);
-        for (size_t index = 0; index < tree.size(); ++index)
+        for (const auto& [id, node] : replica.nodes)
         {
-            for (const auto& componentId : world.GetComponentIds(tree[index]))
+            for (const auto& componentId : world.GetComponentIds(node.entity))
             {
-                auto* component = static_cast<ecs::Component*>(world.GetComponent(tree[index], componentId));
+                auto* component = static_cast<ecs::Component*>(world.GetComponent(node.entity, componentId));
                 const auto* type = static_cast<reflect::Class*>(component->GetReflectType());
                 for (const auto& member : type->members)
                 {
@@ -896,7 +1221,7 @@ namespace se::net::util
                     {
                         continue;
                     }
-                    members.push_back({ { static_cast<uint16_t>(index), type->name, member.name },
+                    members.push_back({ { id, type->name, member.name },
                                         { writer.Data(), member.ownerAuthority, member.predicted } });
                 }
             }
@@ -963,15 +1288,14 @@ namespace se::net::util
                     session->replicas[component->netId].effect = it->second;
                     session->simulation.effectKeys.erase(it);
                 }
-                if (path.empty())
-                {
-                    session->replicas[component->netId].description = Describe(world, entity);
-                }
+                auto& added = session->replicas[component->netId];
+                InitNodes(world, added);
+                added.nodes = CaptureNodes(world, added);
                 for (const auto& peer : session->peers)
                 {
                     if (peer->ready)
                     {
-                        QueueSpawn(*peer, component->netId, session->replicas[component->netId], key);
+                        QueueSpawn(world, *peer, component->netId, added, key);
                     }
                 }
             }
@@ -995,8 +1319,25 @@ namespace se::net::util
                 broadcast(Owner, owner);
             }
 
+            if (HasStructureChanged(world, replica))
+            {
+                auto nodes = CaptureNodes(world, replica);
+                Writer structure;
+                structure.Value(component->netId);
+                WriteStructure(world, structure, replica.nodes, nodes);
+                broadcast(Structure, structure);
+                replica.nodes = std::move(nodes);
+                std::erase_if(replica.members, [&world, &replica](const auto& member)
+                {
+                    const auto& [id, componentName, memberName] = member.first;
+                    const auto node = replica.nodes.find(id);
+                    return node == replica.nodes.end() || std::ranges::none_of(node->second.components | std::views::keys,
+                        [&world, &componentName](const uint64_t type) { return *world.GetName(type) == componentName; });
+                });
+            }
+
             std::vector<std::pair<MemberKey, MemberState>> changed;
-            for (auto& [key, state] : CaptureMembers(world, entity))
+            for (auto& [key, state] : CaptureMembers(world, replica))
             {
                 const auto previous = replica.members.find(key);
                 if (previous == replica.members.end() || previous->second.data != state.data)
@@ -1176,10 +1517,9 @@ namespace se::net::util
                 continue;
             }
 
-            const auto tree = GetTree(world, replica.entity);
-            for (size_t index = 0; index < tree.size(); ++index)
+            for (const auto& [id, node] : replica.nodes)
             {
-                const auto inputs = record.inputs.find(tree[index].id);
+                const auto inputs = record.inputs.find(node.entity.id);
                 if (inputs == record.inputs.end())
                 {
                     continue;
@@ -1188,7 +1528,7 @@ namespace se::net::util
                 for (const auto& [name, data] : inputs->second)
                 {
                     body.Value(netId);
-                    body.Value(static_cast<uint16_t>(index));
+                    body.Value(id);
                     body.String(name.first);
                     body.String(name.second);
                     body.Value(static_cast<uint32_t>(data.size()));
@@ -1201,7 +1541,6 @@ namespace se::net::util
         Writer message;
         message.Value(record.frame);
         message.Value(record.deltaTime);
-        message.Value(record.viewTime);
         message.Value(count);
         message.Bytes(body.Data().data(), body.Data().size());
         QueueMessage(*session->peers.front(), Input, message.Data());
@@ -1211,8 +1550,8 @@ namespace se::net::util
     {
         InputFrame frame;
         uint32_t count = 0;
-        if (!reader.Value(frame.frame) || !reader.Value(frame.deltaTime) || !reader.Value(frame.viewTime) || !reader.Value(count) ||
-            count > reader.Remaining() || !std::isfinite(frame.viewTime) || !std::isfinite(frame.deltaTime) || frame.deltaTime < 0.f || frame.deltaTime > 0.25f)
+        if (!reader.Value(frame.frame) || !reader.Value(frame.deltaTime) || !reader.Value(count) ||
+            count > reader.Remaining() || !std::isfinite(frame.deltaTime) || frame.deltaTime < 0.f || frame.deltaTime > 0.25f)
         {
             return false;
         }
@@ -1221,7 +1560,7 @@ namespace se::net::util
         {
             InputValue value;
             uint32_t size = 0;
-            if (!reader.Value(value.netId) || !reader.Value(value.index) || !reader.String(value.name.first) ||
+            if (!reader.Value(value.netId) || !reader.Value(value.node) || !reader.String(value.name.first) ||
                 !reader.String(value.name.second) || !reader.Value(size) || size > reader.Remaining())
             {
                 return false;
@@ -1249,15 +1588,15 @@ namespace se::net::util
                 continue;
             }
 
-            const auto tree = GetTree(world, replica->second.entity);
-            if (value.index >= tree.size())
+            const auto entity = FindNode(world, replica->second, value.node);
+            if (entity == ecs::InvalidEntity)
             {
                 continue;
             }
 
-            for (const auto& componentId : world.GetComponentIds(tree[value.index]))
+            for (const auto& componentId : world.GetComponentIds(entity))
             {
-                auto* component = static_cast<ecs::Component*>(world.GetComponent(tree[value.index], componentId));
+                auto* component = static_cast<ecs::Component*>(world.GetComponent(entity, componentId));
                 auto* type = static_cast<reflect::Class*>(component->GetReflectType());
                 if (type->name != value.name.first)
                 {
@@ -1332,10 +1671,10 @@ namespace se::net::util
         for (uint32_t i = 0; i < count; ++i)
         {
             uint32_t netId = 0;
-            uint16_t index = 0;
+            NodeId id = 0;
             MemberName name;
             uint32_t size = 0;
-            if (!reader.Value(netId) || !reader.Value(index) || !reader.String(name.first) || !reader.String(name.second) ||
+            if (!reader.Value(netId) || !reader.Value(id) || !reader.String(name.first) || !reader.String(name.second) ||
                 !reader.Value(size) || size > reader.Remaining())
             {
                 return false;
@@ -1349,10 +1688,9 @@ namespace se::net::util
                 continue;
             }
 
-            const auto tree = GetTree(world, replica->second.entity);
-            if (index < tree.size())
+            if (const auto entity = FindNode(world, replica->second, id); entity != ecs::InvalidEntity)
             {
-                states[tree[index].id][name] = std::move(data);
+                states[entity.id][name] = std::move(data);
             }
         }
 

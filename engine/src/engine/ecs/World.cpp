@@ -631,8 +631,12 @@ namespace se::ecs
     {
         SPARK_PROFILE_FUNCTION();
         ProcessAllPending();
+        SPARK_PROFILE_BEGIN_BLOCK("Update");
         RunSystems(m_EngineSystems, m_EngineSystemGroups.update, [](System& system) { system.Update(); });
+        SPARK_PROFILE_END_BLOCK;
+        SPARK_PROFILE_BEGIN_BLOCK("LateUpdate");
         RunSystems(m_EngineSystems, m_EngineSystemGroups.lateUpdate, [](System& system) { system.LateUpdate(); });
+        SPARK_PROFILE_END_BLOCK;
         RunPendingSignals();
 
 #if SPARK_EDITOR
@@ -1064,6 +1068,11 @@ namespace se::ecs
         if (hasRoot)
         {
             m_SceneRecords.at(scene).prefabs.push_back({ prefab.m_Path, ret.entity });
+            auto& entities = m_SceneRecords.at(scene).prefabs.back().entities;
+            for (const auto& prefabEntity : prefab.m_Entities)
+            {
+                entities.push_back(idRemap.at(prefabEntity.entity));
+            }
         }
 
         if (unlink)
@@ -1081,6 +1090,19 @@ namespace se::ecs
                                 bool unlink)
     {
         return InstantiatePrefab(scene, *prefab.get(), pos, rot, scale, unlink);
+    }
+
+    const PrefabRecord* World::FindPrefabRecord(const Id& entity) const
+    {
+        for (const auto& scene : m_SceneRecords | std::views::values)
+        {
+            const auto it = std::ranges::find_if(scene.prefabs, [&entity](const PrefabRecord& record) { return record.entity == entity; });
+            if (it != scene.prefabs.end())
+            {
+                return &*it;
+            }
+        }
+        return nullptr;
     }
 
     void World::UnlinkPrefab(const Id& entity)
@@ -1715,6 +1737,10 @@ namespace se::ecs
         if (!HasComponent<components::ParentComponent>(entity))
         {
             AddComponent<components::ParentComponent>(entity);
+        }
+        else if (const auto changes = m_PendingComponentChanges.find(entity); changes != m_PendingComponentChanges.end())
+        {
+            std::erase(changes->second.removed, components::ParentComponent::GetComponentId());
         }
 
         if (!HasComponent<components::RootComponent>(entity) && GetParent(entity) == InvalidEntity)

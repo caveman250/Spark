@@ -23,11 +23,13 @@ namespace se::ecs::systems
 
     void RootTransformSystem::OnFixedUpdate(const QueryResults& results)
     {
+        SPARK_PROFILE_BEGIN_BLOCK("RootTransformSystem::OnFixedUpdate");
         OnUpdate(results);
     }
 
     void RootTransformSystem::OnSimulate(const QueryResults& results)
     {
+        SPARK_PROFILE_BEGIN_BLOCK("RootTransformSystem::OnSimulate");
         OnUpdate(results);
     }
 

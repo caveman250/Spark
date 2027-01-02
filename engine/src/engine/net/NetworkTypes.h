@@ -63,7 +63,7 @@ namespace se::net
         std::set<uint32_t> syncedReplicas;
     };
 
-    using MemberKey = std::tuple<uint16_t, std::string, std::string>;
+    using MemberKey = std::tuple<NodeId, std::string, std::string>;
 
     struct MemberState
     {
@@ -72,13 +72,25 @@ namespace se::net
         bool predicted = false;
     };
 
+    struct ReplicaNode
+    {
+        ecs::Id entity;
+        NodeId parent = 0;
+        std::map<uint64_t, std::vector<std::byte>> components;
+    };
+
+    using ReplicaNodes = std::map<NodeId, ReplicaNode>;
+
     struct Replica
     {
         ecs::Id entity;
         PeerId owner = ServerPeer;
         std::string prefab;
-        std::vector<std::byte> description;
         std::map<MemberKey, MemberState> members;
+        ReplicaNodes nodes;
+        ReplicaNodes spawnNodes;
+        NodeId nextNode = 1;
+        std::vector<ecs::Id> unclaimed;
         bool predicted = false;
         SpawnKey spawnKey = {};
         uint64_t effect = 0;

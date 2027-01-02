@@ -11,6 +11,7 @@ namespace se::ecs
     {
         asset::AssetReference<Prefab> prefab;
         Id entity;
+        std::vector<Id> entities = {};
     };
     struct SceneRecord
     {

@@ -58,12 +58,6 @@ namespace se::net::util
                                 const math::Vec3& pos,
                                 const math::Vec3& forward);
 
-        static std::optional<bool> TestRewound(const Session* session,
-                                               const ecs::Id& a,
-                                               const geo::OBB& obbA,
-                                               const ecs::Id& b,
-                                               const geo::OBB& obbB);
-
         static void Simulate(ecs::World& world);
         static void Restore(ecs::World& world);
         static void BeginTick(ecs::World& world, float deltaTime);
@@ -76,6 +70,5 @@ namespace se::net::util
     private:
         static void Track(Session* session, const ecs::SystemUpdateData& updateData, const ecs::Id& entity);
         static void Interpolate(ecs::World& world, float deltaTime);
-        static void RecordColliders(ecs::World& world);
     };
 }

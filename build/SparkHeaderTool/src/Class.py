@@ -1,4 +1,5 @@
 import os
+from src import Components
 import sys
 from dataclasses import dataclass
 from enum import Enum
@@ -591,7 +592,7 @@ def DefineAbstractClassBegin(classobj, derived_types):
             s_Reflection->inplace_copy_constructor = nullptr;
             s_Reflection->inplace_move_constructor = nullptr;
             s_Reflection->destructor = nullptr;
-            s_Reflection->get_derived_types = []() -> const std::vector<se::reflect::Type*>& {{
+            s_Reflection->get_derived_types = []() -> std::vector<se::reflect::Type*>& {{
                 static std::vector<se::reflect::Type*> types = {{ 
                     {derived_types} 
                 }};
@@ -651,7 +652,7 @@ def DefineClassBeginCommon(class_name, is_pod, is_copyable, derived_types):
             s_Reflection->has_default_constructor = std::is_default_constructible<{class_name}>::value; 
             CreateDefaultConstructorMethods<{class_name}>(s_Reflection);
             {copy_constructors}
-            s_Reflection->get_derived_types = []() -> const std::vector<se::reflect::Type*>&  {{
+            s_Reflection->get_derived_types = []() -> std::vector<se::reflect::Type*>&  {{
                 static std::vector<se::reflect::Type*> types = {{ {derived_types} }};
                 return types;
             }};
@@ -903,7 +904,14 @@ def GetClass(class_name, classes, enum_list):
 
     return None
 
-def CreateClassInstantiationFiles(source_dirs, enum_list, classes, template_instantiations, files_accounted_for):
+def GetModuleName(class_obj):
+    return class_obj.project_src_dir.split('/')[-4]
+
+def IsExternalDerivedClass(derived, base):
+    module = GetModuleName(derived)
+    return not derived.is_template and module != GetModuleName(base) and not Components.IsLibraryModule(module)
+
+def CreateClassInstantiationFiles(source_dirs, enum_list, classes, base_class_map, template_instantiations, files_accounted_for):
     for src_dir in source_dirs:
         if not os.path.exists(src_dir):
             os.mkdir(src_dir)
@@ -941,6 +949,14 @@ def CreateClassInstantiationFiles(source_dirs, enum_list, classes, template_inst
                     if template_type_class_obj is not None:
                         init_members_cpp_content += f"#include \"{template_type_class_obj.path}\"\n"
 
+        external_derived = []
+        for key, value in base_class_map.items():
+            if key in classes and value in classes:
+                derived, base = classes[key], classes[value]
+                if derived.project_src_dir == src_dir and base.is_reflected and IsExternalDerivedClass(derived, base):
+                    external_derived.append((key, value))
+                    init_members_cpp_content += f"#include \"{base.path}\"\n"
+
         init_members_cpp_content += f"\nnamespace se\n{{\nvoid {project_name}_InitClassReflection()\n{{\n"
 
         for full_name, class_obj in classes.items():
@@ -959,6 +975,17 @@ def CreateClassInstantiationFiles(source_dirs, enum_list, classes, template_inst
             if template_instantiation.project_src_dir == src_dir:
                 template_params_string = ", ".join(template_instantiation.template_types)
                 init_members_cpp_content += f"    {template_instantiation.namespace}::{template_instantiation.class_name}<{template_params_string}>::InitMembers();\n"
+        for key, value in external_derived:
+            derived = classes[key]
+            if derived.dev_only:
+                init_members_cpp_content += "#if WITH_DEV_ONLY_CLASSES\n"
+            if derived.editor_only:
+                init_members_cpp_content += "#if WITH_EDITOR_ONLY_CLASSES\n"
+            init_members_cpp_content += f"    {value}::GetReflection()->get_derived_types().push_back(se::reflect::TypeResolver<{key}>::Get());\n"
+            if derived.editor_only:
+                init_members_cpp_content += "#endif\n"
+            if derived.dev_only:
+                init_members_cpp_content += "#endif\n"
         init_members_cpp_content += "}\n}"
 
         output_path = src_dir + "Classes.generated.cpp"
@@ -1071,6 +1098,8 @@ def DefineClass(classobj, full_name, classes, base_class_map, template_instantia
     for key, value in base_class_map.items():
         if value == full_name:
             other_class = classes[key]
+            if IsExternalDerivedClass(other_class, classobj):
+                continue
             if other_class.dev_only:
                 derived_types += "\n#if WITH_DEV_ONLY_CLASSES"
             if other_class.editor_only:
@@ -1276,7 +1305,7 @@ def WriteClassFiles(classes, enum_list, base_class_map, template_instantiations,
     for full_name, class_obj in classes.items():
         source_dirs.add(class_obj.project_src_dir)
 
-    CreateClassInstantiationFiles(source_dirs, enum_list, classes, template_instantiations, files_accounted_for)
+    CreateClassInstantiationFiles(source_dirs, enum_list, classes, base_class_map, template_instantiations, files_accounted_for)
     CreateSystemInstantiationFiles(source_dirs, classes, files_accounted_for)
 
     for full_name, classobj in classes.items():

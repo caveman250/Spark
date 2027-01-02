@@ -133,6 +133,7 @@ namespace se
         MouseCursorUtil::InitCursors();
 
         RegisterComponents(&m_World);
+        RegisterAppComponents();
         engine_InitClassReflection();
 
         m_World.CreateScene("Default");
