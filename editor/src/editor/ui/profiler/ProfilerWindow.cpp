@@ -49,9 +49,9 @@ namespace se::editor::ui::profiler
 
             world->AddComponent<se::ui::components::ImageComponent>(entity);
             auto* button = world->AddComponent<se::ui::components::ButtonComponent>(entity);
-            button->image = "/engine_assets/textures/editor_button.sass";
-            button->hoveredImage = "/engine_assets/textures/editor_button_pressed.sass";
-            button->pressedImage = "/engine_assets/textures/editor_button_hovered.sass";
+            button->image = "/engine_assets/textures/editor_panel_button.sass";
+            button->hoveredImage = "/engine_assets/textures/editor_panel_button_hovered.sass";
+            button->pressedImage = "/engine_assets/textures/editor_button_pressed.sass";
             button->onReleased.Subscribe([onClick = std::move(onClick)](input::MouseButton, bool)
             {
                 onClick();

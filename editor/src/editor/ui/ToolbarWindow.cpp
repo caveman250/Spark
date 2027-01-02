@@ -24,6 +24,8 @@ namespace se::editor::ui
     static constexpr float IconButtonWidth = 32.f;
     static constexpr float IconButtonIconSize = 12.f;
     static constexpr float IconButtonOffset = 4.f;
+    static constexpr float PlayerCountOffset = 58.f;
+    static constexpr float PlayerCountWidth = 110.f;
     static constexpr float IconSize = 18.f;
     static constexpr float IconInset = (ToolbarWindow::Height - IconSize) / 2.f;
     static constexpr float IconSpacing = 10.f;
@@ -251,8 +253,6 @@ namespace se::editor::ui
         m_PlayControls = world->CreateEntity(m_Editor->GetEditorScene(), "Play Controls");
         auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(m_PlayControls);
         rect->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.f, .bottom = 0.f };
-        rect->minX = -(IconButtonOffset + IconButtonWidth);
-        rect->maxX = IconButtonOffset + IconButtonWidth;
         rect->maxY = Height;
         world->AddComponent<se::ui::components::WidgetComponent>(m_PlayControls);
         world->AddChild(m_Window, m_PlayControls);
@@ -283,8 +283,6 @@ namespace se::editor::ui
 
         const auto combo = se::ui::util::CreateComboBox(players);
         combo.rectTransform->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.f, .bottom = 0.f };
-        combo.rectTransform->minX = 58;
-        combo.rectTransform->maxX = 168;
         combo.rectTransform->minY = ComboBoxInset;
         combo.rectTransform->maxY = Height - ComboBoxInset;
         Application::Get()->GetWorld()->AddChild(m_Window, combo.id);
@@ -346,6 +344,15 @@ namespace se::editor::ui
         SetVisible(m_RotateButton, state.showGizmos);
         SetVisible(m_PlayControls, state.showPlayControls);
         SetVisible(m_PlayerCountBox, !state.editingAsset);
+
+        constexpr float playControlsExtent = IconButtonOffset + IconButtonWidth;
+        const bool showPlayerCount = m_PlayerCountBox != ecs::InvalidEntity && !state.editingAsset;
+        const float centreOffset = showPlayerCount ? (playControlsExtent - PlayerCountOffset - PlayerCountWidth) / 2.f : 0.f;
+        SetHorizontalOffsets(m_PlayControls, centreOffset - playControlsExtent, playControlsExtent * 2.f);
+        if (m_PlayerCountBox != ecs::InvalidEntity)
+        {
+            SetHorizontalOffsets(m_PlayerCountBox, centreOffset + PlayerCountOffset, PlayerCountWidth);
+        }
 
         SetIcon(m_PlayIcon, state.inGameMode && !state.editingAsset ? "editor_stop" : "editor_play");
         SetIcon(m_PauseIcon, state.paused ? "editor_pause_active" : "editor_pause");

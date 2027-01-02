@@ -69,6 +69,7 @@ namespace se::editor::ui
                                 ecs::World* world,
                                 const asset::AssetReference<asset::Font>& font);
 
+        void UpdateTitle() const;
         void AddPropertyList(const PropertyList& list);
         std::vector<const void*> GetTargetComponents() const;
         void AddReplicatedProperty(const ecs::Id& entity, ecs::World* world);
@@ -88,6 +89,7 @@ namespace se::editor::ui
         std::unordered_map<uint64_t, ReplicatedValue> m_ReplicatedValues = {};
         std::unordered_map<std::string, bool> m_CollapsedComponents = {};
         std::vector<std::pair<std::string, ecs::Id>> m_ComponentHeaders = {};
+        ecs::Id m_TitleText = ecs::InvalidEntity;
         ecs::Id m_ContentArea;
         ecs::Id m_ScrollContainer;
         ecs::Id m_AddComponentButton = ecs::InvalidEntity;

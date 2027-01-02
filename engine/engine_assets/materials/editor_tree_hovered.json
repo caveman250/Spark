@@ -99,9 +99,9 @@
                                         "ShaderSettingDefinition<Vec3>": {
                                             "m_Value": {
                                                 "Vec3": {
-                                                    "x": 0.45,
-                                                    "y": 0.45,
-                                                    "z": 0.45
+                                                    "x": 0.302,
+                                                    "y": 0.302,
+                                                    "z": 0.302
                                                 }
                                             }
                                         }

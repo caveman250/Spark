@@ -72,9 +72,9 @@ namespace se::editor::ui
         buttonRect->maxY = -2.f;
         world->AddComponent<se::ui::components::ImageComponent>(addButton);
         auto button = world->AddComponent<se::ui::components::ButtonComponent>(addButton);
-        button->image = "/engine_assets/textures/editor_button.sass";
-        button->hoveredImage = "/engine_assets/textures/editor_button_pressed.sass";
-        button->pressedImage = "/engine_assets/textures/editor_button_hovered.sass";
+        button->image = "/engine_assets/textures/editor_panel_button.sass";
+        button->hoveredImage = "/engine_assets/textures/editor_panel_button_hovered.sass";
+        button->pressedImage = "/engine_assets/textures/editor_button_pressed.sass";
         button->onReleased.Subscribe([mode = m_Mode](const input::MouseButton mouseButton, bool)
         {
             if (mouseButton == input::MouseButton::Left)

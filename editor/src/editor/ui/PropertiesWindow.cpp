@@ -17,12 +17,27 @@
 #include "engine/ui/util/WindowUtil.h"
 #include "properties/util/PropertyUtil.h"
 #include "properties/PropertyGroupEditor.h"
+#include "profiler/util/ProfilerWidgetUtil.h"
 #include "editor/Editor.h"
 #include "platform/IWindow.h"
 
 namespace se::editor::ui
 {
     static constexpr float AddComponentButtonHeight = 26.f;
+
+    static std::string GetTargetName(const PropertiesTarget& target)
+    {
+        if (const auto* entity = std::get_if<ecs::Id>(&target))
+        {
+            return Application::Get()->GetWorld()->IsAlive(*entity) ? *entity->name : "";
+        }
+        if (const auto* asset = std::get_if<std::shared_ptr<asset::Asset>>(&target))
+        {
+            return *asset ? (*asset)->GetName() : "";
+        }
+        const auto* list = std::get_if<PropertyList>(&target);
+        return list ? list->title : "";
+    }
 
     void PropertiesWindow::Update()
     {
@@ -32,6 +47,7 @@ namespace se::editor::ui
         }
 
         ToolWindow::Update();
+        UpdateTitle();
 
         if (m_OpenComponentPickerRequested)
         {
@@ -89,7 +105,17 @@ namespace se::editor::ui
     void PropertiesWindow::SetTarget(PropertiesTarget target)
     {
         m_Target = std::move(target);
+        UpdateTitle();
         RebuildProperties();
+    }
+
+    void PropertiesWindow::UpdateTitle() const
+    {
+        const std::string name = m_TitleText != ecs::InvalidEntity ? GetTargetName(m_Target) : "";
+        if (!name.empty())
+        {
+            profiler::util::SetText(Application::Get()->GetWorld(), m_TitleText, "Properties: " + name);
+        }
     }
 
     std::vector<const void*> PropertiesWindow::GetTargetComponents() const
@@ -154,6 +180,19 @@ namespace se::editor::ui
         windowTransform->minY = 20;
         windowTransform->maxY = 700;
 
+        if (m_OnClose)
+        {
+            for (const ecs::Id& child : world->GetChildren(titleArea))
+            {
+                if (auto* text = world->GetComponent<se::ui::components::TextComponent>(child))
+                {
+                    text->wrap = se::ui::text::WrapMode::Crop;
+                    world->GetComponent<se::ui::components::RectTransformComponent>(child)->maxX = 30;
+                    m_TitleText = child;
+                }
+            }
+        }
+
         auto scrollBox = ::se::ui::util::CreateScrollBox(editor->GetEditorScene());
         m_ContentArea = contentArea;
         m_ScrollContainer = world->CreateEntity(editor->GetEditorScene(), "Scroll Container");
@@ -194,6 +233,7 @@ namespace se::editor::ui
         if (m_Valid)
         {
             m_Valid = false;
+            m_TitleText = ecs::InvalidEntity;
             m_PropertyEditors.clear();
             m_ComponentHeaders.clear();
             m_AddComponentButton = ecs::InvalidEntity;
@@ -360,9 +400,9 @@ namespace se::editor::ui
         rect->maxY = 2.f;
         world->AddComponent<se::ui::components::ImageComponent>(m_AddComponentButton);
         auto* button = world->AddComponent<se::ui::components::ButtonComponent>(m_AddComponentButton);
-        button->image = "/engine_assets/textures/editor_button.sass";
-        button->hoveredImage = "/engine_assets/textures/editor_button_pressed.sass";
-        button->pressedImage = "/engine_assets/textures/editor_button_hovered.sass";
+        button->image = "/engine_assets/textures/editor_panel_button.sass";
+        button->hoveredImage = "/engine_assets/textures/editor_panel_button_hovered.sass";
+        button->pressedImage = "/engine_assets/textures/editor_button_pressed.sass";
         button->onReleased.Subscribe([this, entity](input::MouseButton btn, bool)
         {
             if (btn == input::MouseButton::Left)

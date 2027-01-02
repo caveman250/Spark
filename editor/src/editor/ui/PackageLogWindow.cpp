@@ -126,9 +126,9 @@ namespace se::editor::ui
         buttonTransform->maxY = 8.f;
         world->AddComponent<se::ui::components::WidgetComponent>(button);
         auto* closeButton = world->AddComponent<se::ui::components::ButtonComponent>(button);
-        closeButton->image = "/engine_assets/textures/editor_button.sass";
+        closeButton->image = "/engine_assets/textures/editor_panel_button.sass";
         closeButton->pressedImage = "/engine_assets/textures/editor_button_pressed.sass";
-        closeButton->hoveredImage = "/engine_assets/textures/editor_button_hovered.sass";
+        closeButton->hoveredImage = "/engine_assets/textures/editor_panel_button_hovered.sass";
         closeButton->onReleased.Subscribe([editor](const input::MouseButton mouseButton, bool)
         {
             if (mouseButton == input::MouseButton::Left)

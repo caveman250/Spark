@@ -124,9 +124,9 @@ namespace se::editor::ui::properties
         world->AddComponent<se::ui::components::RectTransformComponent>(buttonEntity);
         world->AddComponent<se::ui::components::ImageComponent>(buttonEntity);
         auto* button = world->AddComponent<se::ui::components::ButtonComponent>(buttonEntity);
-        button->image = "/engine_assets/textures/editor_button.sass";
-        button->hoveredImage = "/engine_assets/textures/editor_button_pressed.sass";
-        button->pressedImage = "/engine_assets/textures/editor_button_hovered.sass";
+        button->image = "/engine_assets/textures/editor_panel_button.sass";
+        button->hoveredImage = "/engine_assets/textures/editor_panel_button_hovered.sass";
+        button->pressedImage = "/engine_assets/textures/editor_button_pressed.sass";
         button->onReleased.Subscribe([entity](const input::MouseButton mouseButton, bool)
         {
             if (mouseButton == input::MouseButton::Left)
