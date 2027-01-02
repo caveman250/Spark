@@ -2,7 +2,9 @@
 
 #include <filesystem>
 #include <thread>
+#include <vector>
 
+#include "platform/Architecture.h"
 #include "platform/Process.h"
 
 namespace se::editor::util
@@ -14,7 +16,7 @@ namespace se::editor::util
         std::filesystem::copy(source, destination, std::filesystem::copy_options::recursive | std::filesystem::copy_options::copy_symlinks);
     }
 
-    std::string PackageGame(const std::function<void(std::string_view)>& onOutput)
+    std::string PackageGame(const std::string_view architecture, const std::function<void(std::string_view)>& onOutput)
     {
         const auto appDir = std::filesystem::path(APP_DIR);
         const auto rootDir = appDir.parent_path();
@@ -28,17 +30,53 @@ namespace se::editor::util
             return "could not clear " + buildDir.string() + ": " + removeError.message();
         }
 
-        const int configured = Process::Run(SPARK_CMAKE_COMMAND, {
+        std::vector<std::string> configureArguments = {
             "-S", rootDir.string(),
             "-B", buildDir.string(),
-            "-G", SPARK_CMAKE_GENERATOR,
-            std::string("-DCMAKE_MAKE_PROGRAM=") + SPARK_CMAKE_MAKE_PROGRAM,
             "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
             "-DBUILD_SHARED_LIBS=OFF",
             "-DUSE_EDITOR=OFF",
             "-DDIST_BUILD=ON",
             "-DPACKAGE_BUILD=ON"
-        }, onOutput);
+        };
+
+        if (architecture.empty() || architecture == HostArchitecture)
+        {
+            configureArguments.insert(configureArguments.end(), {
+                "-G", SPARK_CMAKE_GENERATOR,
+                std::string("-DCMAKE_MAKE_PROGRAM=") + SPARK_CMAKE_MAKE_PROGRAM
+            });
+        }
+        else
+        {
+            const auto vulkanDir = rootDir / "projects" / "vulkan" / architecture;
+            std::filesystem::create_directories(vulkanDir.parent_path());
+
+            const int fetched = Process::Run(SPARK_CMAKE_COMMAND, {
+                "-DTARGET_ARCH=" + std::string(architecture),
+                "-DHOST_ARCH=" + std::string(HostArchitecture),
+                "-DROOT=" + vulkanDir.generic_string(),
+                "-P", (rootDir / "spark" / "build" / "cmake" / "windows" / "FetchVulkanLibs.cmake").string()
+            }, onOutput);
+            if (fetched != 0)
+            {
+                return "could not fetch the Vulkan libraries";
+            }
+
+            if (std::string_view(SPARK_CMAKE_GENERATOR).starts_with("Visual Studio"))
+            {
+                configureArguments.insert(configureArguments.end(), { "-G", SPARK_CMAKE_GENERATOR });
+            }
+
+            const std::string libraryFolder = architecture == "ARM64" ? "Lib-ARM64" : "Lib-X64";
+            configureArguments.insert(configureArguments.end(), {
+                "-A", std::string(architecture),
+                "-DVulkan_INCLUDE_DIR=" + (vulkanDir / "Include").generic_string(),
+                "-DVulkan_LIBRARY=" + (vulkanDir / libraryFolder / "vulkan-1.lib").generic_string()
+            });
+        }
+
+        const int configured = Process::Run(SPARK_CMAKE_COMMAND, configureArguments, onOutput);
         if (configured != 0)
         {
             return "CMake configure failed";

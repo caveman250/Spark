@@ -2,6 +2,7 @@
 
 #include <future>
 #include <mutex>
+#include <string_view>
 
 #include "GizmoManager.h"
 #include "modes/EditorModeManager.h"
@@ -133,7 +134,7 @@ namespace se::editor
         void CloseProjectSettings();
         void OpenProfiler();
         void CloseProfiler();
-        void Package();
+        void Package(std::string_view architecture);
         void ClosePackageLog();
         const std::string& GetPackageLog() const { return m_PackageLog; }
 

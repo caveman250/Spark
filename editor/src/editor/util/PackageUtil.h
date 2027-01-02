@@ -6,5 +6,5 @@
 
 namespace se::editor::util
 {
-    std::string PackageGame(const std::function<void(std::string_view)>& onOutput);
+    std::string PackageGame(std::string_view architecture, const std::function<void(std::string_view)>& onOutput);
 }

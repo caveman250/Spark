@@ -39,6 +39,7 @@
 #include "ui/util/MenuBarUtil.h"
 #include "util/PackageUtil.h"
 #include "util/ViewportUtil.h"
+#include "platform/Architecture.h"
 
 namespace se::editor
 {
@@ -1059,27 +1060,36 @@ namespace se::editor
     float Editor::CreateMainMenuBar(const float top)
     {
         auto menuBar = ui::util::CreateMenuBar(m_EditorScene, top);
+        ui::util::MenuOptions appOptions = {
+            { "Project Settings", [this] { OpenProjectSettings(); } }
+        };
+        const auto architectures = GetPackageArchitectures();
+        if (architectures.empty())
+        {
+            appOptions.emplace_back("Package", [this] { Package({}); });
+        }
+        for (const auto architecture : architectures)
+        {
+            appOptions.emplace_back(std::format("Package ({})", architecture), [this, architecture] { Package(architecture); });
+        }
         ui::util::AddFileMenu(menuBar, {
             { "Save", [this] { SaveAll(); } }
-        }, {
-            { "Project Settings", [this] { OpenProjectSettings(); } },
-            { "Package", [this] { Package(); } }
-        });
+        }, appOptions);
         ui::util::AddMenu(menuBar, "Tools", {
             { "Profiler", [this] { OpenProfiler(); } }
         });
         return menuBar.height;
     }
 
-    void Editor::Package()
+    void Editor::Package(const std::string_view architecture)
     {
         if (!m_Packaging.valid())
         {
             m_PackageLog = "Packaging started\n";
             ClosePackageLog();
-            m_Packaging = std::async(std::launch::async, [this]
+            m_Packaging = std::async(std::launch::async, [this, architecture]
             {
-                return util::PackageGame([this](const std::string_view output)
+                return util::PackageGame(architecture, [this](const std::string_view output)
                 {
                     std::lock_guard lock(m_PackageOutputMutex);
                     m_PendingPackageOutput += output;
