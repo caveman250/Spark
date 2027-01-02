@@ -71,7 +71,7 @@ namespace se::editor::ui
 
         void UpdateTitle() const;
         void AddPropertyList(const PropertyList& list);
-        std::vector<const void*> GetTargetComponents() const;
+        std::vector<const void*> GetInspectedComponents() const;
         void AddReplicatedProperty(const ecs::Id& entity, ecs::World* world);
 
         struct ReplicatedValue
@@ -83,7 +83,7 @@ namespace se::editor::ui
 
         PropertiesTarget m_Target = {};
         std::function<void()> m_OnClose = {};
-        std::vector<const void*> m_TargetComponents = {};
+        std::vector<const void*> m_InspectedComponents = {};
         ecs::Id m_Window;
         // Never erased, as undo actions keep pointers to the values.
         std::unordered_map<uint64_t, ReplicatedValue> m_ReplicatedValues = {};
@@ -97,7 +97,7 @@ namespace se::editor::ui
         ecs::Id m_Footer;
         bool m_Valid = false;
         bool m_OpenComponentPickerRequested = false;
-        ecs::Id m_RectEntity = ecs::InvalidEntity;
+        ecs::Id m_InspectedEntity = ecs::InvalidEntity;
         std::optional<se::ui::components::RectTransformComponent> m_AppliedRect = {};
         ecs::Id m_ComponentPickerEntity = ecs::InvalidEntity;
         SearchPopupUtil m_ComponentPicker = {};

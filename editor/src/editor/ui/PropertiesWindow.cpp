@@ -60,7 +60,7 @@ namespace se::editor::ui
             AddPickedComponent(*picked);
         }
 
-        if (std::holds_alternative<ecs::Id>(m_Target) && GetTargetComponents() != m_TargetComponents)
+        if (GetInspectedComponents() != m_InspectedComponents)
         {
             RebuildProperties();
             return;
@@ -72,13 +72,13 @@ namespace se::editor::ui
         }
 
         auto* world = Application::Get()->GetWorld();
-        if (m_AppliedRect && world->IsAlive(m_RectEntity))
+        if (m_AppliedRect && world->IsAlive(m_InspectedEntity))
         {
-            auto* rect = world->GetComponent<se::ui::components::RectTransformComponent>(m_RectEntity);
+            auto* rect = world->GetComponent<se::ui::components::RectTransformComponent>(m_InspectedEntity);
             if (rect && !se::ui::util::CompareRectTransforms(*rect, *m_AppliedRect))
             {
                 rect->needsLayout = true;
-                se::ui::util::InvalidateParent(m_RectEntity, nullptr);
+                se::ui::util::InvalidateParent(m_InspectedEntity, nullptr);
                 m_AppliedRect = *rect;
             }
         }
@@ -118,16 +118,15 @@ namespace se::editor::ui
         }
     }
 
-    std::vector<const void*> PropertiesWindow::GetTargetComponents() const
+    std::vector<const void*> PropertiesWindow::GetInspectedComponents() const
     {
         std::vector<const void*> ret = {};
-        const auto* entity = std::get_if<ecs::Id>(&m_Target);
         auto* world = Application::Get()->GetWorld();
-        if (entity && world->IsAlive(*entity))
+        if (m_InspectedEntity != ecs::InvalidEntity && world->IsAlive(m_InspectedEntity))
         {
-            for (const auto& component : world->m_EntityRecords.at(*entity).archetype->typeVector)
+            for (const auto& component : world->m_EntityRecords.at(m_InspectedEntity).archetype->typeVector)
             {
-                ret.push_back(world->GetComponent(*entity, component));
+                ret.push_back(world->GetComponent(m_InspectedEntity, component));
             }
         }
         return ret;
@@ -253,7 +252,7 @@ namespace se::editor::ui
                 world->DestroyEntity(child);
             }
             m_PropertyEditors.clear();
-            m_RectEntity = ecs::InvalidEntity;
+            m_InspectedEntity = ecs::InvalidEntity;
 
             auto scrollBoxTransform = world->GetComponent<se::ui::components::RectTransformComponent>(
                     m_ScrollBoxContent);
@@ -262,7 +261,6 @@ namespace se::editor::ui
             reflect::ObjectBase* selectedSingletonComp = m_Editor->GetSelectedSingletonComponent();
             const auto& selectedAsset = m_Editor->GetSelectedAsset();
 
-            m_TargetComponents = GetTargetComponents();
             if (const auto* entity = std::get_if<ecs::Id>(&m_Target))
             {
                 if (world->IsAlive(*entity))
@@ -301,6 +299,7 @@ namespace se::editor::ui
             {
                 AddAssetProperties(selectedAsset, world, style::FontPath);
             }
+            m_InspectedComponents = GetInspectedComponents();
 
             scrollBoxTransform->needsLayout = true;
             world->GetComponent<se::ui::components::RectTransformComponent>(m_ScrollContainer)->needsLayout = true;
@@ -314,7 +313,7 @@ namespace se::editor::ui
     {
         auto editor = Application::Get()->GetEditor();
 
-        m_RectEntity = entity;
+        m_InspectedEntity = entity;
         m_AppliedRect.reset();
         if (const auto* rect = world->GetComponent<se::ui::components::RectTransformComponent>(entity))
         {
