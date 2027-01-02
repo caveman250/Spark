@@ -36,7 +36,6 @@ namespace se::asset::shader
         static bool ResolveSettings(Shader& shader, const ShaderSettings& settings);
         template <typename T>
         static void ReplaceSettingReferenceWithConstant(Shader& shader, ast::ASTNode* node, const std::string& settingName, T constantValue);
-        static std::string AstToGlsl(const Shader& ast, ast::ShaderCompileContext& context);
         static std::string AstToVulkanGlsl(const Shader& ast, ast::ShaderCompileContext& context);
         static std::string AstToMtl(const Shader& ast, ast::ShaderCompileContext& context);
     };

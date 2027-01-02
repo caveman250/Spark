@@ -98,6 +98,14 @@ function(setup_source_files target unity_conf_dir is_library)
         endif()
     endif()
 
+    # make sure we exclude all editor source from non editor builds. Xcode does this with attributes below.
+    if (CMAKE_GENERATOR MATCHES "Visual Studio" AND ${target} MATCHES Editor)
+        list(REMOVE_ITEM TARGET_SOURCE ${SOURCE})
+        foreach(file IN LISTS SOURCE)
+            list(APPEND TARGET_SOURCE "$<$<CONFIG:DebugEditor,ReleaseEditor,DistributionEditor>:${file}>")
+        endforeach()
+    endif()
+
     if (${is_library})
         message(STATUS "-- Configured library: ${target}\n")
         add_library(${target} STATIC ${TARGET_SOURCE})

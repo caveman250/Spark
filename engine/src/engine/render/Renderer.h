@@ -48,12 +48,6 @@ namespace se::render
         class MaterialInstancePlatformResources;
     }
 
-    namespace opengl
-    {
-        class FrameBuffer;
-        class MaterialInstancePlatformResources;
-    }
-
     struct FrameBufferReadback
     {
         math::IntVec2 size = {};
@@ -64,7 +58,6 @@ namespace se::render
     SPARK_ENUM()
     enum class RenderAPI
     {
-        OpenGL,
         Metal,
         Vulkan
     };
@@ -230,8 +223,6 @@ namespace se::render
         friend class commands::SubmitUI;
         friend class metal::FrameBuffer;
         friend class metal::MaterialInstancePlatformResources;
-        friend class opengl::FrameBuffer;
-        friend class opengl::MaterialInstancePlatformResources;
         friend class vulkan::FrameBuffer;
         friend class vulkan::MaterialInstancePlatformResources;
     };

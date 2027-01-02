@@ -40,6 +40,11 @@
 #undef max
 #undef near
 #undef far
+// the sdk headers still use these, which expand to the macros that were just removed.
+#undef NEAR
+#undef FAR
+#define NEAR
+#define FAR
 #undef LoadImage
 #undef CreateWindow
 #undef DELETE

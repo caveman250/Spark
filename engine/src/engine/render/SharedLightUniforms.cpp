@@ -7,22 +7,6 @@
 
 namespace se::render
 {
-    // Shaders expect Metal's conventions when sampling shadow maps: clip space depth of 0..1 and v pointing down.
-    // GL's depth is -1..1 and v points up, so convert the matrix that is used for sampling (not the one used for rendering).
-    static math::Mat4 GetShadowSamplingMatrix(const math::Mat4& viewProj)
-    {
-        if (Renderer::Get<Renderer>()->GetRenderAPIType() != RenderAPI::OpenGL)
-        {
-            return viewProj;
-        }
-
-        math::Mat4 clipToSampling(1.f);
-        clipToSampling[1][1] = -1.f;
-        clipToSampling[2][2] = 0.5f;
-        clipToSampling[3][2] = 0.5f;
-        return clipToSampling * viewProj;
-    }
-
     SharedLightUniforms::~SharedLightUniforms()
     {
         for (const auto& buffer : m_Buffers | std::views::values)
@@ -91,7 +75,7 @@ namespace se::render
 
         std::vector<math::Mat4> shadowViewProj;
         shadowViewProj.resize(lightSetup.dirLights.size());
-        std::ranges::transform(lightSetup.dirLights, shadowViewProj.begin(), [](const DirLight& light){ return GetShadowSamplingMatrix(light.viewProj); });
+        std::ranges::transform(lightSetup.dirLights, shadowViewProj.begin(), [](const DirLight& light){ return light.viewProj; });
 
         std::vector<math::Vec3> shadowParams;
         shadowParams.resize(lightSetup.dirLights.size());
@@ -151,7 +135,7 @@ namespace se::render
         changed |= SetLightUniform<float>("spotLightCosOuter", lightSetup.spotLights, [](const auto& light){ return light.cosOuter; });
         changed |= SetLightUniform<int>("spotLightCastShadow", lightSetup.spotLights, [](const auto& light){ return light.castShadow ? 1 : 0; });
         changed |= SetLightUniform<math::Vec3>("spotShadowParams", lightSetup.spotLights, [](const auto& light){ return light.shadowParams; });
-        changed |= SetLightUniform<math::Mat4>("spotLightViewProj", lightSetup.spotLights, [](const auto& light){ return GetShadowSamplingMatrix(light.viewProj); });
+        changed |= SetLightUniform<math::Mat4>("spotLightViewProj", lightSetup.spotLights, [](const auto& light){ return light.viewProj; });
         changed |= SetLightUniform<std::shared_ptr<asset::Texture>>("spotShadowMap", lightSetup.spotLights, [](const auto& light){ return Renderer::Get<Renderer>()->GetFrameBufferDepthTexture(light.shadowMap); });
 
         changed |= SetLightUniform<math::Vec3>("rectLightPos", lightSetup.rectLights, [](const auto& light){ return light.pos; });
@@ -166,7 +150,7 @@ namespace se::render
         changed |= SetLightUniform<math::Vec3>("rectBarnDoors", lightSetup.rectLights, [](const auto& light){ return light.barnDoor; });
         changed |= SetLightUniform<int>("rectLightCastShadow", lightSetup.rectLights, [](const auto& light){ return light.castShadow ? 1 : 0; });
         changed |= SetLightUniform<math::Vec3>("rectShadowParams", lightSetup.rectLights, [](const auto& light){ return light.shadowParams; });
-        changed |= SetLightUniform<math::Mat4>("rectLightViewProj", lightSetup.rectLights, [](const auto& light){ return GetShadowSamplingMatrix(light.viewProj); });
+        changed |= SetLightUniform<math::Mat4>("rectLightViewProj", lightSetup.rectLights, [](const auto& light){ return light.viewProj; });
         changed |= SetLightUniform<std::shared_ptr<asset::Texture>>("rectShadowMap", lightSetup.rectLights, [](const auto& light){ return Renderer::Get<Renderer>()->GetFrameBufferDepthTexture(light.shadowMap); });
 
         if (changed)

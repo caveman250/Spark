@@ -67,11 +67,9 @@ namespace se
 
         auto renderJob = std::move(m_RenderJob);
         threads::ThreadPool::Get().Wait(renderJob);
-
-        RestoreRenderContextOnMain();
     }
 
-    void PlatformRunLoop::SubmitRender(std::function<void()> present)
+    void PlatformRunLoop::SubmitRender()
     {
         SPARK_PROFILE_BEGIN_BLOCK("PrepareFrame");
         auto* renderer = render::Renderer::Get<render::Renderer>();
@@ -80,24 +78,13 @@ namespace se
         renderer->PrepareFrame();
         SPARK_PROFILE_END_BLOCK
 
-        SPARK_PROFILE_BEGIN_BLOCK("ReleaseRenderContextOnMain");
-        ReleaseRenderContextOnMain();
-        SPARK_PROFILE_END_BLOCK
-
         auto& threadPool = threads::ThreadPool::Get();
         m_RenderJob = threadPool.CreateJobGroup();
         SPARK_PROFILE_BEGIN_BLOCK("SubmitRender");
-        threadPool.SubmitRender(m_RenderJob, [this, renderer, present = std::move(present)]
+        threadPool.SubmitRender(m_RenderJob, [renderer]
         {
-            BeginRenderOnWorker();
             renderer->Render();
-            if (present)
-            {
-                present();
-            }
             renderer->EndFrame();
-
-            EndRenderOnWorker();
         });
         SPARK_PROFILE_END_BLOCK
     }

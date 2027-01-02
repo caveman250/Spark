@@ -184,7 +184,7 @@ def ProcessHeaders():
         source_dir += "generated/"
         for file in os.scandir(source_dir):
             if file.is_file():
-                if not file.path in files_accounted_for:
+                if not os.path.abspath(file.path) in files_accounted_for:
                     print(f"-- -- Pass 2: Removing extraneous generated file: {file.path}")
                     os.remove(file.path)
 

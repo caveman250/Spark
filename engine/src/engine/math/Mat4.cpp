@@ -2,7 +2,6 @@
 
 #include "math.h"
 #include "Vec3.h"
-#include "engine/render/Renderer.h"
 
 namespace se::math
 {
@@ -266,19 +265,9 @@ namespace se::math
         ret[0][0] = 1.f / (aspect * tanHalfFovY);
         ret[1][1] = 1.f / (tanHalfFovY);
 
-        const auto renderer = render::Renderer::Get<render::Renderer>();
-        if (renderer->GetRenderAPIType() != render::RenderAPI::OpenGL)
-        {
-            ret[2][2] = zFar / (zNear - zFar);
-            ret[2][3] = -1.f;
-            ret[3][2] = (zFar * zNear) / (zNear - zFar);
-        }
-        else
-        {
-            ret[2][2] = -(zFar + zNear) / (zFar - zNear);
-            ret[2][3] = -1.f;
-            ret[3][2] = -(2.f * zFar * zNear) / (zFar - zNear);
-        }
+        ret[2][2] = zFar / (zNear - zFar);
+        ret[2][3] = -1.f;
+        ret[3][2] = (zFar * zNear) / (zNear - zFar);
 
         return ret;
     }
@@ -389,13 +378,7 @@ namespace se::math
         Vec4 ndc;
         ndc.x = (windowPos.x - viewport[0]) / viewport[2] * 2.0f - 1.0f;
         ndc.y = (windowPos.y - viewport[1]) / viewport[3] * 2.0f - 1.0f;
-
-#if OPENGL_RENDERER
-        ndc.z = windowPos.z * 2.0f - 1.0f;
-#else
         ndc.z = windowPos.z;
-#endif
-
         ndc.w = 1.0f;
         Vec4 world = invVP * ndc;
         if (std::abs(world.w) > FLT_EPSILON)
@@ -419,17 +402,8 @@ namespace se::math
         ret[3][0] = -(right + left) / (right - left);
         ret[3][1] = -(top + bottom) / (top - bottom);
 
-        const auto renderer = render::Renderer::Get<render::Renderer>();
-        if (renderer->GetRenderAPIType() != render::RenderAPI::OpenGL)
-        {
-            ret[2][2] = -1.f / (zFar - zNear);
-            ret[3][2] = -zNear / (zFar - zNear);
-        }
-        else
-        {
-            ret[2][2] = -2.f / (zFar - zNear);
-            ret[3][2] = -(zFar + zNear) / (zFar - zNear);
-        }
+        ret[2][2] = -1.f / (zFar - zNear);
+        ret[3][2] = -zNear / (zFar - zNear);
 
         return ret;
     }

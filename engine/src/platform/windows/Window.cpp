@@ -2,15 +2,12 @@
 
 #include <shellscalingapi.h>
 #include <unordered_map>
-#include <GL/glew.h>
-#include <GL/wglew.h>
 #include "KeyMap.h"
 #include "engine/Application.h"
 #include "engine/input/InputComponent.h"
 #include "engine/input/Key.h"
 #include "engine/input/MouseButton.h"
-#include "engine/render/Renderer.h"
-#include "engine/render/opengl/OpenGLRenderer.h"
+#include "engine/render/vulkan/VulkanRenderer.h"
 #include "platform/IWindow.h"
 
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
@@ -31,8 +28,8 @@ namespace se::windows
 {
     static std::unordered_map<HWND, Window*> s_WindowInstances;
 
-    Window::Window(int sizeX, int sizeY)
-            : IWindow(sizeX, sizeY)
+    Window::Window(int posX, int posY, int resX, int resY)
+            : IWindow(posX, posY, resX, resY)
     {
         auto hInstance = GetModuleHandle(NULL);
 
@@ -48,24 +45,9 @@ namespace se::windows
         ::DwmSetWindowAttribute(GetHWND(), DWMWA_USE_IMMERSIVE_DARK_MODE, &value, sizeof(value));
 
         s_WindowInstances[GetHWND()] = this;
-        CreateContext();
-
-        wglMakeCurrent(m_Hdc, m_Gglrc);
-
-        auto openGLRenderer = se::render::Renderer::Get<se::render::opengl::OpenGLRenderer>();
-        SPARK_ASSERT(openGLRenderer);
-        if (openGLRenderer->IsGLEWInitialised())
-        {
-            wglSwapIntervalEXT(0);
-        }
 
         ShowWindow(m_Hwnd, SW_NORMAL);
         UpdateWindow(m_Hwnd);
-    }
-
-    Window::~Window()
-    {
-
     }
 
     static LRESULT CALLBACK wndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
@@ -92,6 +74,10 @@ namespace se::windows
             }
             case WM_SIZE:
             {
+                if (wParam == SIZE_MINIMIZED)
+                {
+                    break;
+                }
                 window->OnResize(static_cast<int>(LOWORD(lParam) / window->GetContentScale()),
                     static_cast<int>(HIWORD(lParam) / window->GetContentScale()));
                 break;
@@ -117,6 +103,10 @@ namespace se::windows
             }
             case WM_MOVE:
             {
+                if (IsIconic(hWnd))
+                {
+                    break;
+                }
                 window->OnMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
                 break;
             }
@@ -218,7 +208,6 @@ namespace se::windows
                 input::MouseEvent mouseEvent;
                 mouseEvent.button = input::MouseButton::None;
                 mouseEvent.scrollDelta = window->GetTempInputComponent().mouseScrollDelta;
-                mouseEvent.control = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
                 window->GetTempInputComponent().mouseEvents.push_back(mouseEvent);
                 return 0;
             }
@@ -227,15 +216,14 @@ namespace se::windows
                 input::MouseEvent mouseEvent;
                 mouseEvent.button = input::MouseButton::None;
                 mouseEvent.horizontalScrollDelta = GET_WHEEL_DELTA_WPARAM(wParam) / 6.f;
-                mouseEvent.control = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
                 window->GetTempInputComponent().mouseEvents.push_back(mouseEvent);
                 return 0;
             }
             case WM_DPICHANGED:
             {
                 auto dpi = HIWORD(wParam);
-                window->OnContentScaleChanged(dpi / 96.f);
-                break;
+                window->OnContentScaleChanged(dpi / 96.f, *reinterpret_cast<const RECT*>(lParam));
+                return 0;
             }
         }
         return DefWindowProcW(hWnd, message, wParam, lParam);
@@ -247,7 +235,7 @@ namespace se::windows
         WNDCLASSEXW wcex;
         memset(&wcex, 0, sizeof(wcex));
         wcex.cbSize = sizeof(WNDCLASSEX);
-        wcex.style = CS_OWNDC | CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
+        wcex.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
         wcex.lpfnWndProc = (WNDPROC) wndProc;
         wcex.cbClsExtra = 0;
         wcex.cbWndExtra = 0;
@@ -279,78 +267,32 @@ namespace se::windows
             debug::Log::Fatal("CreateWindowW failed: Cannot create window.");
         }
 
-        m_Hdc = GetDC(m_Hwnd);
-        if (!m_Hwnd)
+        // positions and sizes describe the client area, and the window has to be on a monitor before its scale is known.
+        SetWindowPos(m_Hwnd, nullptr, m_PosX, m_PosY, 1, 1, SWP_NOZORDER | SWP_NOACTIVATE);
+        const UINT dpi = GetDpiForWindow(m_Hwnd);
+        m_ContentScale = dpi / 96.f;
+
+        RECT rect = { m_PosX, m_PosY, m_PosX + GetWidth(), m_PosY + GetHeight() };
+        AdjustWindowRectExForDpi(&rect, style, FALSE, 0, dpi);
+
+        // there is no window manager to keep us on screen, the saved position may be on a monitor that no longer exists.
+        MONITORINFO monitor = {};
+        monitor.cbSize = sizeof(monitor);
+        if (GetMonitorInfoW(MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST), &monitor))
         {
-            debug::Log::Fatal("GetDC failed.");
+            const RECT& area = monitor.rcWork;
+            const LONG x = std::max(std::min(rect.left, area.right - (rect.right - rect.left)), area.left);
+            const LONG y = std::max(std::min(rect.top, area.bottom - (rect.bottom - rect.top)), area.top);
+            OffsetRect(&rect, x - rect.left, y - rect.top);
         }
 
-        CalcContentScale();
-        OnContentScaleChanged(m_ContentScale);
-    }
-
-    void Window::CreateContext()
-    {
-        // this will need to die if we ever support non GL/Vulkan renderers on Windows
-        auto openGLRenderer = se::render::Renderer::Get<se::render::opengl::OpenGLRenderer>();
-        SPARK_ASSERT(openGLRenderer);
-
-        if (m_Hdc)
-        {
-            PIXELFORMATDESCRIPTOR pfd;
-            memset(&pfd, 0, sizeof(PIXELFORMATDESCRIPTOR));
-            pfd.nSize = sizeof(PIXELFORMATDESCRIPTOR);
-            pfd.dwFlags = PFD_DOUBLEBUFFER | PFD_SUPPORT_OPENGL | PFD_DRAW_TO_WINDOW;
-            pfd.iPixelType = PFD_TYPE_RGBA;
-            pfd.cColorBits = 32;
-            pfd.cDepthBits = 32;
-            pfd.iLayerType = PFD_MAIN_PLANE;
-
-            int nPixelFormat = ChoosePixelFormat(m_Hdc, &pfd);
-
-            const int iPixelFormatAttribList[] = {
-                    WGL_DRAW_TO_WINDOW_ARB, GL_TRUE,
-                    WGL_SUPPORT_OPENGL_ARB, GL_TRUE,
-                    WGL_DOUBLE_BUFFER_ARB, GL_TRUE,
-                    WGL_PIXEL_TYPE_ARB, WGL_TYPE_RGBA_ARB,
-                    WGL_COLOR_BITS_ARB, 32,
-                    WGL_DEPTH_BITS_ARB, 24,
-                    WGL_STENCIL_BITS_ARB, 8,
-                    0 // End of attributes list
-            };
-            int attributes[] = {
-                    WGL_CONTEXT_MAJOR_VERSION_ARB, 4, WGL_CONTEXT_MINOR_VERSION_ARB, 6, WGL_CONTEXT_FLAGS_ARB,
-                    WGL_CONTEXT_FORWARD_COMPATIBLE_BIT_ARB,
-                    WGL_CONTEXT_PROFILE_MASK_ARB, WGL_CONTEXT_CORE_PROFILE_BIT_ARB, 0
-            };
-
-            nPixelFormat = 0;
-            UINT iNumFormats = 0;
-
-            if (openGLRenderer->IsGLEWInitialised())
-            {
-                wglChoosePixelFormatARB(m_Hdc, iPixelFormatAttribList, NULL, 1, &nPixelFormat, (UINT*) &iNumFormats);
-                SetPixelFormat(m_Hdc, nPixelFormat, &pfd);
-                m_Gglrc = wglCreateContextAttribsARB(m_Hdc, 0, attributes);
-            }
-            else
-            {
-                nPixelFormat = ChoosePixelFormat( m_Hdc, &pfd );
-                SetPixelFormat(m_Hdc, nPixelFormat, &pfd);
-                m_Gglrc = wglCreateContext( m_Hdc );
-            }
-        }
-        else
-        {
-            debug::Log::Fatal("GetDC failed: Can not create device context.");
-        }
+        const BOOL result = MoveWindow(m_Hwnd, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, false);
+        SPARK_ASSERT(result);
     }
 
     void Window::Cleanup()
     {
-        wglMakeCurrent(GetHDC(), NULL);
-        wglDeleteContext(GetHGLRC());
-        ReleaseDC(m_Hwnd, GetHDC());
+        render::Renderer::Get<render::vulkan::VulkanRenderer>()->ReleaseSurface();
         DestroyWindow(m_Hwnd);
         s_WindowInstances.erase(m_Hwnd);
     }
@@ -365,22 +307,11 @@ namespace se::windows
         return m_TempInputComponent;
     }
 
-    void Window::OnContentScaleChanged(float contentScale)
+    void Window::OnContentScaleChanged(float contentScale, const RECT& windowRect)
     {
-        float oldContentScale = m_ContentScale;
         m_ContentScale = contentScale;
-        BOOL result = MoveWindow(m_Hwnd,
-            static_cast<int>(m_PosX / oldContentScale * m_ContentScale),
-            static_cast<int>(m_PosY / oldContentScale* m_ContentScale),
-            static_cast<int>(m_SizeX * m_ContentScale),
-            static_cast<int>(m_SizeY * m_ContentScale),
-            false);
+        const BOOL result = MoveWindow(m_Hwnd, windowRect.left, windowRect.top,
+            windowRect.right - windowRect.left, windowRect.bottom - windowRect.top, false);
         SPARK_ASSERT(result);
-    }
-
-    void Window::CalcContentScale()
-    {
-        float dpi = static_cast<float>(GetDeviceCaps(m_Hdc, 88));
-        m_ContentScale = dpi / 96.f;
     }
 }

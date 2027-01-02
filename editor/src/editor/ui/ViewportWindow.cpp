@@ -99,11 +99,6 @@ namespace se::editor::ui
             material = std::make_shared<render::Material>(
                 std::vector{ asset::AssetReference<asset::Shader>("/engine_assets/shaders/ui.sass") },
                 std::vector{ asset::AssetReference<asset::Shader>("/engine_assets/shaders/framebuffer_texture.sass") });
-#if OPENGL_RENDERER
-            material->GetShaderSettings().SetSetting("ymod", -1.f, true);
-#else
-            material->GetShaderSettings().SetSetting("ymod", 1.f, true);
-#endif
         }
 
         imageComp->materialInstance = std::make_shared<render::MaterialInstance>(material);

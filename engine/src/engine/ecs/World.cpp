@@ -16,7 +16,6 @@
 #include "engine/reflect/Util.h"
 #include "engine/render/Renderer.h"
 #include "engine/render/render_fwd.h"
-#include "engine/render/opengl/DeferredOpenGLOperations.h"
 #include "engine/render/singleton_components/MeshRenderComponent.h"
 #include "engine/string/util/StringUtil.h"
 #include "engine/threads/ThreadPool.h"
@@ -578,10 +577,6 @@ namespace se::ecs
                 func(*system);
             }
         }, groups, true, true);
-
-#if OPENGL_RENDERER
-        render::opengl::DeferredOpenGLOperations::Get()->ExecuteDeferredOps();
-#endif
     }
 
     void World::RunPendingSignals()

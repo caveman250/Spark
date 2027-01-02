@@ -1,3 +1,4 @@
+#include "Classes.generated.h"
 #include "engine/asset/builder/AssetBuilder.h"
 
 int main(int argc, char* argv[])
@@ -12,9 +13,11 @@ int main(int argc, char* argv[])
         se::debug::Log::Error("No output path supplied! aborting.");
         return -1;
     }
-    auto db = se::asset::builder::AssetBuilder::ProcessAsset(argv[1]);
-    if (db)
+    se::engine_InitClassReflection();
+    if (!se::asset::builder::AssetBuilder::IsRelevantFile(argv[1]))
     {
-        db->Save(argv[2]);
+        se::debug::Log::Error("Unsupported asset type! aborting.");
+        return -1;
     }
+    se::asset::builder::AssetBuilder::ProcessAsset(argv[1], argv[2]);
 }

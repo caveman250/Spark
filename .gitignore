@@ -5,3 +5,4 @@ editor/built
 *.generated.mm
 *.unity.cpp
 *.unity.mm
+/build/SparkHeaderTool/src/__pycache__

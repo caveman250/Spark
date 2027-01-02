@@ -1,6 +1,6 @@
 function(setup_compile_options target)
     if (MSVC)
-        target_compile_options(${target} PRIVATE /W4)
+        target_compile_options(${target} PRIVATE /W4 /bigobj)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
 

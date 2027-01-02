@@ -5,7 +5,6 @@
 #include "engine/profiling/Profiler.h"
 
 #include "engine/camera/ActiveCameraComponent.h"
-#include "opengl/OpenGLRenderer.h"
 #include "metal/MetalRenderer.h"
 #include "vulkan/VulkanRenderer.h"
 #include "VertexBuffer.h"
@@ -20,9 +19,7 @@ namespace se::render
     {
 #if VULKAN_RENDERER
         s_Renderer = new vulkan::VulkanRenderer();
-#elif OPENGL_RENDERER
-        s_Renderer = new opengl::OpenGLRenderer();
-#elif SPARK_PLATFORM_MAC
+#elif METAL_RENDERER
         s_Renderer = new metal::MetalRenderer();
 #endif
         s_Renderer->Init();

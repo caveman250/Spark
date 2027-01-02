@@ -52,9 +52,9 @@ namespace se::ecs
             index++;
         }
 
-        void AddComponent(const Id& entity, const Id& componentType, void* component)
+        void AddComponent(const Id& _entity, const Id& componentType, void* component)
         {
-            components[entity].insert(std::make_pair(componentType, component));
+            components[_entity].insert(std::make_pair(componentType, component));
         }
 
         std::unordered_map<Id, std::unordered_map<Id, void*>> components;

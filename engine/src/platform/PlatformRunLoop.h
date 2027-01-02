@@ -22,12 +22,7 @@ namespace se
 
     protected:
         void WaitForRender();
-        void SubmitRender(std::function<void()> present = {});
-
-        virtual void ReleaseRenderContextOnMain() {}
-        virtual void BeginRenderOnWorker() {}
-        virtual void EndRenderOnWorker() {}
-        virtual void RestoreRenderContextOnMain() {}
+        void SubmitRender();
 
         static PlatformRunLoop* s_Instance;
         IWindow* m_Window;

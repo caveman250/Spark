@@ -26,43 +26,6 @@ namespace se::linux
     {
     }
 
-#if OPENGL_RENDERER
-    static void MakeContextCurrent(SDL_Window* window, SDL_GLContext context)
-    {
-        if (SDL_GL_GetCurrentContext() != context && SDL_GL_MakeCurrent(window, context) != 0)
-        {
-            throw std::runtime_error(SDL_GetError());
-        }
-    }
-
-    void LinuxRunLoop::ReleaseRenderContextOnMain()
-    {
-        MakeContextCurrent(static_cast<Window*>(m_Window)->GetSDLWindow(), nullptr);
-    }
-
-    void LinuxRunLoop::BeginRenderOnWorker()
-    {
-        auto* window = static_cast<Window*>(m_Window);
-        MakeContextCurrent(window->GetSDLWindow(), window->GetGLContext());
-    }
-
-    void LinuxRunLoop::MoveRenderContextToMain()
-    {
-        WaitForRender();
-
-        auto* window = static_cast<Window*>(m_Window);
-        auto& threadPool = threads::ThreadPool::Get();
-        const auto releaseJob = threadPool.CreateJobGroup();
-        threadPool.SubmitRender(releaseJob, [window]
-        {
-            MakeContextCurrent(window->GetSDLWindow(), nullptr);
-        });
-        threadPool.Wait(releaseJob);
-
-        MakeContextCurrent(window->GetSDLWindow(), window->GetGLContext());
-    }
-#endif
-
     void LinuxRunLoop::Run()
     {
         Init();
@@ -212,11 +175,7 @@ namespace se::linux
 
         if (m_Window->ShouldClose())
         {
-#if OPENGL_RENDERER
-            MoveRenderContextToMain();
-#else
             WaitForRender();
-#endif
             m_Window->Cleanup();
             delete m_Window;
             m_ShouldExit = true;
@@ -228,15 +187,7 @@ namespace se::linux
         }
 
         PlatformRunLoop::Update();
-#if OPENGL_RENDERER
-        auto* window = static_cast<Window*>(m_Window)->GetSDLWindow();
-        SubmitRender([window]
-        {
-            SDL_GL_SwapWindow(window);
-        });
-#else
         SubmitRender();
-#endif
     }
 
     bool LinuxRunLoop::ShouldExit()

@@ -295,7 +295,7 @@ namespace se::asset::shader::compiler
                         {
                             if (varRefNode->GetName() == port->GetName())
                             {
-                                if (renderType == render::RenderAPI::OpenGL || renderType == render::RenderAPI::Vulkan)
+                                if (renderType == render::RenderAPI::Vulkan)
                                 {
                                     varRefNode->SetName("gl_Position");
                                 }
@@ -322,7 +322,7 @@ namespace se::asset::shader::compiler
                         {
                             if (varRefNode->GetName() == port->GetName())
                             {
-                                if (renderType == render::RenderAPI::OpenGL || renderType == render::RenderAPI::Vulkan)
+                                if (renderType == render::RenderAPI::Vulkan)
                                 {
                                     varRefNode->SetName("gl_FragDepth");
                                 }

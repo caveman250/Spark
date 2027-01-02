@@ -11,8 +11,12 @@
 #include "engine/asset/texture/Texture.h"
 #include "engine/profiling/Profiler.h"
 #include "engine/render/MaterialState.h"
+#if SPARK_PLATFORM_WINDOWS
+#include "platform/windows/Window.h"
+#else
 #include "platform/linux/Window.h"
 #include <SDL2/SDL_vulkan.h>
+#endif
 #include <cstring>
 
 namespace se::render::vulkan
@@ -21,7 +25,27 @@ namespace se::render::vulkan
     static constexpr VkFormat SwapchainDepthFormat = VK_FORMAT_D32_SFLOAT;
     static constexpr VkDeviceSize UniformBufferSize = 4 * 1024 * 1024;
 
-    void VulkanRenderer::Init()
+#if SPARK_PLATFORM_WINDOWS
+    static std::vector<const char*> GetSurfaceExtensions()
+    {
+        return { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME };
+    }
+
+    static VkSurfaceKHR CreateWindowSurface(const VkInstance instance)
+    {
+        const auto* window = static_cast<se::windows::Window*>(Application::Get()->GetWindow());
+        auto info = VkStruct<VkWin32SurfaceCreateInfoKHR>(VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR);
+        info.hinstance = GetModuleHandle(nullptr);
+        info.hwnd = window->GetHWND();
+        VkSurfaceKHR surface = VK_NULL_HANDLE;
+        if (const VkResult result = vkCreateWin32SurfaceKHR(instance, &info, nullptr, &surface); result != VK_SUCCESS)
+        {
+            debug::Log::Fatal("Failed to create a Vulkan surface: {}", static_cast<int>(result));
+        }
+        return surface;
+    }
+#else
+    static std::vector<const char*> GetSurfaceExtensions()
     {
         auto* window = SDL_CreateWindow("Spark", 0, 0, 1, 1, SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN);
         if (!window)
@@ -32,10 +56,26 @@ namespace se::render::vulkan
         SDL_Vulkan_GetInstanceExtensions(window, &count, nullptr);
         std::vector<const char*> extensions(count);
         SDL_Vulkan_GetInstanceExtensions(window, &count, extensions.data());
-
-        auto& context = VulkanContext::Get();
-        context.Init(extensions);
         SDL_DestroyWindow(window);
+        return extensions;
+    }
+
+    static VkSurfaceKHR CreateWindowSurface(const VkInstance instance)
+    {
+        const auto* window = static_cast<se::linux::Window*>(Application::Get()->GetWindow());
+        VkSurfaceKHR surface = VK_NULL_HANDLE;
+        if (!SDL_Vulkan_CreateSurface(window->GetSDLWindow(), instance, &surface))
+        {
+            debug::Log::Fatal("Failed to create a Vulkan surface: {}", SDL_GetError());
+        }
+        return surface;
+    }
+#endif
+
+    void VulkanRenderer::Init()
+    {
+        auto& context = VulkanContext::Get();
+        context.Init(GetSurfaceExtensions());
 
         m_BeginLabel = reinterpret_cast<PFN_vkCmdBeginDebugUtilsLabelEXT>(vkGetInstanceProcAddr(context.GetInstance(), "vkCmdBeginDebugUtilsLabelEXT"));
         m_EndLabel = reinterpret_cast<PFN_vkCmdEndDebugUtilsLabelEXT>(vkGetInstanceProcAddr(context.GetInstance(), "vkCmdEndDebugUtilsLabelEXT"));
@@ -71,11 +111,7 @@ namespace se::render::vulkan
     void VulkanRenderer::CreateSurface()
     {
         auto& context = VulkanContext::Get();
-        const auto* window = static_cast<se::linux::Window*>(Application::Get()->GetWindow());
-        if (!SDL_Vulkan_CreateSurface(window->GetSDLWindow(), context.GetInstance(), &m_Surface))
-        {
-            debug::Log::Fatal("Failed to create a Vulkan surface: {}", SDL_GetError());
-        }
+        m_Surface = CreateWindowSurface(context.GetInstance());
 
         VkBool32 supported = VK_FALSE;
         VK_CHECK(vkGetPhysicalDeviceSurfaceSupportKHR(context.GetPhysicalDevice(), context.GetQueueFamily(), m_Surface, &supported));

@@ -118,11 +118,7 @@ namespace se::asset::shader
         }
 
         const auto renderApiType = render::Renderer::Get<render::Renderer>()->GetRenderAPIType();
-        if (renderApiType == render::RenderAPI::OpenGL)
-        {
-            return AstToGlsl(newShader.value(), context);
-        }
-        else if (renderApiType == render::RenderAPI::Metal)
+        if (renderApiType == render::RenderAPI::Metal)
         {
             return AstToMtl(newShader.value(), context);
         }
@@ -206,75 +202,6 @@ namespace se::asset::shader
         }
 
         return true;
-    }
-
-    std::string ShaderCompiler::AstToGlsl(const Shader &ast, ast::ShaderCompileContext& context)
-    {
-#if 0
-        for (const auto *node: ast.GetNodes())
-        {
-            node->DebugPrint(0);
-        }
-#endif
-
-        memory::Arena arena;
-        const memory::ArenaAllocator<char> alloc(arena);
-        string::ArenaString shader(alloc);
-
-        shader.append("#version 410\n");
-
-
-        for (const auto& node: ast.GetInputs() | std::views::values)
-        {
-            node->ToGlsl(context, shader);
-        }
-
-        for (const auto& node: ast.GetOutputs() | std::views::values)
-        {
-            node->ToGlsl(context, shader);
-        }
-
-        const auto declare = [](const std::string& name, const SerializedVariable& var)
-        {
-            std::string arrayText = "";
-            if (!var.var.arraySizeVariable.empty())
-            {
-                arrayText = std::format("[{}]", var.var.arraySizeVariable);
-            }
-            else if (var.var.arraySizeConstant != 0)
-            {
-                arrayText = std::format("[{}]", var.var.arraySizeConstant);
-            }
-
-            return std::format("{0} {1}{2};\n", ast::TypeUtil::TypeToGlsl(var.var.type), name, arrayText);
-        };
-
-        std::string sharedBlock;
-        for (const auto& [name, var] : ast.GetUniformVariables())
-        {
-            if (var.shared && !ast::TypeUtil::IsSamplerType(var.var.type))
-            {
-                sharedBlock += declare(name, var);
-                continue;
-            }
-
-            shader.append("uniform ");
-            shader.append(declare(name, var));
-        }
-
-        if (!sharedBlock.empty())
-        {
-            shader.append("layout(std140) uniform SharedData\n{\n");
-            shader.append(sharedBlock);
-            shader.append("};\n");
-        }
-
-        for (const auto& node: ast.GetNodes())
-        {
-            node->ToGlsl(context, shader);
-        }
-
-        return shader.c_str();
     }
 
 #if VULKAN_RENDERER

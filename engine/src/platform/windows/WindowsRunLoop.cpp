@@ -10,8 +10,6 @@
 #include "engine/render/Renderer.h"
 #include "platform/IWindow.h"
 
-#include <stdexcept>
-
 namespace se
 {
     PlatformRunLoop* PlatformRunLoop::s_Instance = nullptr;
@@ -27,40 +25,6 @@ namespace se::windows
 {
     WindowsRunLoop::WindowsRunLoop()
     {
-    }
-
-    void WindowsRunLoop::ReleaseRenderContextOnMain()
-    {
-        if (!wglMakeCurrent(nullptr, nullptr))
-        {
-            throw std::runtime_error("Failed to release the OpenGL context from the main thread");
-        }
-    }
-
-    void WindowsRunLoop::BeginRenderOnWorker()
-    {
-        auto* window = static_cast<Window*>(m_Window);
-        if (!wglMakeCurrent(window->GetHDC(), window->GetHGLRC()))
-        {
-            throw std::runtime_error("Failed to make the OpenGL context current on the render thread");
-        }
-    }
-
-    void WindowsRunLoop::EndRenderOnWorker()
-    {
-        if (!wglMakeCurrent(nullptr, nullptr))
-        {
-            throw std::runtime_error("Failed to release the OpenGL context from the render thread");
-        }
-    }
-
-    void WindowsRunLoop::RestoreRenderContextOnMain()
-    {
-        auto* window = static_cast<Window*>(m_Window);
-        if (!wglMakeCurrent(window->GetHDC(), window->GetHGLRC()))
-        {
-            throw std::runtime_error("Failed to restore the OpenGL context to the main thread");
-        }
     }
 
     void WindowsRunLoop::Init()
@@ -80,7 +44,6 @@ namespace se::windows
 
     void WindowsRunLoop::Update()
     {
-        WaitForRender();
         Window* window = static_cast<Window*>(m_Window);
         SPARK_PROFILE_BEGIN_BLOCK("WindowsRunLoop::Update");
         {
@@ -104,6 +67,7 @@ namespace se::windows
 
         if (m_Window->ShouldClose())
         {
+            WaitForRender();
             m_Window->Cleanup();
             delete m_Window;
             m_ShouldExit = true;
@@ -115,13 +79,7 @@ namespace se::windows
         }
 
         PlatformRunLoop::Update();
-        const auto hdc = window->GetHDC();
-        SubmitRender([hdc]
-        {
-            SPARK_PROFILE_BEGIN_BLOCK("SwapBuffers");
-            SwapBuffers(hdc);
-            SPARK_PROFILE_END_BLOCK
-        });
+        SubmitRender();
     }
 
     bool WindowsRunLoop::ShouldExit()
