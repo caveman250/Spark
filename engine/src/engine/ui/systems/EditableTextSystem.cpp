@@ -257,7 +257,8 @@ namespace se::ui::systems
                 {
                     if (mouseInput.buttonMask != 0)
                     {
-                        MouseCursorUtil::SetMouseCursor(MouseCursor::IBeam);
+                        MouseCursorUtil::SetMouseCursor(text.dragToEdit && !text.inEditMode ?
+                            MouseCursor::ResizeLeftRight : MouseCursor::IBeam);
 
                         for (const auto& mouseEvent: mouseInput.mouseEvents)
                         {
@@ -265,6 +266,13 @@ namespace se::ui::systems
                             {
                                 if (mouseEvent.state == input::KeyState::Down)
                                 {
+                                    if (text.dragToEdit && !text.inEditMode)
+                                    {
+                                        text.dragPressed = true;
+                                        text.dragStartMouseX = inputComp->mouseX;
+                                        continue;
+                                    }
+
                                     if (!text.inEditMode)
                                     {
                                         util::BeginEditingText(this, entity, text, keyInput);
@@ -314,6 +322,48 @@ namespace se::ui::systems
                     text.text = text.editText;
                     util::EndEditingText(this, entity, text, keyInput);
                     text.mouseDown = false;
+                }
+
+                if (text.dragPressed)
+                {
+                    const float contentScale = Application::Get()->GetWindow()->GetContentScale();
+                    const float distance = static_cast<float>(inputComp->mouseX - text.dragStartMouseX) / contentScale;
+
+                    if (!text.dragActive && std::abs(distance) >= 3.f)
+                    {
+                        text.dragActive = true;
+                        text.onDragStarted.Broadcast();
+                    }
+
+                    if (text.dragActive)
+                    {
+                        MouseCursorUtil::SetMouseCursor(MouseCursor::ResizeLeftRight);
+                        text.onDragged.Broadcast(distance);
+                    }
+
+                    if (!input::InputUtil::IsMouseButtonDown(inputComp, input::MouseButton::Left))
+                    {
+                        if (text.dragActive)
+                        {
+                            text.onDragEnded.Broadcast();
+                            if (!mouseInput.hovered)
+                            {
+                                MouseCursorUtil::SetMouseCursor(MouseCursor::Arrow);
+                            }
+                        }
+                        else if (mouseInput.hovered)
+                        {
+                            util::BeginEditingText(this, entity, text, keyInput);
+                            util::SetCaretPos(text, util::CalcCaretPosition(
+                                math::Vec2(static_cast<float>(inputComp->mouseX), static_cast<float>(inputComp->mouseY)),
+                                text,
+                                rectTransform));
+                            text.lastClickTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+                        }
+
+                        text.dragPressed = false;
+                        text.dragActive = false;
+                    }
                 }
 
                 if (text.mouseDown)

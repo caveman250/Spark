@@ -50,6 +50,13 @@ namespace se::ui::components
         ecs::Signal<std::string> onComitted = {};
         ecs::Signal<> onCancelled = {};
         ecs::Signal<int> onCaretMoved = {};
+        bool dragToEdit = false;
+        bool dragPressed = false;
+        bool dragActive = false;
+        int dragStartMouseX = 0;
+        ecs::Signal<> onDragStarted = {};
+        ecs::Signal<float> onDragged = {};
+        ecs::Signal<> onDragEnded = {};
         int selectionStart = -1;
         int selectionEnd = -1;
         int lastSelectionStart = -1;

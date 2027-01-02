@@ -36,6 +36,7 @@ namespace se::editor::ui::properties
         ecs::Id m_Label;
         util::PropertyField m_Field = {};
         bool m_FieldActive = false;
+        N m_DragStartValue = {};
     };
 
     SPARK_INSTANTIATE_TEMPLATE(NumberEditor, char);
@@ -180,6 +181,61 @@ namespace se::editor::ui::properties
             }
         };
         editText.text->onComitted.Subscribe(std::move(cb));
+
+        editText.text->dragToEdit = true;
+        editText.text->onDragStarted.Subscribe([this]()
+        {
+            m_DragStartValue = *m_Value;
+        });
+        editText.text->onDragged.Subscribe([this](const float distance)
+        {
+            const double start = static_cast<double>(m_DragStartValue);
+            const double minSpeed = std::is_floating_point_v<N> ? 0.01 : 0.1;
+            const double change = distance * std::max(minSpeed, std::abs(start) * 0.005);
+
+            if constexpr (std::is_floating_point_v<N>)
+            {
+                *m_Value = static_cast<N>(start + change);
+            }
+            else
+            {
+                constexpr N lowest = (std::numeric_limits<N>::lowest)();
+                constexpr N highest = (std::numeric_limits<N>::max)();
+                const double step = std::round(change);
+
+                if (step >= static_cast<double>(highest) - start)
+                {
+                    *m_Value = highest;
+                }
+                else if (step <= static_cast<double>(lowest) - start)
+                {
+                    *m_Value = lowest;
+                }
+                else
+                {
+                    const auto offset = static_cast<int64_t>(std::clamp(step, -9e18, 9e18));
+                    *m_Value = static_cast<N>(static_cast<uint64_t>(m_DragStartValue) + static_cast<uint64_t>(offset));
+                }
+            }
+        });
+        editText.text->onDragEnded.Subscribe([this]()
+        {
+            const N newVal = *m_Value;
+            const N oldVal = m_DragStartValue;
+            if (newVal == oldVal)
+            {
+                return;
+            }
+
+            Transactions::Get()->PushAction([value = m_Value, newVal]()
+            {
+                *value = newVal;
+            },
+            [value = m_Value, oldVal]()
+            {
+                *value = oldVal;
+            });
+        });
 
         auto labelRect = world->AddComponent<RectTransformComponent>(m_Label);
         labelRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
