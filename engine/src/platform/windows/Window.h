@@ -12,6 +12,16 @@ namespace se::windows
 
         void Cleanup() override;
 
+        bool EnableCustomTitleBar(const TitleBarDragTest& dragTest) override;
+        bool NeedsTitleBarButtons() const override { return HasCustomTitleBar(); }
+        void Minimise() override;
+        void ToggleMaximised() override;
+
+        bool HasCustomTitleBar() const { return static_cast<bool>(m_TitleBarDragTest); }
+        LRESULT HitTest(const POINT& screenPosition) const;
+        void OnTitleBarPressed();
+        void ReleaseTitleBarMouse();
+
         HWND GetHWND() const { return m_Hwnd; }
         void SetCursor(HCURSOR cursor);
         HCURSOR GetCursor() const { return m_Cursor; }
@@ -22,9 +32,13 @@ namespace se::windows
     private:
         void RegisterWindowClass(HINSTANCE instance);
         void CreateWindowsWindow(HINSTANCE instance);
+        void PushLeftMouseEvent(input::KeyState state);
 
         HWND m_Hwnd = {};
         HCURSOR m_Cursor = {};
         input::InputComponent m_TempInputComponent;
+        int m_RequestedPosX = {};
+        int m_RequestedPosY = {};
+        bool m_TitleBarPressed = false;
     };
 }

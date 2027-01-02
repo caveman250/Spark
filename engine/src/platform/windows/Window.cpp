@@ -1,5 +1,6 @@
 #include "Window.h"
 
+#include <shellapi.h>
 #include <shellscalingapi.h>
 #include <unordered_map>
 #include "KeyMap.h"
@@ -26,10 +27,54 @@ namespace se
 
 namespace se::windows
 {
+    static constexpr float ResizeBorder = 5.f;
+    static constexpr LONG HiddenTaskbarInset = 2;
+
     static std::unordered_map<HWND, Window*> s_WindowInstances;
+
+    static void MoveOntoMonitor(RECT& rect)
+    {
+        MONITORINFO monitor = {};
+        monitor.cbSize = sizeof(monitor);
+        if (GetMonitorInfoW(MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST), &monitor))
+        {
+            const RECT& area = monitor.rcWork;
+            const LONG x = std::max(std::min(rect.left, area.right - (rect.right - rect.left)), area.left);
+            const LONG y = std::max(std::min(rect.top, area.bottom - (rect.bottom - rect.top)), area.top);
+            OffsetRect(&rect, x - rect.left, y - rect.top);
+        }
+    }
+
+    static bool HasHiddenTaskbar(const RECT& monitorRect, const UINT edge)
+    {
+        APPBARDATA data = {};
+        data.cbSize = sizeof(data);
+        data.uEdge = edge;
+        data.rc = monitorRect;
+        return SHAppBarMessage(ABM_GETAUTOHIDEBAREX, &data) != 0;
+    }
+
+    static void FitMaximisedClientArea(RECT& rect)
+    {
+        MONITORINFO monitor = {};
+        monitor.cbSize = sizeof(monitor);
+        if (!GetMonitorInfoW(MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST), &monitor))
+        {
+            return;
+        }
+
+        rect = monitor.rcWork;
+        // a window covering the whole monitor stops an auto-hidden taskbar from sliding back in.
+        rect.left += HasHiddenTaskbar(monitor.rcMonitor, ABE_LEFT) ? HiddenTaskbarInset : 0;
+        rect.top += HasHiddenTaskbar(monitor.rcMonitor, ABE_TOP) ? HiddenTaskbarInset : 0;
+        rect.right -= HasHiddenTaskbar(monitor.rcMonitor, ABE_RIGHT) ? HiddenTaskbarInset : 0;
+        rect.bottom -= HasHiddenTaskbar(monitor.rcMonitor, ABE_BOTTOM) ? HiddenTaskbarInset : 0;
+    }
 
     Window::Window(int posX, int posY, int resX, int resY)
             : IWindow(posX, posY, resX, resY)
+            , m_RequestedPosX(posX)
+            , m_RequestedPosY(posY)
     {
         auto hInstance = GetModuleHandle(NULL);
 
@@ -62,11 +107,51 @@ namespace se::windows
         {
             case WM_SETCURSOR:
             {
-                if (HCURSOR cursor = window->GetCursor())
+                if (window->GetCursor() && LOWORD(lParam) == HTCLIENT)
                 {
                     SetCursor(window->GetCursor());
                     return true;
                 }
+                break;
+            }
+            case WM_NCCALCSIZE:
+            {
+                if (!window->HasCustomTitleBar() || IsIconic(hWnd))
+                {
+                    break;
+                }
+                if (IsZoomed(hWnd))
+                {
+                    FitMaximisedClientArea(*reinterpret_cast<RECT*>(lParam));
+                }
+                return 0;
+            }
+            case WM_NCHITTEST:
+            {
+                if (!window->HasCustomTitleBar())
+                {
+                    break;
+                }
+                return window->HitTest({ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) });
+            }
+            case WM_NCMOUSEMOVE:
+            {
+                if (window->HasCustomTitleBar())
+                {
+                    POINT position = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+                    ScreenToClient(hWnd, &position);
+                    window->GetTempInputComponent().mouseX = position.x;
+                    window->GetTempInputComponent().mouseY = position.y;
+                }
+                break;
+            }
+            case WM_NCLBUTTONDOWN:
+            {
+                if (window->HasCustomTitleBar() && wParam == HTCAPTION)
+                {
+                    window->OnTitleBarPressed();
+                }
+                break;
             }
             case WM_PAINT:
             {
@@ -276,15 +361,7 @@ namespace se::windows
         AdjustWindowRectExForDpi(&rect, style, FALSE, 0, dpi);
 
         // there is no window manager to keep us on screen, the saved position may be on a monitor that no longer exists.
-        MONITORINFO monitor = {};
-        monitor.cbSize = sizeof(monitor);
-        if (GetMonitorInfoW(MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST), &monitor))
-        {
-            const RECT& area = monitor.rcWork;
-            const LONG x = std::max(std::min(rect.left, area.right - (rect.right - rect.left)), area.left);
-            const LONG y = std::max(std::min(rect.top, area.bottom - (rect.bottom - rect.top)), area.top);
-            OffsetRect(&rect, x - rect.left, y - rect.top);
-        }
+        MoveOntoMonitor(rect);
 
         const BOOL result = MoveWindow(m_Hwnd, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, false);
         SPARK_ASSERT(result);
@@ -295,6 +372,86 @@ namespace se::windows
         render::Renderer::Get<render::vulkan::VulkanRenderer>()->ReleaseSurface();
         DestroyWindow(m_Hwnd);
         s_WindowInstances.erase(m_Hwnd);
+    }
+
+    bool Window::EnableCustomTitleBar(const TitleBarDragTest& dragTest)
+    {
+        RECT rect = { m_RequestedPosX, m_RequestedPosY, m_RequestedPosX + GetWidth(), m_RequestedPosY + GetHeight() };
+        MoveOntoMonitor(rect);
+
+        m_TitleBarDragTest = dragTest;
+
+        const MARGINS shadowMargins = { 0, 0, 1, 0 };
+        DwmExtendFrameIntoClientArea(m_Hwnd, &shadowMargins);
+
+        const BOOL result = SetWindowPos(m_Hwnd, nullptr, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        SPARK_ASSERT(result);
+        return true;
+    }
+
+    void Window::Minimise()
+    {
+        ShowWindow(m_Hwnd, SW_MINIMIZE);
+    }
+
+    void Window::ToggleMaximised()
+    {
+        ShowWindow(m_Hwnd, IsZoomed(m_Hwnd) ? SW_RESTORE : SW_MAXIMIZE);
+    }
+
+    LRESULT Window::HitTest(const POINT& screenPosition) const
+    {
+        POINT position = screenPosition;
+        ScreenToClient(m_Hwnd, &position);
+
+        if (!IsZoomed(m_Hwnd))
+        {
+            RECT client = {};
+            GetClientRect(m_Hwnd, &client);
+            const int border = static_cast<int>(ResizeBorder * m_ContentScale);
+            const bool left = position.x < border;
+            const bool right = position.x >= client.right - border;
+
+            if (position.y < border)
+            {
+                return left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP;
+            }
+            if (position.y >= client.bottom - border)
+            {
+                return left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
+            }
+            if (left || right)
+            {
+                return left ? HTLEFT : HTRIGHT;
+            }
+        }
+
+        return m_TitleBarDragTest(position.x, position.y) ? HTCAPTION : HTCLIENT;
+    }
+
+    void Window::PushLeftMouseEvent(const input::KeyState state)
+    {
+        m_TempInputComponent.mouseButtonStates[static_cast<int>(input::MouseButton::Left)] = state;
+
+        input::MouseEvent mouseEvent;
+        mouseEvent.button = input::MouseButton::Left;
+        mouseEvent.state = state;
+        m_TempInputComponent.mouseEvents.push_back(mouseEvent);
+    }
+
+    void Window::OnTitleBarPressed()
+    {
+        m_TitleBarPressed = true;
+        PushLeftMouseEvent(input::KeyState::Down);
+    }
+
+    void Window::ReleaseTitleBarMouse()
+    {
+        if (std::exchange(m_TitleBarPressed, false))
+        {
+            PushLeftMouseEvent(input::KeyState::Up);
+        }
     }
 
     void Window::SetCursor(HCURSOR cursor)

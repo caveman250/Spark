@@ -64,6 +64,7 @@ namespace se::windows
         *input = temp_input;
         temp_input.keyEvents.clear();
         temp_input.mouseEvents.clear();
+        window->ReleaseTitleBarMouse();
 
         if (m_Window->ShouldClose())
         {
