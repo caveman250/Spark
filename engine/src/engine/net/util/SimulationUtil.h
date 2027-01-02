@@ -30,6 +30,9 @@ namespace se::net::util
     public:
         static bool CanPush(const Session* session, const ecs::SystemUpdateData& updateData, const ecs::Id& entity);
         static bool CanSimulate(const Session* session, const ecs::SystemUpdateData& updateData, const ecs::Id& entity);
+        static bool IsPushPredicted(const Session* session, const ecs::Id& entity);
+        // Returns false if this client may not predict the entity.
+        static bool PredictImpulse(ecs::World& world, const PredictedImpulse& impulse);
         static uint32_t HashSystemName(std::string_view name);
 
         static std::optional<ecs::NewPrefab> SpawnPredicted(Session* session,

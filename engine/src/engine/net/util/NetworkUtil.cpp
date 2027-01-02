@@ -1131,6 +1131,15 @@ namespace se::net::util
                 {
                     break;
                 }
+                if (member->predicted && replica.owner == ServerPeer)
+                {
+                    auto& state = session->simulation.serverStates[entity.id];
+                    if (state.entity != entity)
+                    {
+                        state = { .entity = entity, .values = {} };
+                    }
+                    state.values[{ componentName, memberName }] = data;
+                }
                 if (componentName == "TransformComponent" && (memberName == "pos" || memberName == "rot"))
                 {
                     math::Vec3 vector;
@@ -1139,6 +1148,10 @@ namespace se::net::util
                         return false;
                     }
                     (memberName == "pos" ? transforms[id].first : transforms[id].second) = vector;
+                    break;
+                }
+                if (member->predicted && SimulationUtil::IsPushPredicted(session, entity))
+                {
                     break;
                 }
                 if (!ReadReflected(value, member->type, member->get(component)))

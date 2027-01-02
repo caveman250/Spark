@@ -1,4 +1,5 @@
 #include "Quat.h"
+#include "math.h"
 
 namespace se::math
 {
@@ -38,6 +39,50 @@ namespace se::math
             from.z + (to.z * sign - from.z) * alpha,
             from.w + (to.w * sign - from.w) * alpha
         });
+    }
+
+    Vec3 Rotate(const Quat& rotation, const Vec3& vec)
+    {
+        const Vec3 axis(rotation.x, rotation.y, rotation.z);
+        const Vec3 cross = Cross(axis, vec) * 2.f;
+        return vec + cross * rotation.w + Cross(axis, cross);
+    }
+
+    Quat QuatFromRotationVector(const Vec3& rotation)
+    {
+        const float angle = Magnitude(rotation);
+        const float scale = angle > 1e-6f ? std::sin(angle * 0.5f) / angle : 0.5f;
+        return Normalise({ rotation.x * scale, rotation.y * scale, rotation.z * scale, std::cos(angle * 0.5f) });
+    }
+
+    Vec3 RotationVectorFromQuat(const Quat& quat)
+    {
+        const float sign = quat.w < 0.f ? -1.f : 1.f;
+        const Vec3 axis = Vec3(quat.x, quat.y, quat.z) * sign;
+        const float length = Magnitude(axis);
+        return length > 1e-6f ? axis * (2.f * std::atan2(length, quat.w * sign) / length) : axis * 2.f;
+    }
+
+    Quat QuatFromEuler(const Vec3& degrees)
+    {
+        const Vec3 half(Radians(degrees.x) * 0.5f, Radians(degrees.y) * 0.5f, Radians(degrees.z) * 0.5f);
+        const Quat x(std::sin(half.x), 0.f, 0.f, std::cos(half.x));
+        const Quat y(0.f, std::sin(half.y), 0.f, std::cos(half.y));
+        const Quat z(0.f, 0.f, std::sin(half.z), std::cos(half.z));
+        return Multiply(Multiply(x, y), z);
+    }
+
+    Vec3 EulerFromQuat(const Quat& quat)
+    {
+        const Vec3 x = Rotate(quat, { 1.f, 0.f, 0.f });
+        const Vec3 y = Rotate(quat, { 0.f, 1.f, 0.f });
+        const Vec3 z = Rotate(quat, { 0.f, 0.f, 1.f });
+        const float pitch = std::atan2(z.x, std::sqrt(x.x * x.x + y.x * y.x));
+        if (std::abs(z.x) > 0.99999f)
+        {
+            return { Degrees(std::atan2(y.z, y.y)), Degrees(pitch), 0.f };
+        }
+        return { Degrees(std::atan2(-z.y, z.z)), Degrees(pitch), Degrees(std::atan2(-y.x, x.x)) };
     }
 
     Mat4 ComposeTransform(const Vec3& position, const Quat& rotation, const Vec3& scale)

@@ -35,6 +35,11 @@ namespace se::math
     Quat Conjugate(const Quat& quat);
     Quat Multiply(const Quat& lhs, const Quat& rhs);
     Quat Nlerp(const Quat& from, const Quat& to, float alpha);
+    Vec3 Rotate(const Quat& rotation, const Vec3& vec);
+    Quat QuatFromRotationVector(const Vec3& rotation);
+    Vec3 RotationVectorFromQuat(const Quat& quat);
+    Quat QuatFromEuler(const Vec3& degrees);
+    Vec3 EulerFromQuat(const Quat& quat);
     Mat4 ComposeTransform(const Vec3& position, const Quat& rotation, const Vec3& scale);
     void DecomposeTransform(const Mat4& transform, Vec3& position, Quat& rotation, Vec3& scale);
 }

@@ -46,7 +46,7 @@ namespace se::geo::systems
                 {
                     continue;
                 }
-                for (const auto& collision : collider.collisions)
+                for (const auto& collision : collider.entered)
                 {
                     obb.onCollisionEnter.Broadcast(entity, collision);
                 }

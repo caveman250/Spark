@@ -9,6 +9,7 @@
 #include "engine/ecs/util/MeshUtil.h"
 #include "engine/ecs/util/SystemUtil.h"
 #include "engine/geo/components/OBBColliderComponent.h"
+#include "engine/geo/components/SphereColliderComponent.h"
 #include "engine/math/Mat4.h"
 #include "engine/navigation/RecastNavMesh.h"
 #include "engine/navigation/singleton_components/NavMeshComponent.h"
@@ -21,8 +22,8 @@ namespace se::navigation::systems
     ecs::SystemDeclaration GenerateNavmeshSystem::GetSystemDeclaration()
     {
         return ecs::SystemDeclaration("GenerateNavmeshSystem")
-                .WithComponent<const geo::components::OBBColliderComponent>()
                 .WithComponent<const TransformComponent>()
+                .WithVariantComponent<const geo::components::OBBColliderComponent, const geo::components::SphereColliderComponent>(ecs::ComponentMutability::Immutable)
                 .WithSingletonComponent<singleton_components::NavMeshComponent>()
                 .WithDependency<ecs::systems::RootTransformSystem>();
     }
@@ -37,19 +38,28 @@ namespace se::navigation::systems
         ForEachArcheType(results, ecs::UpdateMode::SingleThreaded, false, [&obbs](const ecs::SystemUpdateData& updateData)
         {
             const auto* transforms = updateData.GetComponentArray<const TransformComponent>();
-            const auto* obbComps = updateData.GetComponentArray<const geo::components::OBBColliderComponent>();
+            const auto colliders = updateData.GetVariantComponentArray<const geo::components::OBBColliderComponent, const geo::components::SphereColliderComponent>();
 
-            for (size_t i = 0; i < updateData.GetEntities().size(); ++i)
+            std::visit([&obbs, &updateData, transforms](const auto* components)
             {
-                const auto& transform = transforms[i];
-                const auto& obb = obbComps[i];
-                if (!obb.dynamic)
+                for (size_t i = 0; i < updateData.GetEntities().size(); ++i)
                 {
-                    obbs.push_back(geo::OBB::FromExtentsAndTransform(obb.extents,
-                                                                     transform.worldTransform,
-                                                                     obb.center));
+                    const auto& collider = components[i];
+                    if (collider.dynamic)
+                    {
+                        continue;
+                    }
+                    if constexpr (std::is_same_v<std::decay_t<decltype(collider)>, geo::components::OBBColliderComponent>)
+                    {
+                        obbs.push_back(geo::OBB::FromExtentsAndTransform(collider.extents, transforms[i].worldTransform, collider.center));
+                    }
+                    else
+                    {
+                        const auto sphere = geo::Sphere::FromRadiusAndTransform(collider.radius, transforms[i].worldTransform, collider.center);
+                        obbs.push_back({ .center = sphere.center, .extents = math::Vec3(sphere.radius) });
+                    }
                 }
-            }
+            }, colliders);
         });
 
         if (!navMesh->navMesh)

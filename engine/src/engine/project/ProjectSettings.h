@@ -3,6 +3,7 @@
 #include "engine/asset/AssetReference.h"
 #include "engine/ecs/SceneSaveData.h"
 #include "engine/math/IntVec2.h"
+#include "engine/math/Vec3.h"
 #include "engine/reflect/Object.h"
 
 namespace se::project
@@ -21,6 +22,9 @@ namespace se::project
 
         SPARK_MEMBER(Serialized)
         int simulationTickRate = 60;
+
+        SPARK_MEMBER(Serialized)
+        math::Vec3 gravity = { 0.f, -9.81f, 0.f };
     };
 
     struct MultiplayerSettings : reflect::ObjectBase

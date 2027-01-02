@@ -30,6 +30,7 @@
 #include "editor/singleton_components/EditorPickComponent.h"
 #include "geo/singleton_components/CollisionComponent.h"
 #include "navigation/singleton_components/NavMeshComponent.h"
+#include "physics/singleton_components/PhysicsComponent.h"
 #include "platform/MouseCursorUtil.h"
 #include "platform/Process.h"
 #include "threads/ThreadPool.h"
@@ -223,6 +224,7 @@ namespace se
         m_World.AddSingletonComponent<ui::singleton_components::UIRenderComponent>();
         m_World.AddSingletonComponent<render::singleton_components::MeshRenderComponent>();
         m_World.AddSingletonComponent<geo::singleton_components::CollisionComponent>();
+        m_World.AddSingletonComponent<physics::singleton_components::PhysicsComponent>();
         m_World.AddSingletonComponent<navigation::singleton_components::NavMeshComponent>();
         m_World.AddSingletonComponent<net::singleton_components::NetworkSessionComponent>();
 

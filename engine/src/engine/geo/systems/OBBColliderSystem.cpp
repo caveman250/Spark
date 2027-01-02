@@ -9,9 +9,8 @@
 #include "engine/ecs/systems/TransformSystem.h"
 #include "engine/geo/components/OBBColliderComponent.h"
 #include "engine/geo/singleton_components/CollisionComponent.h"
+#include "engine/geo/util/CollisionUtil.h"
 #include "engine/net/singleton_components/NetworkSessionComponent.h"
-#include "engine/net/util/NetworkUtil.h"
-#include "engine/net/util/SimulationUtil.h"
 
 namespace se::geo::systems
 {
@@ -49,25 +48,12 @@ namespace se::geo::systems
 
                 OBB obb = OBB::FromExtentsAndTransform(collider.extents, transform.worldTransform, collider.center);
 
-                const math::Mat4 parentWorldTransform = transform.parent
-                    ? transform.parent->worldTransform
-                    : math::Mat4(1.f);
-
-                // What a simulation step does not move is only an obstacle to it, as it will not be rewound.
-                const bool dynamic = collider.dynamic &&
-                    (!updateData.GetPass().isSimulating || net::util::NetworkUtil::HasAuthority(session, updateData, entity) ||
-                     (collider.pushable && net::util::SimulationUtil::CanPush(session, updateData, entity)));
-
-                collisionComp->mutex.lock();
-                collisionComp->colliders[entity] = singleton_components::ColliderRecord{
-                    dynamic,
-                    obb,
-                    transform.pos,
-                    transform.worldTransform,
-                    parentWorldTransform,
-                    collider.collisionChannel.channel
-                };
-                collisionComp->mutex.unlock();
+                util::AddCollider(*collisionComp, session, updateData, entity, transform, collider.pushable, {
+                    .isStatic = !collider.dynamic,
+                    .shape = singleton_components::ColliderShape::Box,
+                    .obb = obb,
+                    .channel = collider.collisionChannel.channel
+                });
 #if SPARK_EDITOR
                 auto* editor = Application::Get()->GetEditor();
                 if (editor->InGameMode())

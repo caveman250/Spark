@@ -49,12 +49,20 @@ namespace se::net
         math::Vec3 presentedRot;
     };
 
+    struct PredictedImpulse
+    {
+        ecs::Id entity;
+        math::Vec3 impulse;
+        math::Vec3 offset;
+    };
+
     struct FrameRecord
     {
         uint32_t frame = 0;
         float deltaTime = 0.f;
         std::map<uint64_t, MemberValues> inputs;
         std::map<uint64_t, MemberValues> states;
+        std::vector<PredictedImpulse> impulses;
     };
 
     struct InputValue
@@ -96,15 +104,24 @@ namespace se::net
         math::Vec3 rot;
     };
 
+    struct ServerState
+    {
+        ecs::Id entity;
+        MemberValues values;
+    };
+
     struct SimulationState
     {
         uint32_t frame = 0;
         float deltaTime = 0.f;
         double time = 0;
         std::map<uint64_t, SimulatedEntity> entities;
+        std::unordered_map<uint64_t, ServerState> serverStates;
         std::vector<TransformSnapshot> previousTransforms;
         std::unordered_map<uint64_t, TickMotion> motions;
         std::deque<FrameRecord> history;
+        std::vector<PredictedImpulse> pendingImpulses;
+        std::vector<uint32_t> impulseFrames;
         std::vector<PredictedSpawn> predictedSpawns;
         std::unordered_map<uint64_t, SpawnKey> spawnKeys;
         std::unordered_map<uint32_t, uint16_t> spawnCounts;

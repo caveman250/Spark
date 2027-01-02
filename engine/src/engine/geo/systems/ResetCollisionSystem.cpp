@@ -19,6 +19,7 @@ namespace se::geo::systems
     void ResetCollisionSystem::OnFixedUpdate(const ecs::QueryResults& results)
     {
         auto* collision = results.updateData.GetSingletonComponent<singleton_components::CollisionComponent>();
+        collision->pairs.clear();
         collision->colliders.clear();
     }
 }

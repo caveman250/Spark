@@ -8,6 +8,7 @@
 #include "engine/ecs/components/ParentComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/geo/components/OBBColliderComponent.h"
+#include "engine/geo/components/SphereColliderComponent.h"
 #include "engine/geo/util/CollisionUtil.h"
 #include "engine/input/InputComponent.h"
 #include "engine/input/InputUtil.h"
@@ -18,13 +19,27 @@ namespace se::editor::systems
     {
         return ecs::SystemDeclaration()
             .WithComponent<const ecs::components::TransformComponent>()
-            .WithComponent<const geo::components::OBBColliderComponent>()
             .WithComponent<const ecs::components::ParentComponent>()
+            .WithVariantComponent<const geo::components::OBBColliderComponent, const geo::components::SphereColliderComponent>(ecs::ComponentMutability::Immutable)
             .WithSingletonComponent<const camera::ActiveCameraComponent>()
             .WithSingletonComponent<input::InputComponent>()
             .WithSingletonComponent<singleton_components::EditorPickComponent>()
             .WithDependency<TranslationGizmoSystem>()
             .WithDependency<RotationGizmoSystem>();
+    }
+
+    static std::optional<geo::util::RayCastHit> RayCast(const geo::Ray& ray,
+                                                        const ecs::components::TransformComponent& transform,
+                                                        const geo::components::OBBColliderComponent& collider)
+    {
+        return geo::util::RayCastOBB(ray, geo::OBB::FromExtentsAndTransform(collider.extents, transform.worldTransform, collider.center));
+    }
+
+    static std::optional<geo::util::RayCastHit> RayCast(const geo::Ray& ray,
+                                                        const ecs::components::TransformComponent& transform,
+                                                        const geo::components::SphereColliderComponent& collider)
+    {
+        return geo::util::RayCastSphere(ray, geo::Sphere::FromRadiusAndTransform(collider.radius, transform.worldTransform, collider.center));
     }
 
     void EditorColliderPickSystem::OnUpdate(const ecs::QueryResults& results)
@@ -42,7 +57,7 @@ namespace se::editor::systems
             auto inputComp = updateData.GetSingletonComponent<input::InputComponent>();
             auto pickComp = updateData.GetSingletonComponent<singleton_components::EditorPickComponent>();
             const auto* transforms = updateData.GetComponentArray<const ecs::components::TransformComponent>();
-            const auto* colliders = updateData.GetComponentArray<const geo::components::OBBColliderComponent>();
+            const auto colliders = updateData.GetVariantComponentArray<const geo::components::OBBColliderComponent, const geo::components::SphereColliderComponent>();
 
             auto ray = util::GetEditorMouseRay(inputComp, cameraComp);
 
@@ -59,8 +74,7 @@ namespace se::editor::systems
                     continue;
                 }
 
-                const auto obb = geo::OBB::FromExtentsAndTransform(colliders[i].extents, transforms[i].worldTransform, colliders[i].center);
-                auto hit = geo::util::RayCastOBB(ray, obb);
+                auto hit = std::visit([&ray, transforms, i](const auto* components) { return RayCast(ray, transforms[i], components[i]); }, colliders);
                 if (hit.has_value())
                 {
                     input::InputUtil::ProcessMouseEvents(entity, inputComp, [entity, pickComp, hit](const input::MouseEvent& mouseEvent)

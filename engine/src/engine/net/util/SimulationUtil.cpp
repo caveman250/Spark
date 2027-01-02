@@ -11,17 +11,21 @@
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/ecs/util/TransformUtil.h"
 #include "engine/geo/components/OBBColliderComponent.h"
+#include "engine/geo/components/SphereColliderComponent.h"
 #include "engine/geo/singleton_components/CollisionComponent.h"
 #include "engine/net/NetSerialization.h"
 #include "engine/net/components/NetworkComponent.h"
 #include "engine/net/singleton_components/NetworkSessionComponent.h"
 #include "engine/particles/util/ParticleUtil.h"
+#include "engine/physics/components/RigidBodyComponent.h"
+#include "engine/physics/util/PhysicsUtil.h"
 #include "engine/reflect/Reflect.h"
 
 #include <numeric>
 
 namespace se::net::util
 {
+    using RigidBody = physics::components::RigidBodyComponent;
     using Transform = ecs::components::TransformComponent;
 
     static constexpr size_t MaxHistory = 1024;
@@ -39,6 +43,11 @@ namespace se::net::util
     static constexpr float ErrorDecayPerSecond = 10.f;
     static constexpr double PushReleaseDelay = 0.5;
     static constexpr std::chrono::seconds EffectMemory{ 10 };
+    static constexpr float PushedPositionTolerance = 0.02f;
+    static constexpr float PushedRotationTolerance = 2.f;
+    static constexpr float PushedVelocityTolerance = 0.25f;
+    static constexpr float PushedTimeTolerance = 2.f / 60.f;
+    static constexpr float ImpulseConfirmTime = 0.1f;
 
     static MemberValues CaptureValues(ecs::World& world, const ecs::Id& entity, const bool inputs)
     {
@@ -87,15 +96,32 @@ namespace se::net::util
         return world.HasComponent(entity, component) ? static_cast<Transform*>(world.GetComponent(entity, component)) : nullptr;
     }
 
-    static bool IsPushable(ecs::World& world, const ecs::Id& entity)
+    static const RigidBody* FindDynamicBody(ecs::World& world, const ecs::Id& entity)
     {
-        using Collider = geo::components::OBBColliderComponent;
+        if (!world.HasComponent(entity, RigidBody::GetComponentId()))
+        {
+            return nullptr;
+        }
+        const auto* body = static_cast<const RigidBody*>(world.GetComponent(entity, RigidBody::GetComponentId()));
+        return physics::util::IsDynamic(*body) ? body : nullptr;
+    }
+
+    template <typename Collider>
+    static bool HasPushableCollider(ecs::World& world, const ecs::Id& entity)
+    {
         if (!world.HasComponent(entity, Collider::GetComponentId()))
         {
             return false;
         }
         const auto* collider = static_cast<const Collider*>(world.GetComponent(entity, Collider::GetComponentId()));
         return collider->pushable && collider->dynamic;
+    }
+
+    static bool IsPushable(ecs::World& world, const ecs::Id& entity)
+    {
+        return FindDynamicBody(world, entity) ||
+               HasPushableCollider<geo::components::OBBColliderComponent>(world, entity) ||
+               HasPushableCollider<geo::components::SphereColliderComponent>(world, entity);
     }
 
     static bool IsPushedBy(ecs::World& world,
@@ -108,6 +134,10 @@ namespace se::net::util
         if (record == collisions.colliders.end())
         {
             return false;
+        }
+        if (record->second.body == geo::singleton_components::ColliderBody::Dynamic)
+        {
+            return record->second.pushed;
         }
 
         return std::ranges::any_of(pushers, [&](const auto& pusher)
@@ -128,6 +158,73 @@ namespace se::net::util
     static math::Vec3 ShortestDelta(const math::Vec3& from, const math::Vec3& to)
     {
         return { ShortestDelta(from.x, to.x), ShortestDelta(from.y, to.y), ShortestDelta(from.z, to.z) };
+    }
+
+    static bool IsYawOnly(const math::Vec3& rot)
+    {
+        return rot.x == 0.f && rot.z == 0.f;
+    }
+
+    static math::Vec3 BlendRotation(const math::Vec3& from, const math::Vec3& to, const float alpha)
+    {
+        const math::Vec3 delta = ShortestDelta(from, to);
+        const int changedAxes = (delta.x != 0.f) + (delta.y != 0.f) + (delta.z != 0.f);
+        if (changedAxes <= 1)
+        {
+            return from + delta * alpha;
+        }
+        return math::EulerFromQuat(math::Nlerp(math::QuatFromEuler(from), math::QuatFromEuler(to), alpha));
+    }
+
+    static math::Vec3 GetRotationError(const math::Vec3& from, const math::Vec3& to)
+    {
+        if (IsYawOnly(from) && IsYawOnly(to))
+        {
+            return ShortestDelta(from, to);
+        }
+        const auto turn = math::Multiply(math::QuatFromEuler(to), math::Conjugate(math::QuatFromEuler(from)));
+        return math::RotationVectorFromQuat(turn) * math::Degrees(1.f);
+    }
+
+    static math::Vec3 AddRotationError(const math::Vec3& rot, const math::Vec3& error)
+    {
+        if (error == math::Vec3() || (IsYawOnly(rot) && IsYawOnly(error)))
+        {
+            return rot + error;
+        }
+        const auto turn = math::QuatFromRotationVector(error * math::Radians(1.f));
+        return math::EulerFromQuat(math::Multiply(turn, math::QuatFromEuler(rot)));
+    }
+
+    static math::Vec3 ReadVector(const MemberValues& values, const MemberName& name)
+    {
+        math::Vec3 vector;
+        if (const auto it = values.find(name); it != values.end())
+        {
+            Reader reader(it->second);
+            ReadReflected(reader, math::Vec3::GetReflection(), &vector);
+        }
+        return vector;
+    }
+
+    static bool IsPushedStateClose(const MemberValues& predicted, const MemberValues& actual)
+    {
+        const MemberName pos = { "TransformComponent", "pos" };
+        const MemberName rot = { "TransformComponent", "rot" };
+        const MemberName linear = { "RigidBodyComponent", "linearVelocity" };
+        const MemberName angular = { "RigidBodyComponent", "angularVelocity" };
+
+        const float speed = math::Magnitude(ReadVector(actual, linear));
+        const float spin = math::Magnitude(ReadVector(actual, angular));
+        const auto isClose = [&](const MemberName& name, const float tolerance)
+        {
+            return math::Magnitude(ReadVector(predicted, name) - ReadVector(actual, name)) <= tolerance;
+        };
+        return isClose(pos, PushedPositionTolerance + speed * PushedTimeTolerance) &&
+               math::Magnitude(GetRotationError(ReadVector(predicted, rot), ReadVector(actual, rot))) <=
+                   PushedRotationTolerance + math::Degrees(spin) * PushedTimeTolerance &&
+               isClose(linear, PushedVelocityTolerance + speed * 0.1f) &&
+               isClose(angular, PushedVelocityTolerance + spin * 0.1f);
     }
 
     static InputFrame TakeInput(Peer& peer)
@@ -421,8 +518,66 @@ namespace se::net::util
             return true;
         }
 
+        return IsPushPredicted(session, entity);
+    }
+
+    bool SimulationUtil::IsPushPredicted(const Session* session, const ecs::Id& entity)
+    {
         const auto it = session->simulation.entities.find(entity.id);
-        return it != session->simulation.entities.end() && it->second.pushed;
+        return session->role == NetworkRole::Client && it != session->simulation.entities.end() &&
+               it->second.entity == entity && it->second.pushed;
+    }
+
+    static void StartPushPrediction(ecs::World& world, SimulationState& simulation, const ecs::Id& entity)
+    {
+        const auto& transform = *FindTransform(world, entity);
+        auto state = CaptureValues(world, entity, false);
+        if (const auto received = simulation.serverStates.find(entity.id);
+            received != simulation.serverStates.end() && received->second.entity == entity)
+        {
+            for (const auto& [name, value] : received->second.values)
+            {
+                state[name] = value;
+            }
+        }
+        for (auto& record : simulation.history)
+        {
+            record.states[entity.id] = state;
+        }
+
+        auto& simulated = simulation.entities[entity.id];
+        simulated = { .entity = entity };
+        simulated.pos = transform.pos;
+        simulated.rot = transform.rot;
+        simulated.synced = true;
+        simulated.pushed = true;
+    }
+
+    bool SimulationUtil::PredictImpulse(ecs::World& world, const PredictedImpulse& impulse)
+    {
+        auto* session = world.GetSingletonComponent<Session>();
+        auto& simulation = session->simulation;
+        const auto& entity = impulse.entity;
+        const bool local = NetworkUtil::IsLocallyOwned(session, entity);
+        if (!NetworkUtil::IsConnected(session) || !entity.HasFlag(ecs::IdFlags::Replicated) ||
+            (!local && NetworkUtil::GetOwner(session, entity) != ServerPeer))
+        {
+            return false;
+        }
+
+        if (!local)
+        {
+            auto& simulated = simulation.entities[entity.id];
+            if (simulated.entity != entity || !simulated.pushed)
+            {
+                StartPushPrediction(world, simulation, entity);
+            }
+            simulated.pushFrame = simulation.frame;
+            simulated.pushTime = simulation.time;
+            simulation.impulseFrames.push_back(simulation.frame);
+        }
+        simulation.pendingImpulses.push_back(impulse);
+        return true;
     }
 
     uint32_t SimulationUtil::HashSystemName(const std::string_view name)
@@ -520,6 +675,7 @@ namespace se::net::util
         {
             simulation.spawnCounts.clear();
             world.RunSimulationStep(pass);
+            physics::util::CaptureKinematicPositions(world);
         };
 
         if (session->role == NetworkRole::Client)
@@ -551,6 +707,10 @@ namespace se::net::util
                     }
                     step({ .deltaTime = record.deltaTime, .frame = record.frame, .owner = session->localPeer,
                            .isSimulating = true, .isReplay = true });
+                    for (const auto& impulse : record.impulses)
+                    {
+                        physics::util::ApplyImpulseAtOffset(world, impulse.entity, impulse.impulse, impulse.offset);
+                    }
                     for (const auto& [id, entry] : owned)
                     {
                         if (world.IsAlive(entry.first))
@@ -590,6 +750,14 @@ namespace se::net::util
                     if (const auto* transform = FindTransform(world, replica.entity))
                     {
                         pushable.emplace_back(replica.entity, transform->pos);
+                        if (!simulation.entities.contains(replica.entity.id))
+                        {
+                            auto& state = simulation.serverStates[replica.entity.id];
+                            if (state.entity != replica.entity)
+                            {
+                                state = { .entity = replica.entity, .values = CaptureValues(world, replica.entity, false) };
+                            }
+                        }
                     }
                 }
             }
@@ -610,8 +778,10 @@ namespace se::net::util
             for (const auto& [entity, before] : pushable)
             {
                 const auto* transform = world.IsAlive(entity) ? FindTransform(world, entity) : nullptr;
-                if (!transform || math::MagnitudeSquared(transform->pos - before) < 1e-8f ||
-                    !IsPushedBy(world, *collisions, entity, before, pushers))
+                const auto* body = transform ? FindDynamicBody(world, entity) : nullptr;
+                const bool isMoving = body && IsPushPredicted(session, entity) && !physics::util::IsAsleep(*body);
+                if (!transform || (!isMoving && ((!body && math::MagnitudeSquared(transform->pos - before) < 1e-8f) ||
+                                                 !IsPushedBy(world, *collisions, entity, before, pushers))))
                 {
                     continue;
                 }
@@ -619,11 +789,7 @@ namespace se::net::util
                 auto& simulated = simulation.entities[entity.id];
                 if (!simulated.pushed)
                 {
-                    simulated = { .entity = entity };
-                    simulated.pos = transform->pos;
-                    simulated.rot = transform->rot;
-                    simulated.synced = true;
-                    simulated.pushed = true;
+                    StartPushPrediction(world, simulation, entity);
                 }
                 simulated.pushFrame = simulation.frame;
                 simulated.pushTime = simulation.time;
@@ -684,6 +850,7 @@ namespace se::net::util
         const bool client = session->role == NetworkRole::Client;
 
         CaptureTransforms(world, simulation.previousTransforms);
+        physics::util::CaptureKinematicPositions(world);
         simulation.stepping = true;
         if (client)
         {
@@ -729,15 +896,24 @@ namespace se::net::util
             const auto& simulated = entry.second;
             const bool released = simulated.pushed && simulated.pushFrame <= simulation.ackFrame &&
                                   simulation.time - simulated.pushTime > PushReleaseDelay;
+            const auto state = simulation.serverStates.find(entry.first);
+            if (released && world.IsAlive(simulated.entity) && state != simulation.serverStates.end())
+            {
+                ApplyValues(world, simulated.entity, state->second.values);
+            }
             return released || !world.IsAlive(simulated.entity);
         });
 
+        std::erase_if(simulation.serverStates, [&world](const auto& entry) { return !world.IsAlive(entry.second.entity); });
+
+        auto impulses = std::exchange(simulation.pendingImpulses, {});
         if (session->role != NetworkRole::Client || !NetworkUtil::IsConnected(session))
         {
             return;
         }
 
-        FrameRecord record = { .frame = simulation.frame, .deltaTime = simulation.deltaTime, .inputs = {}, .states = {} };
+        FrameRecord record = { .frame = simulation.frame, .deltaTime = simulation.deltaTime, .inputs = {}, .states = {},
+                               .impulses = std::move(impulses) };
         for (auto& [id, simulated] : simulation.entities)
         {
             const bool local = NetworkUtil::IsLocallyOwned(session, simulated.entity);
@@ -771,7 +947,7 @@ namespace se::net::util
                 const auto current = CaptureValues(world, simulated.entity, false);
                 ApplyValues(world, simulated.entity, previous->second);
                 const math::Vec3 errorPos = simulated.beforePos - transform->pos;
-                const math::Vec3 errorRot = ShortestDelta(transform->rot, simulated.beforeRot);
+                const math::Vec3 errorRot = GetRotationError(transform->rot, simulated.beforeRot);
                 ApplyValues(world, simulated.entity, current);
 
                 if (math::MagnitudeSquared(errorPos) > 1e-8f || math::MagnitudeSquared(errorRot) > 1e-4f)
@@ -793,13 +969,13 @@ namespace se::net::util
         }
     }
 
-    void SimulationUtil::Reconcile(ecs::World& world, const uint32_t ackFrame, const std::map<uint64_t, MemberValues>& received)
+    void SimulationUtil::Reconcile(ecs::World& world, const uint32_t ackFrame, const std::map<uint64_t, MemberValues>& owned)
     {
         auto* session = world.GetSingletonComponent<Session>();
         auto& simulation = session->simulation;
         simulation.ackFrame = ackFrame;
         std::map<uint64_t, MemberValues> states;
-        for (const auto& [id, state] : received)
+        for (const auto& [id, state] : owned)
         {
             const auto it = simulation.entities.find(id);
             if (it != simulation.entities.end() && world.IsAlive(it->second.entity))
@@ -817,29 +993,32 @@ namespace se::net::util
             ? &simulation.history.front()
             : nullptr;
 
+        // The server may land the same hit a few ticks earlier or later, which would undo or repeat it here.
+        const auto window = static_cast<uint32_t>(std::ceil(ImpulseConfirmTime / Application::Get()->GetTickInterval()));
+        std::erase_if(simulation.impulseFrames, [&](const uint32_t frame) { return frame + window < ackFrame; });
+        const bool isConfirmingImpulse = std::ranges::any_of(simulation.impulseFrames, [&](const uint32_t frame)
+        {
+            return frame <= ackFrame + window;
+        });
+
         for (const auto& [netId, replica] : session->replicas)
         {
             const auto it = simulation.entities.find(replica.entity.id);
-            const auto samples = simulation.samples.find({ netId, 0 });
+            const auto received = simulation.serverStates.find(replica.entity.id);
             if (it == simulation.entities.end() || !it->second.pushed || !world.IsAlive(it->second.entity) ||
-                samples == simulation.samples.end() || samples->second.empty())
+                received == simulation.serverStates.end())
             {
                 continue;
             }
 
-            auto* transform = FindTransform(world, it->second.entity);
-            auto* type = static_cast<reflect::Class*>(transform->GetReflectType());
             auto state = CaptureValues(world, it->second.entity, false);
-            const auto& latest = samples->second.back();
-            for (const auto& [name, value] : { std::pair{ "pos", latest.pos }, std::pair{ "rot", latest.rot } })
+            for (const auto& [name, value] : received->second.values)
             {
-                const auto* member = type->GetMember(name);
-                Writer writer;
-                auto copy = value;
-                if (SPARK_VERIFY(member && WriteReflected(writer, member->type, &copy)))
-                {
-                    state[{ type->name, member->name }] = writer.Data();
-                }
+                state[name] = value;
+            }
+            if (isConfirmingImpulse && acked && acked->states.contains(it->first))
+            {
+                state = acked->states.at(it->first);
             }
             states.insert_or_assign(it->first, std::move(state));
         }
@@ -847,7 +1026,13 @@ namespace se::net::util
         const bool mispredicted = std::ranges::any_of(states, [&](const auto& entry)
         {
             const auto& [id, state] = entry;
-            return !simulation.entities.at(id).synced || !acked || !acked->states.contains(id) || acked->states.at(id) != state;
+            const auto& simulated = simulation.entities.at(id);
+            if (!simulated.synced || !acked || !acked->states.contains(id))
+            {
+                return true;
+            }
+            const auto& predicted = acked->states.at(id);
+            return predicted != state && !(simulated.pushed && FindDynamicBody(world, simulated.entity) && IsPushedStateClose(predicted, state));
         });
         if (!mispredicted)
         {
@@ -923,7 +1108,7 @@ namespace se::net::util
                     const auto& to = samples[1];
                     const auto alpha = static_cast<float>(std::clamp((simulation.renderTime - from.time) / (to.time - from.time), 0.0, 1.0));
                     transform->pos = from.pos + (to.pos - from.pos) * alpha;
-                    transform->rot = from.rot + ShortestDelta(from.rot, to.rot) * alpha;
+                    transform->rot = BlendRotation(from.rot, to.rot, alpha);
                 }
             }
             ++it;
@@ -972,7 +1157,7 @@ namespace se::net::util
 
             AdoptExternalChanges(motion, *transform);
             transform->pos = motion.previousPos + (motion.pos - motion.previousPos) * alpha + motion.errorPos;
-            transform->rot = motion.previousRot + ShortestDelta(motion.previousRot, motion.rot) * alpha + motion.errorRot;
+            transform->rot = AddRotationError(BlendRotation(motion.previousRot, motion.rot, alpha), motion.errorRot);
             motion.presentedPos = transform->pos;
             motion.presentedRot = transform->rot;
         }
