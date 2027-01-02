@@ -18,6 +18,8 @@ namespace se::ecs
 
         virtual void OnInit(const QueryResults&) {}
         virtual void OnUpdate(const QueryResults&) {}
+        virtual void OnFixedUpdate(const QueryResults&) {}
+        virtual void OnLateUpdate(const QueryResults&) {}
         virtual void OnRender(const QueryResults&) {}
         virtual void OnSimulate(const QueryResults&) {}
         virtual void OnShutdown(const QueryResults&) {}
@@ -57,10 +59,14 @@ namespace se::ecs
         virtual bool ImplementsUpdateMethod() const { return false; }
         virtual bool ImplementsRenderMethod() const { return false; }
         virtual bool ImplementsSimulateMethod() const { return false; }
+        virtual bool ImplementsFixedUpdateMethod() const { return false; }
+        virtual bool ImplementsLateUpdateMethod() const { return false; }
 
     private:
         void Init();
         void Update();
+        void FixedUpdate();
+        void LateUpdate();
         void Render();
         void Simulate(SystemPass pass);
         void Shutdown();

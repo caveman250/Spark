@@ -18,6 +18,9 @@ namespace se::project
 
         SPARK_MEMBER(Serialized)
         asset::AssetReference<ecs::SceneSaveData> defaultGameMap = {};
+
+        SPARK_MEMBER(Serialized)
+        int simulationTickRate = 60;
     };
 
     struct MultiplayerSettings : reflect::ObjectBase

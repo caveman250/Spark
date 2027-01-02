@@ -85,7 +85,11 @@ namespace se::ecs
         World();
 
         void Init();
-        void Update();
+        void UpdateApp();
+        void FixedUpdate();
+        void FixedUpdateEngine();
+        void LateUpdateApp();
+        void UpdateEngine();
         void Render();
         void Shutdown();
         void TogglePause();
@@ -259,6 +263,15 @@ namespace se::ecs
 
         void ProcessAllPending();
     private:
+        struct SystemGroups
+        {
+            std::vector<std::vector<Id>> update = {};
+            std::vector<std::vector<Id>> fixedUpdate = {};
+            std::vector<std::vector<Id>> simulate = {};
+            std::vector<std::vector<Id>> lateUpdate = {};
+            std::vector<std::vector<Id>> render = {};
+        };
+
         bool IsRunning() const { return m_Running; }
 
         void AddChildCommon(const Id& entity,
@@ -355,9 +368,11 @@ namespace se::ecs
         static void ProcessPendingSystems(std::vector<std::pair<Id, SystemDeclaration>>& pendingCreations,
                                           std::vector<Id>& pendingDeletions,
                                           std::unordered_map<Id, SystemRecord>& systemRecords,
-                                          std::vector<std::vector<Id>>& systemUpdateGroups,
-                                          std::vector<std::vector<Id>>& systemRenderGroups,
-                                          std::vector<std::vector<Id>>& systemSimulateGroups);
+                                          SystemGroups& systemGroups);
+        void RunSystems(std::unordered_map<Id, SystemRecord>& systems,
+                        const std::vector<std::vector<Id>>& groups,
+                        const std::function<void(System&)>& func);
+        void RunPendingSignals();
         static void RebuildSystemUpdateGroups(std::vector<std::vector<Id>>& updateGroups,
                                               std::unordered_map<Id, SystemRecord>& systems,
                                               std::function<bool(System*)>&& predicate);
@@ -391,12 +406,8 @@ namespace se::ecs
         std::vector<Id> m_FreeObservers = { };
         Id m_DefaultScene = InvalidEntity;
 
-        std::vector<std::vector<Id>> m_AppSystemUpdateGroups = { };
-        std::vector<std::vector<Id>> m_AppSystemRenderGroups = { };
-        std::vector<std::vector<Id>> m_AppSystemSimulateGroups = { };
-        std::vector<std::vector<Id>> m_EngineSystemUpdateGroups = { };
-        std::vector<std::vector<Id>> m_EngineSystemRenderGroups = { };
-        std::vector<std::vector<Id>> m_EngineSystemSimulateGroups = { };
+        SystemGroups m_AppSystemGroups = { };
+        SystemGroups m_EngineSystemGroups = { };
         std::mutex m_EntityMutex = { };
         std::mutex m_ComponentMutex = { };
         std::mutex m_SystemMutex = { };

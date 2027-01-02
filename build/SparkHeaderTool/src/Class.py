@@ -828,6 +828,16 @@ def DefineSystemBegin(class_name):
          return !std::is_same_v<decltype(&System::OnSimulate), decltype(&{class_name}::OnSimulate)>;
     }}
     
+    bool {class_name}::ImplementsFixedUpdateMethod() const
+    {{
+         return !std::is_same_v<decltype(&System::OnFixedUpdate), decltype(&{class_name}::OnFixedUpdate)>;
+    }}
+    
+    bool {class_name}::ImplementsLateUpdateMethod() const
+    {{
+         return !std::is_same_v<decltype(&System::OnLateUpdate), decltype(&{class_name}::OnLateUpdate)>;
+    }}
+    
     se::reflect::Class* {class_name}::GetReflection() 
     {{
         static se::reflect::System* s_Reflection = nullptr;

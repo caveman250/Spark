@@ -40,6 +40,10 @@ namespace se
 {
     Application* Application::s_Instance = nullptr;
 
+    static constexpr int MinTickRate = 10;
+    static constexpr int MaxTickRate = 240;
+    static constexpr double MaxTickBacklog = 0.25;
+
     // ReSharper disable once CppDFAConstantFunctionResult
     Application* Application::Get()
     {
@@ -108,6 +112,8 @@ namespace se
             m_WindowSizeY = height;
         }
 
+        m_TickRateOverride = std::atoi(GetArgumentValue("-tickrate").c_str());
+
         render::Renderer::Create();
         m_PrimaryWindow = IWindow::CreatePlatformWindow(m_WindowPosX, m_WindowPosY, m_WindowSizeX, m_WindowSizeY);
         m_PrimaryWindow->OnResized.Subscribe([this](int x, int y)
@@ -122,7 +128,7 @@ namespace se
             m_WindowPosY = y;
             SavePrefs();
         });
-        m_TimeLastFrame = std::chrono::system_clock::now();
+        m_TimeLastFrame = std::chrono::steady_clock::now();
 
         MouseCursorUtil::InitCursors();
 
@@ -260,10 +266,55 @@ namespace se
         return math::IntVec2(m_PrimaryWindow->GetWidth(), m_PrimaryWindow->GetHeight());
     }
 
+    float Application::GetTickInterval() const
+    {
+        const int rate = m_TickRateOverride > 0 ? m_TickRateOverride : project::ProjectSettings::Get().simulationTickRate;
+        return 1.f / static_cast<float>(std::clamp(rate, MinTickRate, MaxTickRate));
+    }
+
+    uint32_t Application::AdvanceTicks()
+    {
+        m_TickAccumulator += m_DeltaTime;
+        if (m_TickAccumulator > MaxTickBacklog)
+        {
+            net::util::SimulationUtil::SkipTime(m_World, static_cast<float>(m_TickAccumulator - MaxTickBacklog));
+            m_TickAccumulator = MaxTickBacklog;
+        }
+
+        const double interval = GetTickInterval();
+        const auto ticks = static_cast<uint32_t>(m_TickAccumulator / interval);
+        m_TickAccumulator -= ticks * interval;
+        return ticks;
+    }
+
+    void Application::UpdateSimulation(const bool simulate, const uint32_t ticks)
+    {
+        SPARK_PROFILE_FUNCTION();
+        net::util::SimulationUtil::Restore(m_World);
+        net::util::NetworkUtil::Receive(m_World);
+        if (!simulate)
+        {
+            net::util::SimulationUtil::SkipTime(m_World, m_DeltaTime);
+            net::util::NetworkUtil::Send(m_World);
+            return;
+        }
+
+        const float interval = GetTickInterval();
+        const float frameTime = std::exchange(m_DeltaTime, interval);
+        for (uint32_t i = 0; i < ticks; ++i)
+        {
+            net::util::SimulationUtil::BeginTick(m_World, interval);
+            m_World.FixedUpdate();
+            net::util::SimulationUtil::EndTick(m_World);
+            net::util::NetworkUtil::Send(m_World);
+        }
+        m_DeltaTime = frameTime;
+    }
+
     void Application::Update()
     {
         SPARK_PROFILE_BEGIN_BLOCK("Application::Update");
-        const auto now = std::chrono::system_clock::now();
+        const auto now = std::chrono::steady_clock::now();
         const std::chrono::duration<float> elapsed_seconds = now - m_TimeLastFrame;
         m_DeltaTime = elapsed_seconds.count();
         m_TimeLastFrame = now;
@@ -274,28 +325,38 @@ namespace se
             LoadDefaultMap();
         }
 
-        net::util::NetworkUtil::Receive(m_World);
-
-        bool simulate = !m_World.Paused();
+        bool inGame = true;
 #if SPARK_EDITOR
-        simulate &= m_Editor.InGameMode();
+        inGame = m_Editor.InGameMode();
 #endif
-        if (simulate)
-        {
-            net::util::SimulationUtil::BeginFrame(m_World, m_DeltaTime);
-        }
-        m_World.Update();
+        const bool simulate = inGame && !m_World.Paused();
 
         if (simulate)
         {
-            net::util::SimulationUtil::EndFrame(m_World);
+            m_World.UpdateApp();
         }
-        net::util::NetworkUtil::Send(m_World);
-        // Runs after Send, which must see the simulated state rather than the smoothed one.
+
+        const uint32_t ticks = simulate ? AdvanceTicks() : 0;
+        if (ticks > 0 || !simulate)
+        {
+            UpdateSimulation(simulate, ticks);
+        }
+
+        if (inGame)
+        {
+            const auto alpha = static_cast<float>(std::clamp(m_TickAccumulator / GetTickInterval(), 0.0, 1.0));
+            net::util::SimulationUtil::Present(m_World, alpha, simulate ? m_DeltaTime : 0.f);
+        }
+        else
+        {
+            m_World.FixedUpdateEngine();
+        }
+
         if (simulate)
         {
-            net::util::SimulationUtil::Present(m_World);
+            m_World.LateUpdateApp();
         }
+        m_World.UpdateEngine();
 
 #if SPARK_EDITOR
         m_Editor.Update();

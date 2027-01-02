@@ -566,54 +566,26 @@ namespace se::ecs
         m_Running = false;
     }
 
-    void World::Update()
+    void World::RunSystems(std::unordered_map<Id, SystemRecord>& systems,
+                           const std::vector<std::vector<Id>>& groups,
+                           const std::function<void(System&)>& func)
     {
-        SPARK_PROFILE_FUNCTION();
-        ProcessAllPending();
-
-#if OPENGL_RENDERER
-        auto deferredOps = render::opengl::DeferredOpenGLOperations::Get();
-#endif
-
-#if SPARK_EDITOR
-        const auto editor = Application::Get()->GetEditor();
-        if (editor->InGameMode())
-#endif
-        {
-            if (!m_Paused)
-            {
-                RunOnAllSystems([this](auto&& systemId)
-                {
-                    SPARK_PROFILE_BEGIN_BLOCK(systemId.name->c_str());
-                    if (auto* system = m_AppSystems[systemId].instance)
-                    {
-                        system->Update();
-                    }
-                }, m_AppSystemUpdateGroups, true, true);
-            }
-        }
-
-        net::util::SimulationUtil::Simulate(*this);
-
-#if OPENGL_RENDERER
-        deferredOps->ExecuteDeferredOps();
-#endif
-
-        RunOnAllSystems([this](const Id& systemId)
+        RunOnAllSystems([&systems, &func](const Id& systemId)
         {
             SPARK_PROFILE_BEGIN_BLOCK(systemId.name->c_str());
-            if (auto* system = m_EngineSystems[systemId].instance)
+            if (auto* system = systems.at(systemId).instance)
             {
-                system->Update();
+                func(*system);
             }
-        }, m_EngineSystemUpdateGroups, true, true);
+        }, groups, true, true);
 
 #if OPENGL_RENDERER
-       deferredOps->ExecuteDeferredOps();
+        render::opengl::DeferredOpenGLOperations::Get()->ExecuteDeferredOps();
 #endif
+    }
 
-        m_Running = false;
-
+    void World::RunPendingSignals()
+    {
         const auto pendingSignals = std::move(m_PendingSignals);
         m_PendingSignals.clear();
         for (const auto& signal : pendingSignals)
@@ -622,6 +594,46 @@ namespace se::ecs
             signal();
         }
         ProcessAllPending();
+    }
+
+    void World::UpdateApp()
+    {
+        SPARK_PROFILE_FUNCTION();
+        ProcessAllPending();
+        RunSystems(m_AppSystems, m_AppSystemGroups.update, [](System& system) { system.Update(); });
+    }
+
+    void World::FixedUpdate()
+    {
+        SPARK_PROFILE_FUNCTION();
+        ProcessAllPending();
+        RunSystems(m_AppSystems, m_AppSystemGroups.fixedUpdate, [](System& system) { system.FixedUpdate(); });
+        net::util::SimulationUtil::Simulate(*this);
+        FixedUpdateEngine();
+        RunPendingSignals();
+    }
+
+    void World::FixedUpdateEngine()
+    {
+        SPARK_PROFILE_FUNCTION();
+        ProcessAllPending();
+        RunSystems(m_EngineSystems, m_EngineSystemGroups.fixedUpdate, [](System& system) { system.FixedUpdate(); });
+    }
+
+    void World::LateUpdateApp()
+    {
+        SPARK_PROFILE_FUNCTION();
+        ProcessAllPending();
+        RunSystems(m_AppSystems, m_AppSystemGroups.lateUpdate, [](System& system) { system.LateUpdate(); });
+    }
+
+    void World::UpdateEngine()
+    {
+        SPARK_PROFILE_FUNCTION();
+        ProcessAllPending();
+        RunSystems(m_EngineSystems, m_EngineSystemGroups.update, [](System& system) { system.Update(); });
+        RunSystems(m_EngineSystems, m_EngineSystemGroups.lateUpdate, [](System& system) { system.LateUpdate(); });
+        RunPendingSignals();
 
 #if SPARK_EDITOR
         if (m_EntitiesChangedThisFrame)
@@ -652,7 +664,7 @@ namespace se::ecs
             {
                 system->Render();
             }
-        }, m_EngineSystemRenderGroups, parallel, false);
+        }, m_EngineSystemGroups.render, parallel, false);
 
         RunOnAllSystems([this](auto&& systemId)
         {
@@ -661,7 +673,7 @@ namespace se::ecs
             {
                 system->Render();
             }
-        }, m_AppSystemRenderGroups, parallel, false);
+        }, m_AppSystemGroups.render, parallel, false);
 
         m_Running = false;
     }
@@ -676,7 +688,7 @@ namespace se::ecs
             {
                 system->Shutdown();
             }
-        }, m_EngineSystemUpdateGroups, true, true);
+        }, m_EngineSystemGroups.update, true, true);
 
         RunOnAllSystems([this](auto&& systemId)
         {
@@ -684,7 +696,7 @@ namespace se::ecs
             {
                 system->Shutdown();
             }
-        }, m_AppSystemUpdateGroups, true, true);
+        }, m_AppSystemGroups.update, true, true);
 
         RunOnAllSystems([this](auto&& systemId)
         {
@@ -692,7 +704,7 @@ namespace se::ecs
             {
                 system->Shutdown();
             }
-        }, m_EngineSystemRenderGroups, true, true);
+        }, m_EngineSystemGroups.render, true, true);
 
         RunOnAllSystems([this](auto&& systemId)
         {
@@ -700,7 +712,7 @@ namespace se::ecs
             {
                 system->Shutdown();
             }
-        }, m_AppSystemRenderGroups, true, true);
+        }, m_AppSystemGroups.render, true, true);
 
         m_Running = false;
 
@@ -1807,9 +1819,7 @@ namespace se::ecs
     void World::ProcessPendingSystems(std::vector<std::pair<Id, SystemDeclaration>>& pendingCreations,
                                       std::vector<Id>& pendingDeletions,
                                       std::unordered_map<Id, SystemRecord>& systemRecords,
-                                      std::vector<std::vector<Id>>& systemUpdateGroups,
-                                      std::vector<std::vector<Id>>& systemRenderGroups,
-                                      std::vector<std::vector<Id>>& systemSimulateGroups)
+                                      SystemGroups& systemGroups)
     {
         const bool shouldRebuildUpdateGroups = !pendingCreations.empty() || !pendingDeletions.empty(); {
             auto safeCopy = pendingCreations;
@@ -1831,22 +1841,24 @@ namespace se::ecs
 
         if (shouldRebuildUpdateGroups)
         {
-            RebuildSystemUpdateGroups(systemUpdateGroups, systemRecords, [](const System* system){ return system->ImplementsUpdateMethod(); });
-            RebuildSystemUpdateGroups(systemRenderGroups, systemRecords, [](const System* system){ return system->ImplementsRenderMethod(); });
-            RebuildSystemUpdateGroups(systemSimulateGroups, systemRecords, [](const System* system){ return system->ImplementsSimulateMethod(); });
+            RebuildSystemUpdateGroups(systemGroups.update, systemRecords, [](const System* system){ return system->ImplementsUpdateMethod(); });
+            RebuildSystemUpdateGroups(systemGroups.fixedUpdate, systemRecords, [](const System* system){ return system->ImplementsFixedUpdateMethod(); });
+            RebuildSystemUpdateGroups(systemGroups.simulate, systemRecords, [](const System* system){ return system->ImplementsSimulateMethod(); });
+            RebuildSystemUpdateGroups(systemGroups.lateUpdate, systemRecords, [](const System* system){ return system->ImplementsLateUpdateMethod(); });
+            RebuildSystemUpdateGroups(systemGroups.render, systemRecords, [](const System* system){ return system->ImplementsRenderMethod(); });
         }
     }
 
     void World::ProcessPendingAppSystems()
     {
         ProcessPendingSystems(m_PendingAppSystemCreations, m_PendingAppSystemDeletions, m_AppSystems,
-                              m_AppSystemUpdateGroups, m_AppSystemRenderGroups, m_AppSystemSimulateGroups);
+                              m_AppSystemGroups);
     }
 
     void World::ProcessPendingEngineSystems()
     {
         ProcessPendingSystems(m_PendingEngineSystemCreations, m_PendingEngineSystemDeletions, m_EngineSystems,
-                              m_EngineSystemUpdateGroups, m_EngineSystemRenderGroups, m_EngineSystemSimulateGroups);
+                              m_EngineSystemGroups);
     }
 
     void World::CreateSystemInternal(std::unordered_map<Id, SystemRecord>& systemMap,
@@ -2091,7 +2103,7 @@ namespace se::ecs
             {
                 system->Simulate(pass);
             }
-        }, m_AppSystemSimulateGroups, true, true);
+        }, m_AppSystemGroups.simulate, true, true);
 
         RunOnAllSystems([this, &pass](const Id& systemId)
         {
@@ -2100,7 +2112,7 @@ namespace se::ecs
             {
                 system->Simulate(pass);
             }
-        }, m_EngineSystemSimulateGroups, true, true);
+        }, m_EngineSystemGroups.simulate, true, true);
 
     }
 

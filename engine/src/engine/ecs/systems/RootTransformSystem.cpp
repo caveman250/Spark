@@ -21,6 +21,11 @@ namespace se::ecs::systems
                 .WithDependency<TransformSystem>();
     }
 
+    void RootTransformSystem::OnFixedUpdate(const QueryResults& results)
+    {
+        OnUpdate(results);
+    }
+
     void RootTransformSystem::OnSimulate(const QueryResults& results)
     {
         OnUpdate(results);

@@ -24,10 +24,29 @@ namespace se::net
         math::Vec3 errorPos;
         math::Vec3 errorRot;
         bool synced = false;
-        bool smoothed = false;
         bool pushed = false;
         uint32_t pushFrame = 0;
         double pushTime = 0;
+    };
+
+    struct TransformSnapshot
+    {
+        ecs::Id entity;
+        math::Vec3 pos;
+        math::Vec3 rot;
+    };
+
+    struct TickMotion
+    {
+        ecs::Id entity;
+        math::Vec3 previousPos;
+        math::Vec3 previousRot;
+        math::Vec3 pos;
+        math::Vec3 rot;
+        math::Vec3 errorPos;
+        math::Vec3 errorRot;
+        math::Vec3 presentedPos;
+        math::Vec3 presentedRot;
     };
 
     struct FrameRecord
@@ -98,6 +117,8 @@ namespace se::net
         float deltaTime = 0.f;
         double time = 0;
         std::map<uint64_t, SimulatedEntity> entities;
+        std::vector<TransformSnapshot> previousTransforms;
+        std::unordered_map<uint64_t, TickMotion> motions;
         std::deque<FrameRecord> history;
         std::vector<PredictedSpawn> predictedSpawns;
         std::unordered_map<uint64_t, SpawnKey> spawnKeys;

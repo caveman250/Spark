@@ -10,7 +10,7 @@ namespace se::geo::systems
         SPARK_SYSTEM()
 
         static ecs::SystemDeclaration GetSystemDeclaration();
-        void OnUpdate(const ecs::QueryResults&) override;
+        void OnFixedUpdate(const ecs::QueryResults&) override;
         void OnSimulate(const ecs::QueryResults&) override;
     };
 }

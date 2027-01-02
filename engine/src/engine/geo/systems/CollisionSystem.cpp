@@ -19,10 +19,10 @@ namespace se::geo::systems
 
     void CollisionSystem::OnSimulate(const ecs::QueryResults& results)
     {
-        OnUpdate(results);
+        OnFixedUpdate(results);
     }
 
-    void CollisionSystem::OnUpdate(const ecs::QueryResults& results)
+    void CollisionSystem::OnFixedUpdate(const ecs::QueryResults& results)
     {
         auto* collision = results.updateData.GetSingletonComponent<singleton_components::CollisionComponent>();
         const auto& collisionSettings = CollisionSettings::Get();

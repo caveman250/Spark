@@ -23,10 +23,10 @@ namespace se::geo::systems
 
     void OBBColliderResolveSystem::OnSimulate(const ecs::QueryResults& results)
     {
-        OnUpdate(results);
+        OnFixedUpdate(results);
     }
 
-    void OBBColliderResolveSystem::OnUpdate(const ecs::QueryResults& results)
+    void OBBColliderResolveSystem::OnFixedUpdate(const ecs::QueryResults& results)
     {
         ecs::ForEachArcheType(results, ecs::UpdateMode::MultiThreaded, false, [](const ecs::SystemUpdateData& updateData)
         {

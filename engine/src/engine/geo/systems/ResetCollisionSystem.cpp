@@ -13,10 +13,10 @@ namespace se::geo::systems
 
     void ResetCollisionSystem::OnSimulate(const ecs::QueryResults& results)
     {
-        OnUpdate(results);
+        OnFixedUpdate(results);
     }
 
-    void ResetCollisionSystem::OnUpdate(const ecs::QueryResults& results)
+    void ResetCollisionSystem::OnFixedUpdate(const ecs::QueryResults& results)
     {
         auto* collision = results.updateData.GetSingletonComponent<singleton_components::CollisionComponent>();
         collision->colliders.clear();

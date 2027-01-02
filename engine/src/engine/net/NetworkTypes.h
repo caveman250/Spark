@@ -6,6 +6,8 @@
 #include "engine/net/SimulationTypes.h"
 #include "engine/net/Socket.h"
 
+#include <limits>
+
 namespace se::net
 {
     using PeerId = uint32_t;
@@ -30,6 +32,17 @@ namespace se::net
         uint32_t jitterMilliseconds = 0;
     };
 
+    struct InputBuffer
+    {
+        uint32_t targetTicks = 2;
+        bool filling = true;
+        bool catchingUp = false;
+        float step = 0.f;
+        float clock = 0.f;
+        float lowest = std::numeric_limits<float>::max();
+        float reviewTimer = 0.f;
+    };
+
     struct Peer
     {
         Socket socket;
@@ -44,6 +57,7 @@ namespace se::net
         std::deque<InputFrame> inputs;
         std::vector<InputFrame> frameInputs;
         float inputCredit = 0.f;
+        InputBuffer inputBuffer;
         uint32_t ackFrame = 0;
         uint32_t sentAckFrame = 0;
         std::set<uint32_t> syncedReplicas;

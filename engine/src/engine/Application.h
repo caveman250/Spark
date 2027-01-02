@@ -27,7 +27,9 @@ namespace se
         static bool HasNetworking();
         bool StartNetworkSession(net::NetworkRole role, std::string_view address, uint16_t port);
         void StopNetworkSession();
+        // The length of a simulation tick while one is running, otherwise the time since the last rendered frame.
         float GetDeltaTime() const { return m_DeltaTime; }
+        float GetTickInterval() const;
 
         virtual void Init();
         virtual void CreateInitialSingletonComponents();
@@ -61,6 +63,8 @@ namespace se
 
     private:
         void StartNetworking();
+        uint32_t AdvanceTicks();
+        void UpdateSimulation(bool simulate, uint32_t ticks);
         void LoadPrefs();
         void SavePrefs();
         void LoadDefaultMap();
@@ -73,8 +77,10 @@ namespace se
         int m_WindowSizeX = 1280;
         int m_WindowSizeY = 720;
 
-        std::chrono::time_point<std::chrono::system_clock> m_TimeLastFrame = {};
+        std::chrono::steady_clock::time_point m_TimeLastFrame = {};
         float m_DeltaTime = {};
+        double m_TickAccumulator = 0;
+        int m_TickRateOverride = 0;
         bool m_DefaultMapPending = true;
 
         static Application* s_Instance;

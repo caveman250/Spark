@@ -18,6 +18,11 @@ namespace se::ecs::systems
                 .WithComponent<TransformComponent>();
     }
 
+    void TransformSystem::OnFixedUpdate(const QueryResults& results)
+    {
+        OnUpdate(results);
+    }
+
     void TransformSystem::OnSimulate(const QueryResults& results)
     {
         OnUpdate(results);

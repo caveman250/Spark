@@ -840,9 +840,9 @@ namespace se::net::util
                 transform->pos = sample.pos;
                 transform->rot = sample.rot;
             }
-            else if (time - sample.time > 0.05)
+            else if (const double tick = Application::Get()->GetTickInterval(); time - sample.time > tick * 1.5)
             {
-                sample.time = time - 0.033;
+                sample.time = time - tick;
                 samples.push_back(sample);
             }
             sample.time = time;

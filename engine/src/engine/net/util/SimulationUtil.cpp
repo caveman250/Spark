@@ -9,6 +9,7 @@
 #include "engine/ecs/World.h"
 #include "engine/ecs/components/ParentComponent.h"
 #include "engine/ecs/components/TransformComponent.h"
+#include "engine/ecs/util/TransformUtil.h"
 #include "engine/geo/components/OBBColliderComponent.h"
 #include "engine/geo/singleton_components/CollisionComponent.h"
 #include "engine/geo/util/CollisionUtil.h"
@@ -18,13 +19,21 @@
 #include "engine/particles/util/ParticleUtil.h"
 #include "engine/reflect/Reflect.h"
 
+#include <numeric>
+
 namespace se::net::util
 {
     using Transform = ecs::components::TransformComponent;
 
     static constexpr size_t MaxHistory = 1024;
-    static constexpr float MaxFrameTime = 0.25f;
-    static constexpr float MaxInputCredit = 0.25f;
+    static constexpr float MaxInputCredit = 1.f;
+    static constexpr float MaxInputBacklog = 0.5f;
+    static constexpr uint32_t MinBufferedTicks = 2;
+    static constexpr uint32_t MaxBufferedTicks = 6;
+    static constexpr float CatchUpThreshold = 0.1f;
+    static constexpr float CatchUpRate = 2.f;
+    static constexpr float BufferReviewInterval = 2.f;
+    static constexpr float InputTimeEpsilon = 1e-4f;
     static constexpr double InterpolationDelay = 0.1;
     static constexpr double MaxInterpolationDrift = 0.5;
     static constexpr float MaxSmoothedError = 3.f;
@@ -122,6 +131,168 @@ namespace se::net::util
     static math::Vec3 ShortestDelta(const math::Vec3& from, const math::Vec3& to)
     {
         return { ShortestDelta(from.x, to.x), ShortestDelta(from.y, to.y), ShortestDelta(from.z, to.z) };
+    }
+
+    static InputFrame TakeInput(Peer& peer)
+    {
+        auto input = std::move(peer.inputs.front());
+        peer.inputs.pop_front();
+        return input;
+    }
+
+    static float GetQueuedTime(const Peer& peer)
+    {
+        return std::accumulate(peer.inputs.begin(), peer.inputs.end(), 0.f, [](const float total, const InputFrame& input)
+        {
+            return total + input.deltaTime;
+        });
+    }
+
+    static void DropUnaffordableInputs(Peer& peer, const float target)
+    {
+        float queued = GetQueuedTime(peer);
+        if (queued <= MaxInputBacklog)
+        {
+            return;
+        }
+        while (queued > target + InputTimeEpsilon && peer.inputs.front().deltaTime > peer.inputCredit + InputTimeEpsilon)
+        {
+            queued -= TakeInput(peer).deltaTime;
+        }
+    }
+
+    static void SelectInputs(Peer& peer, const float deltaTime)
+    {
+        auto& buffer = peer.inputBuffer;
+        peer.frameInputs.clear();
+        peer.inputCredit = std::min(peer.inputCredit + deltaTime, MaxInputCredit);
+        if (!peer.inputs.empty())
+        {
+            buffer.step = std::max(deltaTime, peer.inputs.front().deltaTime);
+        }
+
+        const float target = static_cast<float>(buffer.targetTicks) * buffer.step;
+        if (buffer.filling)
+        {
+            if (peer.inputs.empty() || GetQueuedTime(peer) + InputTimeEpsilon < target)
+            {
+                return;
+            }
+            buffer = { .targetTicks = buffer.targetTicks, .filling = false, .step = buffer.step, .clock = buffer.step - deltaTime };
+        }
+
+        DropUnaffordableInputs(peer, target);
+        const float queued = GetQueuedTime(peer);
+        if (queued > target + CatchUpThreshold)
+        {
+            buffer.catchingUp = true;
+        }
+        else if (queued <= target + InputTimeEpsilon)
+        {
+            buffer.catchingUp = false;
+        }
+        buffer.clock += deltaTime * (buffer.catchingUp ? CatchUpRate : 1.f);
+
+        buffer.reviewTimer += deltaTime;
+        if (buffer.reviewTimer >= BufferReviewInterval)
+        {
+            if (buffer.lowest + InputTimeEpsilon >= buffer.step * 2.f)
+            {
+                buffer.clock += buffer.step;
+                buffer.targetTicks = std::max(buffer.targetTicks - 1, MinBufferedTicks);
+            }
+            buffer.lowest = std::numeric_limits<float>::max();
+            buffer.reviewTimer = 0.f;
+        }
+
+        while (!peer.inputs.empty() && peer.inputs.front().deltaTime <= std::min(buffer.clock, peer.inputCredit) + InputTimeEpsilon)
+        {
+            auto input = TakeInput(peer);
+            buffer.clock -= input.deltaTime;
+            peer.inputCredit -= input.deltaTime;
+            peer.ackFrame = input.frame;
+            peer.frameInputs.push_back(std::move(input));
+        }
+
+        if (peer.inputs.empty() && buffer.clock + InputTimeEpsilon >= buffer.step)
+        {
+            buffer.filling = true;
+            buffer.targetTicks = std::min(buffer.targetTicks + 1, MaxBufferedTicks);
+        }
+        buffer.clock = std::min(buffer.clock, buffer.step * CatchUpRate);
+        buffer.lowest = std::min(buffer.lowest, GetQueuedTime(peer));
+    }
+
+    static void CaptureTransforms(ecs::World& world, std::vector<TransformSnapshot>& snapshots)
+    {
+        snapshots.clear();
+        const auto declaration = ecs::SystemDeclaration().WithComponent<const Transform>();
+        world.RunQuery(declaration.componentUsage, declaration.variantComponentUsage, declaration.singletonComponentUsage,
+                       [&snapshots](const ecs::QueryResults& results)
+        {
+            ecs::ForEachArcheType(results, ecs::UpdateMode::SingleThreaded, false, [&snapshots](const ecs::SystemUpdateData& updateData)
+            {
+                const auto& entities = updateData.GetEntities();
+                const auto* transforms = updateData.GetComponentArray<const Transform>();
+                for (size_t i = 0; i < entities.size(); ++i)
+                {
+                    snapshots.push_back({ entities[i], transforms[i].pos, transforms[i].rot });
+                }
+            });
+        });
+    }
+
+    static TickMotion CreateMotion(const ecs::Id& entity,
+                                   const math::Vec3& previousPos,
+                                   const math::Vec3& previousRot,
+                                   const Transform& transform)
+    {
+        return { .entity = entity,
+                 .previousPos = previousPos, .previousRot = previousRot,
+                 .pos = transform.pos, .rot = transform.rot,
+                 .errorPos = {}, .errorRot = {},
+                 .presentedPos = transform.pos, .presentedRot = transform.rot };
+    }
+
+    static void RecordMotions(ecs::World& world, SimulationState& simulation)
+    {
+        simulation.motions.clear();
+        for (const auto& previous : simulation.previousTransforms)
+        {
+            const auto* transform = world.IsAlive(previous.entity) ? FindTransform(world, previous.entity) : nullptr;
+            if (transform && (transform->pos != previous.pos || transform->rot != previous.rot))
+            {
+                simulation.motions.emplace(previous.entity.id, CreateMotion(previous.entity, previous.pos, previous.rot, *transform));
+            }
+        }
+    }
+
+    static void AdoptExternalChanges(TickMotion& motion, const Transform& transform)
+    {
+        if (transform.pos != motion.presentedPos)
+        {
+            motion.previousPos = transform.pos;
+            motion.pos = transform.pos;
+        }
+        if (transform.rot != motion.presentedRot)
+        {
+            motion.previousRot = transform.rot;
+            motion.rot = transform.rot;
+        }
+    }
+
+    static void RebuildWorldTransforms(ecs::World& world, const ecs::Id& entity, math::Mat4 parentWorldTransform)
+    {
+        if (auto* transform = FindTransform(world, entity))
+        {
+            transform->transform = ecs::util::BuildLocalTransform(*transform);
+            transform->worldTransform = parentWorldTransform * transform->transform;
+            parentWorldTransform = transform->worldTransform;
+        }
+        for (const auto& child : world.GetChildren(entity))
+        {
+            RebuildWorldTransforms(world, child, parentWorldTransform);
+        }
     }
 
     static bool IsPredictedSpawn(const singleton_components::NetworkSessionComponent* session, const ecs::Id& entity)
@@ -482,6 +653,19 @@ namespace se::net::util
                         ApplyValues(world, entry.first, entry.second);
                     }
                 }
+
+                for (auto& previous : simulation.previousTransforms)
+                {
+                    if (!owned.contains(previous.entity.id) || !world.IsAlive(previous.entity))
+                    {
+                        continue;
+                    }
+                    if (const auto* transform = FindTransform(world, previous.entity))
+                    {
+                        previous.pos = transform->pos;
+                        previous.rot = transform->rot;
+                    }
+                }
             }
 
             std::vector<std::pair<ecs::Id, math::Vec3>> pushable;
@@ -545,25 +729,48 @@ namespace se::net::util
         }
     }
 
-    void SimulationUtil::BeginFrame(ecs::World& world, const float deltaTime)
+    void SimulationUtil::Restore(ecs::World& world)
     {
+        auto& simulation = world.GetSingletonComponent<Session>()->simulation;
+        std::erase_if(simulation.motions, [&world](const auto& entry)
+        {
+            return !world.IsAlive(entry.second.entity) || !FindTransform(world, entry.second.entity);
+        });
+        for (auto& [id, motion] : simulation.motions)
+        {
+            auto* transform = FindTransform(world, motion.entity);
+            AdoptExternalChanges(motion, *transform);
+            transform->pos = motion.pos;
+            transform->rot = motion.rot;
+            motion.presentedPos = motion.pos;
+            motion.presentedRot = motion.rot;
+        }
+
+        for (const auto& [id, motion] : simulation.motions)
+        {
+            const auto& entity = motion.entity;
+            const auto parent = world.GetParent(entity);
+            const auto* transform = parent != ecs::InvalidEntity && world.IsAlive(parent) ? FindTransform(world, parent) : nullptr;
+            RebuildWorldTransforms(world, entity, transform ? transform->worldTransform : math::Mat4(1.f));
+        }
+    }
+
+    void SimulationUtil::SkipTime(ecs::World& world, const float seconds)
+    {
+        for (const auto& peer : world.GetSingletonComponent<Session>()->peers)
+        {
+            peer->inputCredit += seconds;
+        }
+    }
+
+    void SimulationUtil::BeginTick(ecs::World& world, const float deltaTime)
+    {
+        world.ProcessAllPending();
         auto* session = world.GetSingletonComponent<Session>();
         auto& simulation = session->simulation;
         const bool client = session->role == NetworkRole::Client;
 
-        for (auto& [id, simulated] : simulation.entities)
-        {
-            if (simulated.smoothed && world.IsAlive(simulated.entity))
-            {
-                if (auto* transform = FindTransform(world, simulated.entity))
-                {
-                    transform->pos = simulated.pos;
-                    transform->rot = simulated.rot;
-                }
-            }
-            simulated.smoothed = false;
-        }
-
+        CaptureTransforms(world, simulation.previousTransforms);
         simulation.stepping = true;
         if (client)
         {
@@ -589,32 +796,21 @@ namespace se::net::util
 
         ++simulation.frame;
         simulation.time += deltaTime;
-        simulation.deltaTime = client ? std::min(deltaTime, MaxFrameTime) : deltaTime;
+        simulation.deltaTime = deltaTime;
 
         for (const auto& peer : session->peers)
         {
-            peer->frameInputs.clear();
-            peer->inputCredit += deltaTime;
-            while (!peer->inputs.empty() && peer->inputs.front().deltaTime <= peer->inputCredit)
-            {
-                peer->inputCredit -= peer->inputs.front().deltaTime;
-                peer->ackFrame = peer->inputs.front().frame;
-                peer->frameInputs.push_back(std::move(peer->inputs.front()));
-                peer->inputs.pop_front();
-            }
-            if (peer->inputs.empty())
-            {
-                peer->inputCredit = std::min(peer->inputCredit, MaxInputCredit);
-            }
+            SelectInputs(*peer, deltaTime);
         }
     }
 
-    void SimulationUtil::EndFrame(ecs::World& world)
+    void SimulationUtil::EndTick(ecs::World& world)
     {
         world.ProcessAllPending();
         auto* session = world.GetSingletonComponent<Session>();
         auto& simulation = session->simulation;
         simulation.stepping = false;
+        RecordMotions(world, simulation);
         std::erase_if(simulation.entities, [&world, &simulation](const auto& entry)
         {
             const auto& simulated = entry.second;
@@ -764,7 +960,6 @@ namespace se::net::util
             simulated.pos = transform->pos;
             simulated.rot = transform->rot;
             simulated.synced = true;
-            simulated.smoothed = false;
 
             for (auto& record : simulation.history)
             {
@@ -827,22 +1022,18 @@ namespace se::net::util
         }
     }
 
-    void SimulationUtil::Present(ecs::World& world)
+    void SimulationUtil::Present(ecs::World& world, const float alpha, const float deltaTime)
     {
         world.ProcessAllPending();
         auto* session = world.GetSingletonComponent<Session>();
-        if (session->role != NetworkRole::Client)
-        {
-            return;
-        }
-
         auto& simulation = session->simulation;
-        const float deltaTime = Application::Get()->GetDeltaTime();
+        const bool client = session->role == NetworkRole::Client;
+
         const float decay = std::exp(-ErrorDecayPerSecond * deltaTime);
         for (auto& [id, simulated] : simulation.entities)
         {
-            auto* transform = world.IsAlive(simulated.entity) ? FindTransform(world, simulated.entity) : nullptr;
-            if (!transform || !simulated.synced ||
+            const auto* transform = world.IsAlive(simulated.entity) ? FindTransform(world, simulated.entity) : nullptr;
+            if (!client || !transform || !simulated.synced ||
                 (!simulated.pushed && !NetworkUtil::IsLocallyOwned(session, simulated.entity)))
             {
                 continue;
@@ -850,9 +1041,37 @@ namespace se::net::util
 
             simulated.errorPos *= decay;
             simulated.errorRot *= decay;
-            transform->pos = simulated.pos + simulated.errorPos;
-            transform->rot = simulated.rot + simulated.errorRot;
-            simulated.smoothed = true;
+            auto motion = simulation.motions.find(id);
+            if (motion == simulation.motions.end())
+            {
+                if (math::MagnitudeSquared(simulated.errorPos) < 1e-8f && math::MagnitudeSquared(simulated.errorRot) < 1e-4f)
+                {
+                    continue;
+                }
+                motion = simulation.motions.emplace(id, CreateMotion(simulated.entity, transform->pos, transform->rot, *transform)).first;
+            }
+            motion->second.errorPos = simulated.errorPos;
+            motion->second.errorRot = simulated.errorRot;
+        }
+
+        for (auto& [id, motion] : simulation.motions)
+        {
+            auto* transform = world.IsAlive(motion.entity) ? FindTransform(world, motion.entity) : nullptr;
+            if (!transform)
+            {
+                continue;
+            }
+
+            AdoptExternalChanges(motion, *transform);
+            transform->pos = motion.previousPos + (motion.pos - motion.previousPos) * alpha + motion.errorPos;
+            transform->rot = motion.previousRot + ShortestDelta(motion.previousRot, motion.rot) * alpha + motion.errorRot;
+            motion.presentedPos = transform->pos;
+            motion.presentedRot = transform->rot;
+        }
+
+        if (!client || deltaTime <= 0.f)
+        {
+            return;
         }
 
         Interpolate(world, deltaTime);

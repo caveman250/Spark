@@ -21,6 +21,20 @@ namespace se::ecs
                                                  { .deltaTime = Application::Get()->GetDeltaTime() });
     }
 
+    void System::FixedUpdate()
+    {
+        Application::Get()->GetWorld()->RunQuery(m_Declaration.componentUsage, m_Declaration.variantComponentUsage, m_Declaration.singletonComponentUsage,
+                                                 std::bind(&System::OnFixedUpdate, this, std::placeholders::_1),
+                                                 { .deltaTime = Application::Get()->GetDeltaTime() });
+    }
+
+    void System::LateUpdate()
+    {
+        Application::Get()->GetWorld()->RunQuery(m_Declaration.componentUsage, m_Declaration.variantComponentUsage, m_Declaration.singletonComponentUsage,
+                                                 std::bind(&System::OnLateUpdate, this, std::placeholders::_1),
+                                                 { .deltaTime = Application::Get()->GetDeltaTime() });
+    }
+
     void System::Simulate(SystemPass pass)
     {
         pass.system = net::util::SimulationUtil::HashSystemName(GetReflectType()->name);

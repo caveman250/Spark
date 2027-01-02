@@ -65,9 +65,11 @@ namespace se::net::util
                                                const geo::OBB& obbB);
 
         static void Simulate(ecs::World& world);
-        static void BeginFrame(ecs::World& world, float deltaTime);
-        static void EndFrame(ecs::World& world);
-        static void Present(ecs::World& world);
+        static void Restore(ecs::World& world);
+        static void BeginTick(ecs::World& world, float deltaTime);
+        static void EndTick(ecs::World& world);
+        static void Present(ecs::World& world, float alpha, float deltaTime);
+        static void SkipTime(ecs::World& world, float seconds);
         static void Reconcile(ecs::World& world, uint32_t ackFrame, const std::map<uint64_t, MemberValues>& states);
         static void Reset(Session* session);
 

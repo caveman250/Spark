@@ -50,7 +50,9 @@
     static se::ecs::Id GetSystemId() { SPARK_ASSERT(s_SystemId != static_cast<uint64_t>(0), "GetSystemId called before RegisterSystem"); return s_SystemId; }\
     bool ImplementsUpdateMethod() const override;\
     bool ImplementsRenderMethod() const override;\
-    bool ImplementsSimulateMethod() const override;
+    bool ImplementsSimulateMethod() const override;\
+    bool ImplementsFixedUpdateMethod() const override;\
+    bool ImplementsLateUpdateMethod() const override;
 
 #define SPARK_CLASS_TEMPLATED(...) \
     public:               \
