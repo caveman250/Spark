@@ -35,6 +35,7 @@ namespace se::editor::modes
         virtual void OnPlayPressed();
         virtual void OnPausePressed();
         virtual bool IsPaused() const;
+        virtual bool HasPlayControls() const { return !IsEditingAsset(); }
 
         virtual bool Copy() { return false; }
         virtual bool Cut() { return false; }

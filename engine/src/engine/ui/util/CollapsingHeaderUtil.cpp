@@ -9,6 +9,8 @@
 
 namespace se::ui::util
 {
+     static constexpr float HeaderBarHeight = 24.f;
+
     ecs::Id CreateCollapsingHeader(ecs::World* world,
                                    const std::string& name,
                                    ecs::Id& titleContainer,
@@ -25,6 +27,7 @@ namespace se::ui::util
         rect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
         *collapsingHeader = world->AddComponent<CollapsingHeaderComponent>(entity);
         (*collapsingHeader)->collapsed = collapsed;
+        (*collapsingHeader)->contentSpacing = withBackground ? 0.f : 5.f;
         world->AddComponent<MouseInputComponent>(entity);
         world->AddComponent<WidgetComponent>(entity);
 
@@ -44,7 +47,8 @@ namespace se::ui::util
         titleContainer = world->CreateEntity(scene, std::format("Collapsing Header Title Contents ({})", name));
         rect = world->AddComponent<RectTransformComponent>(titleContainer);
         rect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        rect->minX = 12;
+        rect->minX = withBackground ? 20.f : 12.f;
+        rect->minHeight = withBackground ? HeaderBarHeight : 0.f;
         world->AddComponent<WidgetComponent>(titleContainer);
         world->AddChild(title, titleContainer);
 
@@ -54,10 +58,10 @@ namespace se::ui::util
         ecs::Id titleIndicator = world->CreateEntity(scene, std::format("Collapsing Header Title Indicator ({})", name));
         rect = world->AddComponent<RectTransformComponent>(titleIndicator);
         rect->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 0.f };
-        rect->minX = 0;
-        rect->maxX = 8;
-        rect->minY = 4;
-        rect->maxY = 12;
+        rect->minX = withBackground ? 6.f : 0.f;
+        rect->maxX = rect->minX + 8.f;
+        rect->minY = withBackground ? 8.f : 4.f;
+        rect->maxY = rect->minY + 8.f;
         world->AddComponent<WidgetComponent>(titleIndicator);
         auto indicatorImage = world->AddComponent<ImageComponent>(titleIndicator);
         static std::shared_ptr<render::Material> material = nullptr;
@@ -100,6 +104,11 @@ namespace se::ui::util
         rect = world->AddComponent<components::RectTransformComponent>(contents);
         rect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
         world->AddComponent<components::WidgetComponent>(contents);
+        if (withBackground)
+        {
+            world->AddComponent<components::ImageComponent>(contents)->materialInstance =
+                std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_asset_browser_bg.sass");
+        }
         world->AddChild(entity, contents);
         (*collapsingHeader)->contentsEntity = contents;
 

@@ -14,6 +14,7 @@ class Member:
     replicated: bool
     owner_authority: bool
     predicted: bool
+    display_name: str
     full_type_name: str
 
 @dataclass
@@ -493,12 +494,17 @@ def ProcessMember(line, next_line, class_stack, namespace_stack, class_list, usi
     currentDecorator = ""
     decorators = []
 
+    depth = 0
     for i in range(start_index, end_index):
-        if line[i] == ")":
+        if line[i] == ")" and depth == 0:
             if len(currentDecorator) > 0:
                 decorators.append(currentDecorator)
             break
-        if line[i] == ",":
+        if line[i] == "(":
+            depth += 1
+        elif line[i] == ")":
+            depth -= 1
+        if line[i] == "," and depth == 0:
             decorators.append(currentDecorator)
             currentDecorator = ""
             continue
@@ -517,7 +523,8 @@ def ProcessMember(line, next_line, class_stack, namespace_stack, class_list, usi
     if predicted and (not replicated or owner_authority):
         Log.Error(f"Member {name}: Predicted requires Replicated and excludes OwnerAuthority")
         sys.exit(1)
-    class_stack[-1].members.append(Member(name, serialized, replicated, owner_authority, predicted, member_type))
+    display_name = next((decorator[len("DisplayName("):-1] for decorator in decorators if decorator.startswith("DisplayName(")), "nullptr")
+    class_stack[-1].members.append(Member(name, serialized, replicated, owner_authority, predicted, display_name, member_type))
 
 def ProcessFunction(line, next_line, class_stack, namespace_stack, class_list, using_namespace_stack):
     start_index = len("SPARK_FUNCTION") + 1
@@ -864,7 +871,7 @@ def DefineSystemBegin(class_name):
 def DefineMember(class_name, member):
     name = member.name
     flags = ",".join("true" if flag else "false" for flag in (member.serialized, member.replicated, member.owner_authority, member.predicted))
-    return f"            {{\"{name}\", se::reflect::TypeResolver<decltype({class_name}::{name})>::Get(), [](const void* obj){{ return (void*)&(({class_name}*)obj)->{name}; }},{flags}}},\n"
+    return f"            {{\"{name}\", se::reflect::TypeResolver<decltype({class_name}::{name})>::Get(), [](const void* obj){{ return (void*)&(({class_name}*)obj)->{name}; }},{flags},{member.display_name}}},\n"
 
 def DefineFunction(class_name, name):
     return f"""            {{ 

@@ -17,6 +17,8 @@ namespace se
 
 namespace se::mac
 {
+    static constexpr float TitleBarButtonMargin = 8.f;
+
     Window::Window(int posX, int posY, int resX, int resY)
             : IWindow(posX, posY, resX, resY)
     {
@@ -76,6 +78,28 @@ namespace se::mac
     Window::~Window()
     {
         Cleanup();
+    }
+
+    bool Window::EnableCustomTitleBar(const TitleBarDragTest& dragTest)
+    {
+        m_TitleBarDragTest = dragTest;
+
+        const NSRect frame = NSMakeRect(m_PosX, m_PosY, m_SizeX, m_SizeY);
+        [m_Window setTitlebarAppearsTransparent:YES];
+        [m_Window setTitleVisibility:NSWindowTitleHidden];
+        [m_Window setStyleMask:[m_Window styleMask] | NSWindowStyleMaskFullSizeContentView];
+        [m_Window setFrame:frame display:YES];
+        [m_Window setMovable:NO];
+        return true;
+    }
+
+    float Window::GetTitleBarInset() const
+    {
+        if (!m_TitleBarDragTest || ([m_Window styleMask] & NSWindowStyleMaskFullScreen))
+        {
+            return 0.f;
+        }
+        return static_cast<float>(NSMaxX([[m_Window standardWindowButton:NSWindowZoomButton] frame])) + TitleBarButtonMargin;
     }
 
     void Window::Cleanup()

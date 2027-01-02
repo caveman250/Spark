@@ -2,7 +2,6 @@
 #include "engine/render/Renderer.h"
 
 #include "editor/singleton_components/DragDropStateComponent.h"
-#include "editor/ui/util/ExitModeButtonUtil.h"
 #include "editor/util/ViewportUtil.h"
 #include "engine/Application.h"
 #include "engine/asset/AssetManager.h"
@@ -22,7 +21,6 @@
 #include "engine/render/render_fwd.h"
 #include "engine/string/util/StringUtil.h"
 #include "engine/ui/components/ButtonComponent.h"
-#include "engine/ui/util/ComboBoxUtil.h"
 #include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/TextComponent.h"
@@ -40,8 +38,6 @@ namespace se::editor::ui
         {
             return;
         }
-
-        UpdateModeVisibility();
 
         auto app = Application::Get();
         auto editor = app->GetEditor();
@@ -64,20 +60,6 @@ namespace se::editor::ui
             imageComp->materialInstance->SetUniform("Texture", 1, &viewportTexture);
         }
         m_ViewportRect = viewportRect->rect;
-
-        if (m_PlayPressed)
-        {
-            editor->GetModeManager().GetMode().OnPlayPressed();
-            UpdatePlayButtonTexture();
-            UpdatePauseButtonTexture();
-            m_PlayPressed = false;
-        }
-
-        if (const bool paused = editor->GetModeManager().GetMode().IsPaused(); paused != m_LastPaused)
-        {
-            m_LastPaused = paused;
-            UpdatePauseButtonTexture();
-        }
 
         HandleDragDrop();
     }
@@ -129,82 +111,6 @@ namespace se::editor::ui
         imageComp->materialInstance->SetUniform("Texture", 1, &viewportTexture);
         world->AddChild(contentArea, m_Viewport);
         m_Valid = true;
-
-        auto playPauseBg = world->CreateEntity(editor->GetEditorScene(), "BG");
-        auto playPauseBgRect = world->AddComponent<se::ui::components::RectTransformComponent>(playPauseBg);
-        playPauseBgRect->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.f, .bottom = 0.f };
-        playPauseBgRect->minX = -52;
-        playPauseBgRect->maxX = 52;
-        playPauseBgRect->minY = 4;
-        playPauseBgRect->maxY = 28;
-        world->AddComponent<se::ui::components::WidgetComponent>(playPauseBg);
-        auto playPauseBgImage = world->AddComponent<se::ui::components::ImageComponent>(playPauseBg);
-        auto bgMaterial = asset::AssetManager::Get()->GetAsset<render::Material>("/engine_assets/materials/ui_alpha_texture.sass");
-        playPauseBgImage->materialInstance = std::make_shared<render::MaterialInstance>(bgMaterial);
-        asset::AssetReference<asset::Texture> bgImage = "/engine_assets/textures/editor_play_pause_bg.sass";
-        playPauseBgImage->materialInstance->SetUniform("Texture", 1, &bgImage);
-        world->AddChild(titleArea, playPauseBg);
-        m_PlayPauseBg = playPauseBg;
-
-        m_PlayButton = world->CreateEntity(editor->GetEditorScene(), "Editor Play Button");
-        auto playButtonRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_PlayButton);
-        playButtonRect->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.f, .bottom = 0.f };
-        playButtonRect->minX = -35;
-        playButtonRect->maxX = -15;
-        playButtonRect->minY = 2;
-        playButtonRect->maxY = 22;
-        auto playButton = world->AddComponent<se::ui::components::ButtonComponent>(m_PlayButton);
-        playButton->image = "/engine_assets/textures/editor_play.sass";
-        playButton->pressedImage = "/engine_assets/textures/editor_play_pressed.sass";
-        playButton->hoveredImage = "/engine_assets/textures/editor_play_hovered.sass";
-        playButton->onReleased.Subscribe([this](input::MouseButton, bool)
-        {
-            m_PlayPressed = true;
-        });
-        world->AddChild(playPauseBg, m_PlayButton);
-
-        m_PauseButton = world->CreateEntity(editor->GetEditorScene(), "Editor Play Button");
-        auto pauseButtonRect = world->AddComponent<se::ui::components::RectTransformComponent>(m_PauseButton);
-        pauseButtonRect->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.f, .bottom = 0.f };
-        pauseButtonRect->minX = 15;
-        pauseButtonRect->maxX = 35;
-        pauseButtonRect->minY = 2;
-        pauseButtonRect->maxY = 22;
-        auto pauseButton = world->AddComponent<se::ui::components::ButtonComponent>(m_PauseButton);
-        pauseButton->image = "/engine_assets/textures/editor_pause.sass";
-        pauseButton->pressedImage = "/engine_assets/textures/editor_pause_pressed.sass";
-        pauseButton->hoveredImage = "/engine_assets/textures/editor_pause_hovered.sass";
-        pauseButton->onReleased.Subscribe([](input::MouseButton, bool)
-        {
-            Application::Get()->GetEditor()->GetModeManager().GetMode().OnPausePressed();
-        });
-        world->AddChild(playPauseBg, m_PauseButton);
-
-        if (Application::HasNetworking())
-        {
-            se::ui::util::ComboBoxParams players = {
-                .fontSize = 14,
-                .onItemSelected = [editor](const int index) { editor->SetPlayerCount(index + 1); },
-                .selectedIndex = editor->GetPlayerCount() - 1,
-                .scene = editor->GetEditorScene()
-            };
-            for (int count = 1; count <= Editor::MaxPlayers; ++count)
-            {
-                players.options.push_back(count == 1 ? "1 Player" : std::format("{} Players", count));
-            }
-
-            const auto combo = se::ui::util::CreateComboBox(players);
-            combo.rectTransform->anchors = { .left = 0.5f, .right = 0.5f, .top = 0.f, .bottom = 0.f };
-            combo.rectTransform->minX = 58;
-            combo.rectTransform->maxX = 168;
-            combo.rectTransform->minY = 6;
-            combo.rectTransform->maxY = 16;
-            world->AddChild(titleArea, combo.id);
-            m_PlayerCountBox = combo.id;
-        }
-
-        m_ExitButton = util::CreateExitModeButton(editor->GetEditorScene(), titleArea, "Viewport");
-        UpdateModeVisibility();
 
         ecs::Id titleBarTextEntity = world->CreateEntity(editor->GetEditorScene(), "TitleBarText");
         auto titleBarText = world->AddComponent<se::ui::components::TextComponent>(titleBarTextEntity);
@@ -260,34 +166,6 @@ namespace se::editor::ui
                 ? se::ui::Visibility::Visible
                 : se::ui::Visibility::Collapsed;
             widget->dirty = true;
-        }
-    }
-
-    void ViewportWindow::UpdateModeVisibility() const
-    {
-        auto* world = Application::Get()->GetWorld();
-        auto* editor = Application::Get()->GetEditor();
-        const bool editingAsset = editor->GetModeManager().IsEditingAsset();
-        const std::pair<ecs::Id, bool> visibilities[] =
-        {
-            { m_PlayPauseBg, !editingAsset },
-            { m_ExitButton, editingAsset && !editor->HasViewportDocument() },
-            { m_PlayerCountBox, !editingAsset },
-        };
-
-        for (const auto& [entity, visible] : visibilities)
-        {
-            if (entity == ecs::InvalidEntity)
-            {
-                continue;
-            }
-            auto* widget = world->GetComponent<se::ui::components::WidgetComponent>(entity);
-            const auto visibility = visible ? se::ui::Visibility::Visible : se::ui::Visibility::Collapsed;
-            if (widget->visibility != visibility)
-            {
-                widget->visibility = visibility;
-                widget->dirty = true;
-            }
         }
     }
 
@@ -386,45 +264,6 @@ namespace se::editor::ui
                     }
                 }
             }
-        }
-    }
-
-    void ViewportWindow::UpdatePlayButtonTexture() const
-    {
-        auto app = Application::Get();
-        auto world = app->GetWorld();
-        auto editor = app->GetEditor();
-        auto playButton = world->GetComponent<se::ui::components::ButtonComponent>(m_PlayButton);
-        if (!editor->InGameMode())
-        {
-            playButton->image = "/engine_assets/textures/editor_play.sass";
-            playButton->pressedImage = "/engine_assets/textures/editor_play_pressed.sass";
-            playButton->hoveredImage = "/engine_assets/textures/editor_play_hovered.sass";
-        }
-        else
-        {
-            playButton->image = "/engine_assets/textures/editor_stop.sass";
-            playButton->pressedImage = "/engine_assets/textures/editor_stop_pressed.sass";
-            playButton->hoveredImage = "/engine_assets/textures/editor_stop_hovered.sass";
-        }
-    }
-
-    void ViewportWindow::UpdatePauseButtonTexture() const
-    {
-        auto world = Application::Get()->GetWorld();
-        if (Application::Get()->GetEditor()->GetModeManager().GetMode().IsPaused())
-        {
-            auto pauseButton = world->GetComponent<se::ui::components::ButtonComponent>(m_PauseButton);
-            pauseButton->image = "/engine_assets/textures/editor_pause_active.sass";
-            pauseButton->pressedImage = "/engine_assets/textures/editor_pause_active_pressed.sass";
-            pauseButton->hoveredImage = "/engine_assets/textures/editor_pause_active_hovered.sass";
-        }
-        else
-        {
-            auto pauseButton = world->GetComponent<se::ui::components::ButtonComponent>(m_PauseButton);
-            pauseButton->image = "/engine_assets/textures/editor_pause.sass";
-            pauseButton->pressedImage = "/engine_assets/textures/editor_pause_pressed.sass";
-            pauseButton->hoveredImage = "/engine_assets/textures/editor_pause_hovered.sass";
         }
     }
 }

@@ -22,6 +22,7 @@ namespace se::editor::modes
         void OnPlayPressed() override;
         void OnPausePressed() override;
         bool IsPaused() const override { return m_Paused; }
+        bool HasPlayControls() const override { return true; }
 
         bool Copy() override;
         bool Cut() override;

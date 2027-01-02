@@ -37,7 +37,7 @@ namespace se::editor::ui::properties
             numSerialisedMembers++;
 
             PropertyEditorParams memberParams = {
-                .name = member.name,
+                .name = util::GetDisplayName(member),
                 .type = member.type,
                 .value = m_Value ? member.get(m_Value) : nullptr,
                 .anchors = {0.f, 1.f, 0.f, 0.f},

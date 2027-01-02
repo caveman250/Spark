@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PropertyEditor.h"
+#include "util/PropertyUtil.h"
 #include "spark.h"
 #include "editor/Transactions.h"
 #include "editor/singleton_components/DragDropStateComponent.h"
@@ -38,17 +39,19 @@ namespace se::editor::ui::properties
 
     private:
         void SetupIconAndText(TextComponent* text, ImageComponent* image);
+        void UpdateThumbnail();
 
         asset::AssetReference<T>* m_Value = nullptr;
         asset::AssetReference<T> m_OldVal = {};
         ecs::Id m_Root = {};
         ecs::Id m_Label = {};
         ecs::Id m_Icon = {};
+        std::shared_ptr<asset::Texture> m_Thumbnail = nullptr;
         bool m_IsHighlighted = false;
         bool m_OpenPickerRequested = false;
         ui::SearchPopupUtil m_Picker = {};
 
-        inline static const math::Vec4 s_DefaultColor = math::Vec4(0.6f, 0.6f, 0.6f, 1.f);
+        inline static const math::Vec4 s_DefaultColor = math::Vec4(0.2f, 0.2f, 0.2f, 1.f);
         inline static const math::Vec4 s_GreenColor = math::Vec4(0.f, 1.f, 0.f, 1.f);
         inline static const math::Vec4 s_RedColor = math::Vec4(1.f, 0.f, 0.f, 1.f);
     };
@@ -85,6 +88,8 @@ namespace se::editor::ui::properties
 
         constexpr int iconSize = 32;
         constexpr int borderSize = 2;
+        constexpr int iconOffset = 1;
+        constexpr int rowHeight = iconSize + (borderSize + iconOffset) * 2;
 
         auto app = Application::Get();
         auto world = app->GetWorld();
@@ -94,9 +99,9 @@ namespace se::editor::ui::properties
 
         m_Root = world->CreateEntity(editor->GetEditorScene(), "Asset Reference Editor");
         auto bgTransform = world->AddComponent<RectTransformComponent>(m_Root);
-        bgTransform->anchors = { .left = params.constructTitle ? 0.35f : 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
+        bgTransform->anchors = { .left = params.constructTitle ? params.valueAnchor : 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
         bgTransform->minY = 0;
-        bgTransform->maxY = iconSize + borderSize * 4;
+        bgTransform->maxY = rowHeight;
         world->AddComponent<WidgetComponent>(m_Root);
         auto image = world->AddComponent<ImageComponent>(m_Root);
         auto material = assetManager->GetAsset<render::Material>("/engine_assets/materials/editor_runtime_flat_color.sass");
@@ -119,8 +124,8 @@ namespace se::editor::ui::properties
         iconImage->materialInstance = std::make_shared<render::MaterialInstance>(iconMaterial);
         auto iconTransform = world->AddComponent<RectTransformComponent>(m_Icon);
         iconTransform->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 0.f };
-        iconTransform->minX = iconTransform->minY = borderSize;
-        iconTransform->maxX = iconTransform->maxY = borderSize + iconSize;
+        iconTransform->minX = iconTransform->minY = iconOffset;
+        iconTransform->maxX = iconTransform->maxY = iconOffset + iconSize;
         world->AddChild(innerImageEntity, m_Icon);
 
         m_Label = world->CreateEntity(editor->GetEditorScene(), "Title");
@@ -133,9 +138,27 @@ namespace se::editor::ui::properties
         auto textRect = world->AddComponent<RectTransformComponent>(m_Label);
         textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
         textRect->minX = iconSize + borderSize * 3;
-        textRect->minY = borderSize + 8;
-        textRect->maxY = borderSize;
+        textRect->minY = 3;
         world->AddChild(innerImageEntity, m_Label);
+
+        const auto typeLabel = world->CreateEntity(editor->GetEditorScene(), "Asset Type");
+        world->AddComponent<WidgetComponent>(typeLabel);
+        auto typeText = world->AddComponent<TextComponent>(typeLabel);
+        typeText->font = "/engine_assets/fonts/CascadiaCode.sass";
+        typeText->fontSize = 12;
+        typeText->textColour = { 0.59f };
+        typeText->wrap = se::ui::text::WrapMode::Crop;
+        typeText->text = util::GetDisplayName(std::string_view(T::GetReflection()->name));
+        auto typeRect = world->AddComponent<RectTransformComponent>(typeLabel);
+        typeRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        typeRect->minX = iconSize + borderSize * 3;
+        typeRect->minY = 19;
+        world->AddChild(innerImageEntity, typeLabel);
+
+        if (params.constructTitle && GetTitleMode() == PropertyTitleMode::Inline)
+        {
+            world->GetComponent<RectTransformComponent>(m_Title)->minY = (rowHeight - PropertyRowHeight) / 2.f + PropertyTextOffset;
+        }
 
         auto* input = world->GetSingletonComponent<input::InputComponent>();
         auto button = world->CreateEntity(editor->GetEditorScene(), "Button");
@@ -260,12 +283,44 @@ namespace se::editor::ui::properties
             SetupIconAndText(text, iconImage);
             m_OldVal = *m_Value;
         }
+
+        UpdateThumbnail();
+    }
+
+    template<typename T>
+    void AssetReferenceEditor<T>::UpdateThumbnail()
+    {
+        if (!m_Value || !m_Value->IsSet())
+        {
+            return;
+        }
+
+        auto* app = Application::Get();
+        auto& cache = app->GetEditor()->GetThumbnailCache();
+        const std::string path = m_Value->GetAssetPath();
+        if (!cache.Contains(path))
+        {
+            cache.Request(path);
+        }
+
+        const auto thumbnail = cache.Get(path);
+        if (!thumbnail || thumbnail == m_Thumbnail)
+        {
+            return;
+        }
+        m_Thumbnail = thumbnail;
+
+        auto* image = app->GetWorld()->GetComponent<ImageComponent>(m_Icon);
+        image->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/ui_alpha_texture.sass");
+        image->materialInstance->SetUniform("Texture", 1, &m_Thumbnail);
     }
 
     template<typename T>
     void AssetReferenceEditor<T>::SetupIconAndText(TextComponent* text,
         ImageComponent* image)
     {
+        m_Thumbnail = nullptr;
+        image->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/ui_alpha_texture.sass");
         if (m_Value->IsSet())
         {
             text->text = GetAssetName(m_Value->GetAssetPath());

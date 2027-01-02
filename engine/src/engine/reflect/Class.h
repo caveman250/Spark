@@ -14,6 +14,7 @@ namespace se::reflect
             bool replicated = false;
             bool ownerAuthority = false;
             bool predicted = false;
+            const char* displayName = nullptr;
         };
 
         struct Function

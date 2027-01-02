@@ -38,12 +38,13 @@ namespace se::editor::ui::properties
             },
             .selectedIndex = selected == options.end() ? 0 : static_cast<int>(selected - options.begin()),
             .scene = app->GetEditor()->GetEditorScene(),
+            .minHeight = PropertyRowHeight
         };
 
         auto comboBox = se::ui::util::CreateComboBox(comboBoxParams);
         m_ComboBoxText = comboBox.collapsedText;
         m_Shown = m_Value->name;
-        comboBox.rectTransform->anchors = { .left = 0.35f, .right = 1.f, .top = 0.f, .bottom = 0.f };
+        comboBox.rectTransform->anchors = { .left = params.constructTitle ? params.valueAnchor : 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
         world->AddChild(m_Content, comboBox.id);
     }
 

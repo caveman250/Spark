@@ -38,6 +38,7 @@ namespace se::editor
     {
         class ProjectSettingsWindow;
         class PackageLogWindow;
+        class ToolbarWindow;
     }
 
     namespace components
@@ -59,6 +60,7 @@ namespace se::editor
         const modes::EditorModeManager& GetModeManager() const { return m_ModeManager; }
         const ecs::Id& GetEditorScene() const;
         const ecs::Id& GetLoadedScene() const;
+        const std::string& GetScenePath() const { return m_ScenePath; }
         void LoadScene(const std::string& path);
         const ecs::Id& GetSelectedEntity() const;
         void SelectEntity(const ecs::Id& id, bool force = false);
@@ -103,7 +105,6 @@ namespace se::editor
         // The viewport must be inside the left split view.
         void ShowViewportDocument(const ecs::Id& window, bool showViewport = true);
         void HideViewportDocument();
-        bool HasViewportDocument() const { return m_ViewportDocument != ecs::InvalidEntity; }
         ui::OutlineWindow& GetOutlineWindow() const { return *m_OutlineWindow; }
         void SaveLoadedScene();
         se::ui::Rect GetViewportRect() const { return m_ViewportWindow && !m_ViewportHidden ? m_ViewportWindow->GetViewportScreenspaceRect() : se::ui::Rect{}; }
@@ -142,7 +143,7 @@ namespace se::editor
         void StopMultiplayer();
         void LoadDefaultMap();
         void CreateEditorPlane();
-        float CreateMainMenuBar();
+        float CreateMainMenuBar(float top);
 
         void UpdatePackaging();
 
@@ -163,6 +164,7 @@ namespace se::editor
         ecs::Id m_RightSplitView = ecs::InvalidEntity;
         float m_RightSliderPos = 0.5f;
         ui::ViewportWindow* m_ViewportWindow = nullptr;
+        ui::ToolbarWindow* m_ToolbarWindow = nullptr;
         std::shared_ptr<ui::asset_browser::AssetBrowserWindow> m_AssetBrowserWindow = nullptr;
         ui::ProjectSettingsWindow* m_ProjectSettingsWindow = nullptr;
         ui::profiler::ProfilerWindow* m_ProfilerWindow = nullptr;

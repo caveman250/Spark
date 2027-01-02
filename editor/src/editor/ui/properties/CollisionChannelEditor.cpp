@@ -45,6 +45,7 @@ namespace se::editor::ui::properties
             },
             .selectedIndex = static_cast<int>(collisionSettings.GetChannelIndex(m_Value->channel)),
             .scene = editor->GetEditorScene(),
+            .minHeight = PropertyRowHeight
         };
 
         for (const auto& name : collisionSettings.channels)
@@ -54,7 +55,7 @@ namespace se::editor::ui::properties
 
         auto comboBox = se::ui::util::CreateComboBox(comboBoxParams);
         m_ComboBoxText = comboBox.collapsedText;
-        comboBox.rectTransform->anchors = { .left = 0.35f, .right = 1.f, .top = 0.f, .bottom = 0.f };
+        comboBox.rectTransform->anchors = { .left = params.constructTitle ? params.valueAnchor : 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
         world->AddChild(m_Content, comboBox.id);
     }
 

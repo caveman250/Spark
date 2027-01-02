@@ -5,6 +5,7 @@
 #include "engine/ecs/components/TransformComponent.h"
 #include "engine/ui/util/RectTransformUtil.h"
 #include "engine/ui/components/ButtonComponent.h"
+#include "engine/ui/components/CollapsingHeaderComponent.h"
 #include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/TextComponent.h"
@@ -17,9 +18,12 @@
 #include "properties/util/PropertyUtil.h"
 #include "properties/PropertyGroupEditor.h"
 #include "editor/Editor.h"
+#include "platform/IWindow.h"
 
 namespace se::editor::ui
 {
+    static constexpr float AddComponentButtonHeight = 26.f;
+
     void PropertiesWindow::Update()
     {
         if (!m_Valid)
@@ -151,11 +155,17 @@ namespace se::editor::ui
         windowTransform->maxY = 700;
 
         auto scrollBox = ::se::ui::util::CreateScrollBox(editor->GetEditorScene());
-        world->AddChild(contentArea, scrollBox.scrollBoxEntity);
+        m_ContentArea = contentArea;
+        m_ScrollContainer = world->CreateEntity(editor->GetEditorScene(), "Scroll Container");
+        world->AddComponent<se::ui::components::RectTransformComponent>(m_ScrollContainer)->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        world->AddComponent<se::ui::components::WidgetComponent>(m_ScrollContainer);
+        world->AddChild(contentArea, m_ScrollContainer);
+        world->AddChild(m_ScrollContainer, scrollBox.scrollBoxEntity);
 
         m_ScrollBoxContent = world->CreateEntity("Vertical Box");
         auto verticalBox = world->AddComponent<se::ui::components::VerticalBoxComponent>(m_ScrollBoxContent);
-        verticalBox->spacing = 5;
+        const float spacing = 5.f * app->GetWindow()->GetContentScale();
+        verticalBox->spacing = spacing;
         world->AddComponent<se::ui::components::WidgetComponent>(m_ScrollBoxContent);
         auto verticalBoxTransform = world->AddComponent<se::ui::components::RectTransformComponent>(m_ScrollBoxContent);
         verticalBoxTransform->anchors = { 0.f, 1.f, 0.f, 0.f };
@@ -163,16 +173,16 @@ namespace se::editor::ui
         const auto createBox = [&](const ecs::Id& parent)
         {
             const ecs::Id box = world->CreateEntity("Vertical Box");
-            world->AddComponent<se::ui::components::VerticalBoxComponent>(box)->spacing = 5;
+            world->AddComponent<se::ui::components::VerticalBoxComponent>(box)->spacing = spacing;
             world->AddComponent<se::ui::components::WidgetComponent>(box);
             world->AddComponent<se::ui::components::RectTransformComponent>(box)->anchors = { 0.f, 1.f, 0.f, 0.f };
             world->AddChild(parent, box);
             return box;
         };
         const ecs::Id scrolled = createBox(scrollBox.scrollViewEntity);
-        auto* scrolledBox = world->GetComponent<se::ui::components::VerticalBoxComponent>(scrolled);
-        scrolledBox->paddingLeft = 2;
-        scrolledBox->paddingRight = 15;
+        auto* scrolledRect = world->GetComponent<se::ui::components::RectTransformComponent>(scrolled);
+        scrolledRect->minX = 5;
+        scrolledRect->maxX = 5;
         world->AddChild(scrolled, m_ScrollBoxContent);
         m_Footer = createBox(scrolled);
 
@@ -185,6 +195,8 @@ namespace se::editor::ui
         {
             m_Valid = false;
             m_PropertyEditors.clear();
+            m_ComponentHeaders.clear();
+            m_AddComponentButton = ecs::InvalidEntity;
             Application::Get()->GetWorld()->DestroyEntity(m_Window);
         }
     }
@@ -194,6 +206,8 @@ namespace se::editor::ui
         if (m_Valid)
         {
             auto world = Application::Get()->GetWorld();
+            StoreCollapsedComponents();
+            DestroyAddComponentButton();
             for (const auto &child: world->GetChildren(m_ScrollBoxContent))
             {
                 world->DestroyEntity(child);
@@ -249,6 +263,7 @@ namespace se::editor::ui
             }
 
             scrollBoxTransform->needsLayout = true;
+            world->GetComponent<se::ui::components::RectTransformComponent>(m_ScrollContainer)->needsLayout = true;
             se::ui::util::InvalidateParent(m_ScrollBoxContent, nullptr);
         }
     }
@@ -295,12 +310,14 @@ namespace se::editor::ui
 
             const auto &compRecord = world->m_ComponentRecords[component];
             auto compInstance = world->GetComponent(entity, component);
+            const std::string typeName = compRecord.type->GetTypeName(compInstance);
+            const auto collapsed = m_CollapsedComponents.find(typeName);
             properties::PropertyEditorParams params = {
-                .name = compRecord.type->GetTypeName(compInstance),
+                .name = properties::util::GetComponentDisplayName(typeName),
                 .type = compRecord.type,
                 .value = compInstance,
                 .anchors = {0.f, 1.f, 0.f, 0.f},
-                .collapsed = false,
+                .collapsed = collapsed != m_CollapsedComponents.end() && collapsed->second,
                 .withBackground = true,
                 .constructTitle = true,
                 .contextOptions = {
@@ -317,6 +334,7 @@ namespace se::editor::ui
             {
                 world->AddChild(m_ScrollBoxContent, propEditor->GetWidgetId());
                 m_PropertyEditors.push_back(propEditor);
+                m_ComponentHeaders.emplace_back(typeName, propEditor->GetWidgetId());
             }
             else
             {
@@ -325,37 +343,75 @@ namespace se::editor::ui
             }
         }
 
-        {
-            auto addComp = world->CreateEntity(editor->GetEditorScene(), "Add Component Button");
-            auto rect = world->AddComponent<se::ui::components::RectTransformComponent>(addComp);
-            rect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
-            world->AddComponent<se::ui::components::ImageComponent>(addComp);
-            auto button = world->AddComponent<se::ui::components::ButtonComponent>(addComp);
-            button->image = "/engine_assets/textures/editor_button.sass";
-            button->hoveredImage = "/engine_assets/textures/editor_button_pressed.sass";
-            button->pressedImage = "/engine_assets/textures/editor_button_hovered.sass";
-            button->onReleased.Subscribe([this, entity](input::MouseButton btn, bool)
-            {
-                if (btn == input::MouseButton::Left)
-                {
-                    m_ComponentPickerEntity = entity;
-                    m_OpenComponentPickerRequested = true;
-                }
-            });
-            world->AddChild(m_ScrollBoxContent, addComp);
+        CreateAddComponentButton(entity);
+    }
 
-            auto textEntity = world->CreateEntity(editor->GetEditorScene(), "Text");
-            auto text = world->AddComponent<se::ui::components::TextComponent>(textEntity);
-            text->font = font;
-            text->fontSize = 14;
-            text->text = "Add Component";
-            text->alignment = se::ui::text::Alignment::Center;
-            auto textRect = world->AddComponent<se::ui::components::RectTransformComponent>(textEntity);
-            textRect->minY = 4;
-            textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-            world->AddComponent<se::ui::components::WidgetComponent>(textEntity);
-            world->AddChild(addComp, textEntity);
+    void PropertiesWindow::CreateAddComponentButton(const ecs::Id& entity)
+    {
+        auto* world = Application::Get()->GetWorld();
+        const auto scene = m_Editor->GetEditorScene();
+
+        m_AddComponentButton = world->CreateEntity(scene, "Add Component Button");
+        auto* rect = world->AddComponent<se::ui::components::RectTransformComponent>(m_AddComponentButton);
+        rect->anchors = { .left = 0.f, .right = 1.f, .top = 1.f, .bottom = 1.f };
+        rect->minX = 4;
+        rect->maxX = 4;
+        rect->minY = AddComponentButtonHeight + 2.f;
+        rect->maxY = 2.f;
+        world->AddComponent<se::ui::components::ImageComponent>(m_AddComponentButton);
+        auto* button = world->AddComponent<se::ui::components::ButtonComponent>(m_AddComponentButton);
+        button->image = "/engine_assets/textures/editor_button.sass";
+        button->hoveredImage = "/engine_assets/textures/editor_button_pressed.sass";
+        button->pressedImage = "/engine_assets/textures/editor_button_hovered.sass";
+        button->onReleased.Subscribe([this, entity](input::MouseButton btn, bool)
+        {
+            if (btn == input::MouseButton::Left)
+            {
+                m_ComponentPickerEntity = entity;
+                m_OpenComponentPickerRequested = true;
+            }
+        });
+        world->AddChild(m_ContentArea, m_AddComponentButton);
+
+        const auto textEntity = world->CreateEntity(scene, "Text");
+        auto* text = world->AddComponent<se::ui::components::TextComponent>(textEntity);
+        text->font = "/engine_assets/fonts/CascadiaCode.sass";
+        text->fontSize = 14;
+        text->text = "Add Component";
+        text->alignment = se::ui::text::Alignment::Center;
+        auto* textRect = world->AddComponent<se::ui::components::RectTransformComponent>(textEntity);
+        textRect->minY = 5;
+        textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        world->AddComponent<se::ui::components::WidgetComponent>(textEntity);
+        world->AddChild(m_AddComponentButton, textEntity);
+
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_ScrollContainer)->maxY = AddComponentButtonHeight + 4.f;
+    }
+
+    void PropertiesWindow::DestroyAddComponentButton()
+    {
+        if (m_AddComponentButton == ecs::InvalidEntity)
+        {
+            return;
         }
+
+        auto* world = Application::Get()->GetWorld();
+        world->DestroyEntity(m_AddComponentButton);
+        m_AddComponentButton = ecs::InvalidEntity;
+        world->GetComponent<se::ui::components::RectTransformComponent>(m_ScrollContainer)->maxY = 0.f;
+    }
+
+    void PropertiesWindow::StoreCollapsedComponents()
+    {
+        auto* world = Application::Get()->GetWorld();
+        for (const auto& [name, header] : m_ComponentHeaders)
+        {
+            if (const auto* collapsingHeader = world->GetComponent<se::ui::components::CollapsingHeaderComponent>(header))
+            {
+                m_CollapsedComponents[name] = collapsingHeader->collapsed;
+            }
+        }
+        m_ComponentHeaders.clear();
     }
 
     void PropertiesWindow::AddReplicatedProperty(const ecs::Id& entity, ecs::World* world)
@@ -439,7 +495,7 @@ namespace se::editor::ui
         auto reflectClass = static_cast<reflect::Class *>(selectedSingletonComp->GetReflectType());
 
         properties::PropertyEditorParams params = {
-            .name = reflectClass->GetTypeName(selectedSingletonComp),
+            .name = properties::util::GetComponentDisplayName(reflectClass->GetTypeName(selectedSingletonComp)),
             .type = reflectClass,
             .value = selectedSingletonComp,
             .anchors = {0.f, 1.f, 0.f, 0.f},
@@ -477,7 +533,7 @@ namespace se::editor::ui
         world->AddChild(m_ScrollBoxContent, filePathEntity);
 
         properties::PropertyEditorParams params = {
-            .name = reflectClass->GetTypeName(asset.get()),
+            .name = properties::util::GetDisplayName(std::string_view(reflectClass->GetTypeName(asset.get()))),
             .type = reflectClass,
             .value = asset.get(),
             .anchors = {0.f, 1.f, 0.f, 0.f},

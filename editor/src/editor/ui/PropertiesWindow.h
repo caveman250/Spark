@@ -60,6 +60,9 @@ namespace se::editor::ui
                                  const asset::AssetReference<asset::Font>& font);
         void AddFolderProperties(const std::string& path);
         void AddSingletonComponentProperties(reflect::ObjectBase* selectedSingletonComp);
+        void CreateAddComponentButton(const ecs::Id& entity);
+        void DestroyAddComponentButton();
+        void StoreCollapsedComponents();
         void OpenComponentPicker();
         void AddPickedComponent(const std::string& typeName);
         void AddAssetProperties(const std::shared_ptr<asset::Asset>& asset,
@@ -83,6 +86,11 @@ namespace se::editor::ui
         ecs::Id m_Window;
         // Never erased, as undo actions keep pointers to the values.
         std::unordered_map<uint64_t, ReplicatedValue> m_ReplicatedValues = {};
+        std::unordered_map<std::string, bool> m_CollapsedComponents = {};
+        std::vector<std::pair<std::string, ecs::Id>> m_ComponentHeaders = {};
+        ecs::Id m_ContentArea;
+        ecs::Id m_ScrollContainer;
+        ecs::Id m_AddComponentButton = ecs::InvalidEntity;
         ecs::Id m_ScrollBoxContent;
         ecs::Id m_Footer;
         bool m_Valid = false;

@@ -382,7 +382,7 @@ namespace se::ui::util
                 cursorPos = ApplyAdvanceWidth(cursorPos, charData, scale);
             }
 
-            if (wrap != text::WrapMode::None)
+            if (wrap != text::WrapMode::None && wrap != text::WrapMode::Crop)
             {
                 bool didWrap = false;
                 cursorPos = ApplyWrapping(cursorPos,
@@ -466,7 +466,7 @@ namespace se::ui::util
 
             cursorPos = ApplyAdvanceWidth(cursorPos, charData, scale);
 
-            if (wrap != text::WrapMode::None)
+            if (wrap != text::WrapMode::None && wrap != text::WrapMode::Crop)
             {
                 bool didWrap = false;
                 const int oldX = cursorPos.x;

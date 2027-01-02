@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include "engine/ecs/Signal.h"
 
 namespace se
@@ -27,10 +29,19 @@ namespace se
         void OnClose() { m_ShouldClose = true; }
         bool ShouldClose() const { return m_ShouldClose; }
 
+        using TitleBarDragTest = std::function<bool(int, int)>;
+
+        virtual bool EnableCustomTitleBar(const TitleBarDragTest&) { return false; }
+        virtual float GetTitleBarInset() const { return 0.f; }
+        virtual bool NeedsTitleBarButtons() const { return false; }
+        virtual void Minimise() {}
+        virtual void ToggleMaximised() {}
+
         ecs::Signal<int, int> OnResized = {};
         ecs::Signal<int, int> OnMoved = {};
 
     protected:
+        TitleBarDragTest m_TitleBarDragTest = {};
         int m_PosX = {};
         int m_PosY = {};
         int m_SizeX = {};

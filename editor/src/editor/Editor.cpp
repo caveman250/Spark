@@ -34,6 +34,7 @@
 #include "systems/EditorShortcutsSystem.h"
 #include "ui/PackageLogWindow.h"
 #include "ui/ProjectSettingsWindow.h"
+#include "ui/ToolbarWindow.h"
 #include "ui/profiler/ProfilerWindow.h"
 #include "ui/util/MenuBarUtil.h"
 #include "util/PackageUtil.h"
@@ -113,8 +114,11 @@ namespace se::editor
         m_ContentSplitView = splitView2;
         m_RootSplitView = rootSplitView;
 
-        const float menuBarHeight = CreateMainMenuBar();
-        world->GetComponent<se::ui::components::RectTransformComponent>(rootSplitView)->minY = menuBarHeight;
+        m_ToolbarWindow = new ui::ToolbarWindow(this);
+        m_ToolbarWindow->ConstructUI();
+
+        const float menuBarHeight = CreateMainMenuBar(ui::ToolbarWindow::Height);
+        world->GetComponent<se::ui::components::RectTransformComponent>(rootSplitView)->minY = ui::ToolbarWindow::Height + menuBarHeight;
 
         //Create camera
         m_Camera = world->CreateEntity(GetEditorScene(), "Editor Camera");
@@ -231,6 +235,7 @@ namespace se::editor
         {
             window->Update();
         }
+        m_ToolbarWindow->Update();
         if (!m_ViewportHidden)
         {
             m_ViewportWindow->Update();
@@ -1051,10 +1056,12 @@ namespace se::editor
         }
     }
 
-    float Editor::CreateMainMenuBar()
+    float Editor::CreateMainMenuBar(const float top)
     {
-        auto menuBar = ui::util::CreateMenuBar(m_EditorScene);
+        auto menuBar = ui::util::CreateMenuBar(m_EditorScene, top);
         ui::util::AddFileMenu(menuBar, {
+            { "Save", [this] { SaveAll(); } }
+        }, {
             { "Project Settings", [this] { OpenProjectSettings(); } },
             { "Package", [this] { Package(); } }
         });

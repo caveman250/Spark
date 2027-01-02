@@ -106,7 +106,8 @@ namespace se::editor::ui::properties
             .type = reflect::TypeResolver<float>::Get(),
             .value = value,
             .anchors = anchors,
-            .constructTitle = true
+            .constructTitle = true,
+            .valueAnchor = 0.2f
         });
         field.GetRectTransform()->minX = 2;
         field.GetRectTransform()->maxX = anchors.right > 0.5f ? 2.f : -2.f;
@@ -162,7 +163,7 @@ namespace se::editor::ui::properties
 
         const ecs::Id box = CreateRow("Anchors Editor Box", m_Content);
         world->GetComponent<se::ui::components::RectTransformComponent>(box)->anchors =
-            { params.constructTitle ? 0.35f : 0.f, 1.f, 0.f, 1.f };
+            { params.constructTitle ? params.valueAnchor : 0.f, 1.f, 0.f, 1.f };
         world->AddComponent<se::ui::components::VerticalBoxComponent>(box)->spacing = 4;
 
         const ecs::Id horizontalRow = CreateRow("Anchors Editor Horizontal Row", box);

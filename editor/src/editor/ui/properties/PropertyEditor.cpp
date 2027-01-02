@@ -18,6 +18,7 @@
 #include "engine/ui/util/CollapsingHeaderUtil.h"
 #include "engine/ui/util/ContextMenuUtil.h"
 #include "engine/ui/util/EditableTextUtil.h"
+#include "platform/IWindow.h"
 
 namespace se::ui::components
 {
@@ -82,20 +83,22 @@ namespace se::editor::ui::properties
                 });
                 auto buttonTrans = world->AddComponent<RectTransformComponent>(contextButton);
                 buttonTrans->anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
-                buttonTrans->minX = 18;
-                buttonTrans->maxX = 2;
-                buttonTrans->maxY = 18;
-                buttonTrans->minY = 2;
+                buttonTrans->minX = params.withBackground ? 19.f : 18.f;
+                buttonTrans->maxX = params.withBackground ? 3.f : 2.f;
+                buttonTrans->minY = params.withBackground ? 4.f : 2.f;
+                buttonTrans->maxY = buttonTrans->minY + 16.f;
                 world->AddChild(titleContainer, contextButton);
             }
 
             m_Content = world->CreateEntity(editor->GetEditorScene(), std::format("Property Content ({})", params.name));
             auto contentRect = world->AddComponent<RectTransformComponent>(m_Content);
             contentRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
-            contentRect->minX = 5;
+            contentRect->minX = params.withBackground ? 8.f : 5.f;
+            contentRect->maxX = params.withBackground ? 6.f : 0.f;
+            contentRect->minY = params.withBackground ? 4.f : 0.f;
             world->AddComponent<WidgetComponent>(m_Content);
             auto verticalBox = world->AddComponent<VerticalBoxComponent>(m_Content);
-            verticalBox->spacing = 10;
+            verticalBox->spacing = 4.f * app->GetWindow()->GetContentScale();
             world->AddChild(contentsEntity, m_Content);
         }
         else
@@ -104,6 +107,7 @@ namespace se::editor::ui::properties
             m_RectTransform = world->AddComponent<RectTransformComponent>(m_WidgetId);
             world->AddComponent<MouseInputComponent>(m_WidgetId);
             m_RectTransform->anchors = params.anchors;
+            m_RectTransform->minHeight = PropertyRowHeight;
             world->AddComponent<WidgetComponent>(m_WidgetId);
             titleContainer = m_WidgetId;
             m_Content = m_WidgetId;
@@ -116,7 +120,7 @@ namespace se::editor::ui::properties
                 auto newText = se::ui::util::CreateEditableText(world, "/engine_assets/fonts/CascadiaCode.sass", titleFontSize, editor->GetEditorScene());
                 m_Title = newText.entity;
                 newText.text->text = m_Name;
-                newText.text->wrap = se::ui::text::WrapMode::Char;
+                newText.text->wrap = se::ui::text::WrapMode::Crop;
                 se::ui::util::SetEditTextMouseInputEnabled(newText.mouseInput, false);
             }
             else
@@ -126,17 +130,24 @@ namespace se::editor::ui::properties
                 titleText->font = "/engine_assets/fonts/CascadiaCode.sass";
                 titleText->fontSize = titleFontSize;
                 titleText->text = m_Name;
-                titleText->wrap = se::ui::text::WrapMode::Char;
+                titleText->wrap = se::ui::text::WrapMode::Crop;
+                if (GetTitleMode() == PropertyTitleMode::Inline)
+                {
+                    titleText->textColour = { 0.84f };
+                }
             }
 
             auto titleRect = world->AddComponent<RectTransformComponent>(m_Title);
             titleRect->anchors = {
                 .left = 0.f,
-                .right = GetTitleMode() == PropertyTitleMode::Inline ? 0.3f : 1.f,
+                .right = GetTitleMode() == PropertyTitleMode::Inline ? params.valueAnchor - PropertyLabelGap : 1.f,
                 .top = 0.f,
                 .bottom = 1.f
             };
-
+            if (GetTitleMode() == PropertyTitleMode::Inline || params.withBackground)
+            {
+                titleRect->minY = GetTitleMode() == PropertyTitleMode::Inline ? PropertyTextOffset : 5.f;
+            }
 
             world->AddChild(titleContainer, m_Title);
 

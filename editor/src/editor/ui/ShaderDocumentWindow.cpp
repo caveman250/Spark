@@ -1,7 +1,6 @@
 #include "ShaderDocumentWindow.h"
 
 #include "editor/Editor.h"
-#include "editor/ui/util/ExitModeButtonUtil.h"
 #include "engine/Application.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/TextComponent.h"
@@ -31,7 +30,6 @@ namespace se::editor::ui
                                               scene,
                                               m_OnClose);
         windowTransform->anchors = { 0.f, 0.f, 0.f, 0.f };
-        util::CreateExitModeButton(scene, titleArea, GetTitle());
 
         m_StatusText = world->CreateEntity(scene, "Shader Status");
         world->AddComponent<se::ui::components::WidgetComponent>(m_StatusText);

@@ -39,10 +39,10 @@ namespace se::ecs::components
         SPARK_MEMBER(Serialized)
         asset::AssetReference<asset::Model> model = {};
 
-        SPARK_MEMBER(Serialized)
+        SPARK_MEMBER(Serialized, DisplayName("Material"))
         asset::AssetReference<render::Material> materialAsset = {};
 
-        SPARK_MEMBER(Serialized)
+        SPARK_MEMBER(Serialized, DisplayName("Material Instance"))
         asset::AssetReference<render::MaterialInstance> materialInstanceAsset = {};
 
         SPARK_MEMBER(Serialized)

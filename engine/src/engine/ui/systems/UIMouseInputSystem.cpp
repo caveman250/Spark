@@ -64,21 +64,16 @@ namespace se::ui::systems
                 auto& inputReceiver = receivesInputComps[i];
                 const auto& rectTransform = rectTransforms[i];
 
-                if (!inputReceiver.hovered)
-                {
-                    continue;
-                }
-
                 if (!inputReceiver.enabled)
                 {
                     continue;
                 }
 
-                bool popupsOnly = false;
+                bool popupsOnly = !inputReceiver.hovered;
 #if SPARK_EDITOR
                 const auto editor = Application::Get()->GetEditor();
                 // Over the viewport only popups, which have negative layers, may take the mouse from it.
-                popupsOnly = *entity.scene == editor->GetEditorScene() &&
+                popupsOnly |= *entity.scene == editor->GetEditorScene() &&
                     rectTransform.layer >= 0 &&
                     editor::util::PosWithinViewport(inputComp->mouseX, inputComp->mouseY);
 
@@ -94,7 +89,11 @@ namespace se::ui::systems
 
         std::ranges::sort(rootEntities, [](const auto& a, const auto& b)
         {
-            return a.rectTransform->layer < b.rectTransform->layer;
+            if (a.rectTransform->layer != b.rectTransform->layer)
+            {
+                return a.rectTransform->layer < b.rectTransform->layer;
+            }
+            return a.popupsOnly && !b.popupsOnly;
         });
 
         for (const auto& entity : rootEntities)

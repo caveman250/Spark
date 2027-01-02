@@ -67,7 +67,7 @@ namespace se::editor::ui::util
         }
     }
 
-    MenuBar CreateMenuBar(const ecs::Id& scene)
+    MenuBar CreateMenuBar(const ecs::Id& scene, const float top)
     {
         auto* world = Application::Get()->GetWorld();
         MenuBar menuBar = { .scene = scene };
@@ -80,7 +80,8 @@ namespace se::editor::ui::util
         menuBar.entity = world->CreateEntity(scene, "Menu Bar");
         auto* transform = world->AddComponent<se::ui::components::RectTransformComponent>(menuBar.entity);
         transform->anchors = { 0.f, 1.f, 0.f, 0.f };
-        transform->maxY = MenuBarHeight;
+        transform->minY = top;
+        transform->maxY = top + MenuBarHeight;
         transform->needsLayout = true;
         world->AddComponent<se::ui::components::WidgetComponent>(menuBar.entity);
         world->AddComponent<se::ui::components::MouseInputComponent>(menuBar.entity);
@@ -171,14 +172,17 @@ namespace se::editor::ui::util
         menuBar.nextMenuX += width;
     }
 
-    void AddFileMenu(MenuBar& menuBar, const MenuOptions& options)
+    void AddFileMenu(MenuBar& menuBar, const MenuOptions& options, const MenuOptions& appOptions)
     {
         if (NativeMenuBar::IsSupported())
         {
-            NativeMenuBar::AddAppMenuItems(options);
+            NativeMenuBar::AddAppMenuItems(appOptions);
+            NativeMenuBar::AddMenu("File", options);
             return;
         }
 
-        AddMenu(menuBar, "File", options);
+        MenuOptions allOptions = options;
+        allOptions.insert(allOptions.end(), appOptions.begin(), appOptions.end());
+        AddMenu(menuBar, "File", allOptions);
     }
 }

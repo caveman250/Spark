@@ -28,5 +28,6 @@ namespace se::linux
 #endif
 
         bool m_ShouldExit = false;
+        bool m_MovingWindow = false;
     };
 }

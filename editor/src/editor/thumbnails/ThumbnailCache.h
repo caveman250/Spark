@@ -12,6 +12,7 @@ namespace se::editor::thumbnails
     {
     public:
         std::shared_ptr<asset::Texture> Get(const std::string& path) const;
+        bool Contains(const std::string& path) const;
         void Request(const std::string& path);
         void Invalidate(const std::string& path);
         void CancelPending();

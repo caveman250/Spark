@@ -4,6 +4,9 @@
 #import "engine/input/InputComponent.h"
 #include "engine/Application.h"
 #include "platform/IWindow.h"
+#include "Window.h"
+
+static constexpr CGFloat TitleBarResizeBorder = 4.0;
 
 @implementation NativeWindow
 
@@ -79,8 +82,96 @@
     // ignore
 }
 
+- (bool)isTitleBarContentEvent:(NSEvent*)event
+{
+    if (!([self styleMask] & NSWindowStyleMaskFullSizeContentView))
+    {
+        return false;
+    }
+
+    const NSPoint location = [event locationInWindow];
+    const NSRect content = [[self contentView] frame];
+    if (location.y < NSMaxY([self contentLayoutRect]) || location.y > NSMaxY(content) - TitleBarResizeBorder ||
+        location.x < TitleBarResizeBorder || location.x > NSMaxX(content) - TitleBarResizeBorder)
+    {
+        return false;
+    }
+
+    for (const NSWindowButton type : { NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton })
+    {
+        NSButton* button = [self standardWindowButton:type];
+        if (button && NSPointInRect([button convertPoint:location fromView:nil], [button bounds]))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+- (void)sendEvent:(NSEvent*)event
+{
+    switch ([event type])
+    {
+        case NSEventTypeLeftMouseDown:
+            capturingTitleBarMouse = [self isTitleBarContentEvent:event];
+            if (capturingTitleBarMouse)
+            {
+                if (![self isKeyWindow])
+                {
+                    [NSApp activateIgnoringOtherApps:YES];
+                    [self makeKeyAndOrderFront:nil];
+                }
+                [self mouseDown:event];
+                return;
+            }
+            break;
+        case NSEventTypeLeftMouseDragged:
+            if (capturingTitleBarMouse)
+            {
+                [self mouseDragged:event];
+                return;
+            }
+            break;
+        case NSEventTypeLeftMouseUp:
+            if (capturingTitleBarMouse)
+            {
+                capturingTitleBarMouse = false;
+                [self mouseUp:event];
+                return;
+            }
+            break;
+        default:
+            break;
+    }
+    [super sendEvent:event];
+}
+
+- (void)performTitleBarDoubleClick
+{
+    NSString* action = [[NSUserDefaults standardUserDefaults] stringForKey:@"AppleActionOnDoubleClick"];
+    if ([action isEqualToString:@"Minimize"])
+    {
+        [self performMiniaturize:nil];
+    }
+    else if (![action isEqualToString:@"None"])
+    {
+        [self performZoom:nil];
+    }
+}
+
+- (void)updateMousePosition:(NSEvent*)event
+{
+    auto app = se::Application::Get();
+    auto window = app->GetWindow();
+    auto inputComp = app->GetWorld()->GetSingletonComponent<se::input::InputComponent>();
+    NSPoint locationInView = [[self contentView] convertPoint:[event locationInWindow] fromView:nil];
+    inputComp->mouseX = locationInView.x * window->GetContentScale();
+    inputComp->mouseY = ([[self contentView] frame].size.height - locationInView.y) * window->GetContentScale();
+}
+
 - (void)mouseDown:(NSEvent*) event
 {
+    movingWindow = false;
     auto app = se::Application::Get();
     auto inputComp = app->GetWorld()->GetSingletonComponent<se::input::InputComponent>();
     inputComp->mouseButtonStates[static_cast<int>(se::input::MouseButton::Left)] = se::input::KeyState::Down;
@@ -89,6 +180,21 @@
     mouseEvent.button = se::input::MouseButton::Left;
     mouseEvent.state = se::input::KeyState::Down;
     inputComp->mouseEvents.push_back(mouseEvent);
+
+    [self updateMousePosition:event];
+    const auto* window = static_cast<se::mac::Window*>(app->GetWindow());
+    if (window && window->IsTitleBarDragArea(inputComp->mouseX, inputComp->mouseY))
+    {
+        if ([event clickCount] == 2)
+        {
+            [self performTitleBarDoubleClick];
+        }
+        else
+        {
+            movingWindow = true;
+            [self performWindowDragWithEvent:event];
+        }
+    }
 }
 
 - (void)rightMouseDown:(NSEvent*) event
@@ -105,6 +211,7 @@
 
 - (void)mouseUp:(NSEvent*) event
 {
+    movingWindow = false;
     auto app = se::Application::Get();
     auto inputComp = app->GetWorld()->GetSingletonComponent<se::input::InputComponent>();
     inputComp->mouseButtonStates[static_cast<int>(se::input::MouseButton::Left)] = se::input::KeyState::Up;
@@ -157,16 +264,20 @@
 
 - (void)mouseMoved:(NSEvent*)event
 {
-    auto app = se::Application::Get();
-    auto window = app->GetWindow();
-    auto inputComp = app->GetWorld()->GetSingletonComponent<se::input::InputComponent>();
-    NSPoint locationInView = [[self contentView] convertPoint:[event locationInWindow] fromView:nil];
-    inputComp->mouseX = locationInView.x * window->GetContentScale();
-    inputComp->mouseY = ([[self contentView] frame].size.height - locationInView.y) * window->GetContentScale();
+    if (movingWindow)
+    {
+        [self mouseUp:event];
+    }
+    [self updateMousePosition:event];
 }
 
 - (void)mouseDragged:(NSEvent*)event
 {
+    if (movingWindow)
+    {
+        return;
+    }
+
     auto app = se::Application::Get();
     auto window = app->GetWindow();
     auto inputComp = app->GetWorld()->GetSingletonComponent<se::input::InputComponent>();

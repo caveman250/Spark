@@ -15,6 +15,10 @@ namespace se::mac
 
         void Cleanup() override;
 
+        bool EnableCustomTitleBar(const TitleBarDragTest& dragTest) override;
+        float GetTitleBarInset() const override;
+        bool IsTitleBarDragArea(int x, int y) const { return m_TitleBarDragTest && m_TitleBarDragTest(x, y); }
+
         SparkViewPtr GetView() const { return m_View; }
         NSWindowPtr GetNativeWindow() const { return m_Window; }
 

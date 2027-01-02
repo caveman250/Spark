@@ -30,6 +30,7 @@ namespace se::ui::util
         std::function<void(int)> onItemSelected = nullptr;
         int selectedIndex = 0;
         ecs::Id scene = false;
+        float minHeight = 0.f;
     };
 
     NewComboBox CreateComboBox(ComboBoxParams& params);

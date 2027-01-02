@@ -30,23 +30,16 @@ namespace se::editor::ui::properties
 
         auto bg = world->CreateEntity(editor->GetEditorScene(), "Bool Editor");
         auto bgTransform = world->AddComponent<RectTransformComponent>(bg);
-        bgTransform->minY = 0;
-        bgTransform->maxY = 24;
-        if (params.constructTitle)
-        {
-            bgTransform->anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
-            bgTransform->minX = 24;
-        }
-        else
-        {
-            bgTransform->anchors = { .left = 0.f, .right = 0.f, .top = 0.f, .bottom = 0.f };
-            bgTransform->maxX = 24;
-        }
+        const float left = params.constructTitle ? params.valueAnchor : 0.f;
+        bgTransform->anchors = { .left = left, .right = left, .top = 0.f, .bottom = 0.f };
+        bgTransform->maxX = 18;
+        bgTransform->minY = 2;
+        bgTransform->maxY = 20;
 
         world->AddComponent<WidgetComponent>(bg);
         world->AddChild(m_Content, bg);
 
-        m_RectTransform->maxY = bgTransform->maxY + 2;
+        m_RectTransform->maxY = PropertyRowHeight;
         m_Tickbox = world->CreateEntity(editor->GetEditorScene(), "Border");
         auto button = world->AddComponent<ButtonComponent>(m_Tickbox);
         m_CheckedTexture = "/engine_assets/textures/checkbox_checked.sass";

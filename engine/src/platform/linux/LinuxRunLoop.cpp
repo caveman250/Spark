@@ -1,5 +1,7 @@
 #include "LinuxRunLoop.h"
 
+#include <utility>
+
 #include "KeyMap.h"
 #include "Window.h"
 #include "engine/Application.h"
@@ -90,6 +92,16 @@ namespace se::linux
         }
     }
 
+    static void PushLeftMouseEvent(input::InputComponent* inputComp, const input::KeyState state)
+    {
+        inputComp->mouseButtonStates[static_cast<int>(input::MouseButton::Left)] = state;
+
+        input::MouseEvent mouseEvent;
+        mouseEvent.button = input::MouseButton::Left;
+        mouseEvent.state = state;
+        inputComp->mouseEvents.push_back(mouseEvent);
+    }
+
     void LinuxRunLoop::Update()
     {
         auto app = Application::Get();
@@ -144,7 +156,13 @@ namespace se::linux
                 }
                 case SDL_MOUSEMOTION:
                 {
-                    const auto* window = static_cast<Window*>(m_Window);
+                    if (std::exchange(m_MovingWindow, false))
+                    {
+                        PushLeftMouseEvent(inputComp, input::KeyState::Up);
+                    }
+
+                    auto* window = static_cast<Window*>(m_Window);
+                    window->UpdateResizeCursor(ev.motion.x, ev.motion.y);
                     inputComp->mouseX = window->ToPixels(ev.motion.x);
                     inputComp->mouseY = window->ToPixels(ev.motion.y);
                     break;
@@ -172,6 +190,13 @@ namespace se::linux
                             m_Window->OnResize(window->ToLogical(ev.window.data1), window->ToLogical(ev.window.data2));
                             break;
                         }
+                        case SDL_WINDOWEVENT_HIT_TEST:
+                            if (!static_cast<Window*>(m_Window)->IsOverResizeEdge())
+                            {
+                                m_MovingWindow = true;
+                                PushLeftMouseEvent(inputComp, input::KeyState::Down);
+                            }
+                            break;
                         case SDL_WINDOWEVENT_MOVED:
                             m_Window->OnMove(ev.window.data1, ev.window.data2);
                             break;

@@ -2,8 +2,10 @@
 #include "Window.h"
 
 #include "engine/Application.h"
+#include "engine/debug/Log.h"
 #include "engine/render/render_fwd.h"
 #include "engine/render/vulkan/VulkanRenderer.h"
+#include "platform/MouseCursorUtil.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -19,6 +21,8 @@ namespace se
 
 namespace se::linux
 {
+    static constexpr float ResizeBorder = 5.f;
+
     static float GetX11Scale()
     {
         float dpi = 0.f;
@@ -114,6 +118,109 @@ namespace se::linux
     int Window::ToLogical(int windowCoordinate) const
     {
         return static_cast<int>(std::lround(windowCoordinate * m_PixelsPerWindowCoordinate / m_ContentScale));
+    }
+
+    bool Window::EnableCustomTitleBar(const TitleBarDragTest& dragTest)
+    {
+        const auto hitTest = [](SDL_Window*, const SDL_Point* point, void* window)
+        {
+            return static_cast<const Window*>(window)->HitTest(point->x, point->y);
+        };
+        if (SDL_SetWindowHitTest(m_Window, hitTest, this) != 0)
+        {
+            debug::Log::Warn("SDL_SetWindowHitTest failed, keeping the system title bar: {}", SDL_GetError());
+            return false;
+        }
+
+        m_TitleBarDragTest = dragTest;
+        SDL_SetWindowBordered(m_Window, SDL_FALSE);
+        return true;
+    }
+
+    void Window::Minimise()
+    {
+        SDL_MinimizeWindow(m_Window);
+    }
+
+    void Window::ToggleMaximised()
+    {
+        if (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_MAXIMIZED)
+        {
+            SDL_RestoreWindow(m_Window);
+        }
+        else
+        {
+            SDL_MaximizeWindow(m_Window);
+        }
+    }
+
+    SDL_HitTestResult Window::HitTest(const int x, const int y) const
+    {
+        const int pixelX = ToPixels(x);
+        const int pixelY = ToPixels(y);
+
+        if (!(SDL_GetWindowFlags(m_Window) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN)))
+        {
+            const int border = static_cast<int>(ResizeBorder * m_ContentScale);
+            const bool left = pixelX < border;
+            const bool right = pixelX >= GetWidth() - border;
+            const bool top = pixelY < border;
+            const bool bottom = pixelY >= GetHeight() - border;
+
+            if (top)
+            {
+                return left ? SDL_HITTEST_RESIZE_TOPLEFT : right ? SDL_HITTEST_RESIZE_TOPRIGHT : SDL_HITTEST_RESIZE_TOP;
+            }
+            if (bottom)
+            {
+                return left ? SDL_HITTEST_RESIZE_BOTTOMLEFT : right ? SDL_HITTEST_RESIZE_BOTTOMRIGHT : SDL_HITTEST_RESIZE_BOTTOM;
+            }
+            if (left || right)
+            {
+                return left ? SDL_HITTEST_RESIZE_LEFT : SDL_HITTEST_RESIZE_RIGHT;
+            }
+        }
+
+        return m_TitleBarDragTest(pixelX, pixelY) ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
+    }
+
+    void Window::UpdateResizeCursor(const int x, const int y)
+    {
+        if (!m_TitleBarDragTest)
+        {
+            return;
+        }
+
+        const SDL_HitTestResult hit = HitTest(x, y);
+        const SDL_HitTestResult edge = hit == SDL_HITTEST_DRAGGABLE ? SDL_HITTEST_NORMAL : hit;
+        if (edge == m_ResizeEdge)
+        {
+            return;
+        }
+        m_ResizeEdge = edge;
+
+        switch (edge)
+        {
+            case SDL_HITTEST_RESIZE_LEFT:
+            case SDL_HITTEST_RESIZE_RIGHT:
+                MouseCursorUtil::SetMouseCursor(MouseCursor::ResizeLeftRight);
+                break;
+            case SDL_HITTEST_RESIZE_TOP:
+            case SDL_HITTEST_RESIZE_BOTTOM:
+                MouseCursorUtil::SetMouseCursor(MouseCursor::ResizeUpDown);
+                break;
+            case SDL_HITTEST_RESIZE_TOPLEFT:
+            case SDL_HITTEST_RESIZE_BOTTOMRIGHT:
+                MouseCursorUtil::SetMouseCursor(MouseCursor::ResizeTopLeftBottomRight);
+                break;
+            case SDL_HITTEST_RESIZE_TOPRIGHT:
+            case SDL_HITTEST_RESIZE_BOTTOMLEFT:
+                MouseCursorUtil::SetMouseCursor(MouseCursor::ResizeTopRightBottomLeft);
+                break;
+            default:
+                MouseCursorUtil::SetMouseCursor(MouseCursor::Arrow);
+                break;
+        }
     }
 
     Window::~Window()

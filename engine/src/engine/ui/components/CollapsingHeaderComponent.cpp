@@ -29,7 +29,7 @@ namespace se::ui
             auto headerSize = GetDesiredSize<ecs::NullComponentType>(system, context->titleEntity, nullptr, thisRect, titleRectTransform, nullptr);
             auto contentSize = GetDesiredSize<ecs::NullComponentType>(system, context->contentsEntity, nullptr, thisRect, contentsRectTransform, nullptr);
 
-            desiredSize = math::Vec2(static_cast<float>(std::max(headerSize.x, contentSize.x)), static_cast<float>(headerSize.y + contentSize.y) + 5.f);
+            desiredSize = math::Vec2(static_cast<float>(std::max(headerSize.x, contentSize.x)), static_cast<float>(headerSize.y + contentSize.y) + context->contentSpacing);
         }
 
         return desiredSize;
@@ -98,7 +98,7 @@ namespace se::ui
                 const auto& titleDesired = childRects[collapsingHeader->titleEntity];
                 int titleMaxY = titleDesired.desiredSize.y;
 
-                desiredSizeInfo.rectTransform->rect.topLeft = collapsingHeaderRect.rect.topLeft + math::Vec2(0.f, titleMaxY + 5.f);
+                desiredSizeInfo.rectTransform->rect.topLeft = collapsingHeaderRect.rect.topLeft + math::Vec2(0.f, titleMaxY + collapsingHeader->contentSpacing);
                 desiredSizeInfo.rectTransform->rect.size.x = collapsingHeaderRect.rect.size.x;
                 desiredSizeInfo.rectTransform->rect.size.y = desiredSizeInfo.desiredSize.y;
             }

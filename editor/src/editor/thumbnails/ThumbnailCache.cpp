@@ -239,6 +239,11 @@ namespace se::editor::thumbnails
         return it == m_Entries.end() ? nullptr : it->second.texture;
     }
 
+    bool ThumbnailCache::Contains(const std::string& path) const
+    {
+        return m_Entries.contains(path);
+    }
+
     void ThumbnailCache::Request(const std::string& path)
     {
         const auto [it, added] = m_Entries.try_emplace(path);

@@ -14,9 +14,9 @@ namespace se::editor::ui::util
         float nextMenuX = 0.f;
     };
 
-    MenuBar CreateMenuBar(const ecs::Id& scene);
+    MenuBar CreateMenuBar(const ecs::Id& scene, float top);
 
     void AddMenu(MenuBar& menuBar, const std::string& title, const MenuOptions& options);
 
-    void AddFileMenu(MenuBar& menuBar, const MenuOptions& options);
+    void AddFileMenu(MenuBar& menuBar, const MenuOptions& options, const MenuOptions& appOptions);
 }

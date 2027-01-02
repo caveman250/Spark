@@ -8,7 +8,6 @@
 namespace se::ui::util
 {
     constexpr int padding = 4;
-    constexpr int textYOffset = padding / 2;
     constexpr int borderSize = 2;
 
     static void SetOptionHighlight(HoverHighlightComponent& hover, const bool selected)
@@ -28,9 +27,10 @@ namespace se::ui::util
         ret.comboBox->collapsedEntity = world->CreateEntity(params.scene, "ComboBox Collapsed");
         auto bgTransform = world->AddComponent<RectTransformComponent>(ret.comboBox->collapsedEntity);
         bgTransform->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
+        bgTransform->minHeight = params.minHeight;
         world->AddComponent<WidgetComponent>(ret.comboBox->collapsedEntity);
         auto image = world->AddComponent<ImageComponent>(ret.comboBox->collapsedEntity);
-        image->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_lightbg.sass");
+        image->materialInstance = std::make_shared<render::MaterialInstance>("/engine_assets/materials/editor_darkbg.sass");
 
         auto innerImageEntity = world->CreateEntity(params.scene, "Border");
         auto innerImage = world->AddComponent<ImageComponent>(innerImageEntity);
@@ -46,19 +46,19 @@ namespace se::ui::util
         text->fontSize = params.fontSize;
         text->text = params.options[params.selectedIndex];
         auto labelRect = world->AddComponent<RectTransformComponent>(collapsedText);
-        labelRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-        labelRect->minX = 2;
+        labelRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.5f, .bottom = 1.f };
+        labelRect->minX = 4;
         labelRect->maxX = 2;
-        labelRect->minY = textYOffset;
+        labelRect->minY = -static_cast<float>(params.fontSize) / 2.f;
         world->AddChild(innerImageEntity, collapsedText);
 
         ecs::Id titleIndicator = world->CreateEntity(params.scene, "Collapsing Header Title Indicator");
         auto indicatorRect = world->AddComponent<RectTransformComponent>(titleIndicator);
-        indicatorRect->anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
+        indicatorRect->anchors = { .left = 1.f, .right = 1.f, .top = 0.5f, .bottom = 0.5f };
         indicatorRect->minX = 12;
         indicatorRect->maxX = 4;
-        indicatorRect->minY = 4;
-        indicatorRect->maxY = 12;
+        indicatorRect->minY = -4;
+        indicatorRect->maxY = 4;
         world->AddComponent<WidgetComponent>(titleIndicator);
         auto indicatorImage = world->AddComponent<ImageComponent>(titleIndicator);
         static std::shared_ptr<render::Material> indicatorMaterial = nullptr;
@@ -94,7 +94,7 @@ namespace se::ui::util
         world->AddComponent<WidgetComponent>(ret.comboBox->expandedEntity);
         world->AddComponent<MouseInputComponent>(ret.comboBox->expandedEntity);
         auto image = world->AddComponent<ImageComponent>(ret.comboBox->expandedEntity);
-        auto bgMaterial = assetManager->GetAsset<render::Material>("/engine_assets/materials/editor_lightbg.sass");
+        auto bgMaterial = assetManager->GetAsset<render::Material>("/engine_assets/materials/editor_darkbg.sass");
         image->materialInstance = std::make_shared<render::MaterialInstance>(bgMaterial);
 
         auto innerImageEntity = world->CreateEntity(params.scene, "Border");
@@ -111,9 +111,9 @@ namespace se::ui::util
         verticalBoxTransform->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
         world->AddComponent<WidgetComponent>(verticalBoxEntity);
         auto verticalBox = world->AddComponent<VerticalBoxComponent>(verticalBoxEntity);
-        verticalBox->paddingTop = textYOffset;
-        verticalBox->paddingLeft = 2;
-        verticalBox->paddingRight = 2;
+        verticalBox->paddingTop = 0;
+        verticalBox->paddingLeft = 0;
+        verticalBox->paddingRight = 0;
         world->AddChild(innerImageEntity, verticalBoxEntity);
 
         std::vector<ecs::Id> rows;
@@ -133,7 +133,7 @@ namespace se::ui::util
             text->text = option;
             auto textRect = world->AddComponent<RectTransformComponent>(textEntity);
             textRect->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };
-            textRect->minX = 6;
+            textRect->minX = 4;
             textRect->minY = 4;
             text->wrap = text::WrapMode::Crop;
             world->AddComponent<WidgetComponent>(textEntity);

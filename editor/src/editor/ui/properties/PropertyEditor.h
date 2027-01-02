@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/math/math.h"
 #include "engine/reflect/Object.h"
 #include "engine/ui/Anchors.h"
 
@@ -54,6 +55,11 @@ namespace se::editor::ui::properties
 #define SSCANF(buffer, str, var, ...) sscanf_s(buffer, str, var, __VA_ARGS__)
 #endif
 
+    inline constexpr float PropertyValueAnchor = 0.46f;
+    inline constexpr float PropertyLabelGap = 0.02f;
+    inline constexpr float PropertyRowHeight = 22.f;
+    inline constexpr float PropertyTextOffset = 4.f;
+
     struct PropertyEditorParams
     {
         std::string name = {};
@@ -67,6 +73,8 @@ namespace se::editor::ui::properties
         bool editableTitle = false;
         std::vector<std::pair<std::string, std::function<void()>>> contextOptions = {};
         ecs::Id entity = ecs::InvalidEntity;
+        float valueAnchor = PropertyValueAnchor;
+        std::optional<math::Vec4> accent = {};
     };
 
     using namespace se::ui::components;

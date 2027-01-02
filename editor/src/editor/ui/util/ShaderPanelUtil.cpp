@@ -116,10 +116,11 @@ namespace se::editor::ui::util
         CollapsingHeaderComponent* header = nullptr;
         const ecs::Id entity = se::ui::util::CreateCollapsingHeader(world, title, titleContainer, contents, &header, false, true, scene);
         world->AddChild(parent, entity);
-        AddText(scene, titleContainer, title, { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f });
+        GetRect(AddText(scene, titleContainer, title, { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f })).minY = 5.f;
 
         const ecs::Id content = CreateBox(scene, contents, 10.f);
         GetRect(content).minX = 5.f;
+        GetRect(content).minY = 5.f;
 
         const ecs::Id background = CreateWidget(scene, content, { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f });
         GetRect(background).minX = GetRect(background).maxX = 5.f;

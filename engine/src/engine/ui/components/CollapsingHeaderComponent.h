@@ -14,6 +14,7 @@ namespace se::ui::components
         bool collapsed = true;
         bool lastCollapsed = false;
         size_t fontSize = 16;
+        float contentSpacing = 5.f;
         ecs::Id titleEntity = {};
         ecs::Id titleButton = {};
         ecs::Id contentsEntity = {};

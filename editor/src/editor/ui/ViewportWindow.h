@@ -26,25 +26,15 @@ namespace se::editor::ui
 
     private:
         void HandleDragDrop();
-        void UpdateModeVisibility() const;
-        void UpdatePlayButtonTexture() const;
-        void UpdatePauseButtonTexture() const;
 
         bool m_Valid = false;
-        bool m_PlayPressed = false;
         bool m_UIVisible = true;
         ecs::Id m_Window = {};
         ecs::Id m_Viewport = {};
-        ecs::Id m_PlayPauseBg = {};
-        ecs::Id m_PlayButton = {};
-        ecs::Id m_PauseButton = {};
-        ecs::Id m_PlayerCountBox = {};
-        ecs::Id m_ExitButton = {};
         ecs::Id m_UIVisibleCheckBox = {};
         std::vector<ecs::Id> m_ToolbarEntities = {};
         se::ui::Rect m_ViewportRect = {};
         std::function<void(int, int)> m_OnViewportSizeChanged = nullptr;
         bool m_LastEditingAsset = false;
-        bool m_LastPaused = false;
     };
 }

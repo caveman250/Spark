@@ -1,5 +1,7 @@
 #include "ShaderVariablesPanel.h"
 
+#include "properties/PropertyEditor.h"
+
 #include "GraphShaderEditorWindow.h"
 #include "editor/Editor.h"
 #include "engine/Application.h"
@@ -52,7 +54,6 @@ namespace se::editor::ui
 
     static constexpr float BorderSize = 2.f;
     static constexpr const char* DarkMaterial = "/engine_assets/materials/editor_darkbg.sass";
-    static constexpr const char* LightMaterial = "/engine_assets/materials/editor_lightbg.sass";
     static constexpr const char* CheckedTexture = "/engine_assets/textures/checkbox_checked.sass";
     static constexpr const char* UncheckedTexture = "/engine_assets/textures/checkbox_unchecked.sass";
     static constexpr const char* ContextTexture = "/engine_assets/textures/editor_context.sass";
@@ -60,16 +61,17 @@ namespace se::editor::ui
     static ecs::Id AddProperty(const ecs::Id& scene, const ecs::Id& parent, const std::string& title)
     {
         const ecs::Id row = CreateWidget(scene, parent, { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 0.f });
-        AddText(scene, row, title, { .left = 0.f, .right = 0.3f, .top = 0.f, .bottom = 1.f });
+        const ecs::Id label = AddText(scene, row, title, { .left = 0.f, .right = properties::PropertyValueAnchor - properties::PropertyLabelGap, .top = 0.f, .bottom = 1.f });
+        GetRect(label).minY = properties::PropertyTextOffset;
         return row;
     }
 
     static ecs::Id AddStringField(const ecs::Id& scene, const ecs::Id& parent, std::function<void(const std::string&)> onCommitted)
     {
         const auto font = asset::AssetManager::Get()->GetAsset<asset::Font>(util::PanelFontPath);
-        const ecs::Id field = CreateWidget(scene, parent, { .left = 0.35f, .right = 1.f, .top = 0.f, .bottom = 0.f });
+        const ecs::Id field = CreateWidget(scene, parent, { .left = properties::PropertyValueAnchor, .right = 1.f, .top = 0.f, .bottom = 0.f });
         GetRect(field).maxY = font->GetLineHeight(util::PanelFontSize) + 4.f + BorderSize * 2.f + 0.5f;
-        SetImage(field, LightMaterial);
+        SetImage(field, DarkMaterial);
 
         const ecs::Id inner = CreateWidget(scene, field, { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f });
         auto& innerRect = GetRect(inner);
@@ -78,7 +80,8 @@ namespace se::editor::ui
 
         const ecs::Id text = util::AddEditableText(scene, inner, std::move(onCommitted));
         auto& textRect = GetRect(text);
-        textRect.minX = textRect.maxX = textRect.minY = 2.f;
+        textRect.minX = 3.f;
+        textRect.maxX = textRect.minY = 2.f;
         return text;
     }
 
@@ -210,10 +213,11 @@ namespace se::editor::ui
             .options = types,
             .onItemSelected = [commitType = std::move(actions.type), types](const int item) { commitType(types[item]); },
             .selectedIndex = static_cast<int>(selected - types.begin()),
-            .scene = scene
+            .scene = scene,
+            .minHeight = properties::PropertyRowHeight
         };
         const auto combo = se::ui::util::CreateComboBox(comboParams);
-        combo.rectTransform->anchors = { .left = 0.35f, .right = 1.f, .top = 0.f, .bottom = 0.f };
+        combo.rectTransform->anchors = { .left = properties::PropertyValueAnchor, .right = 1.f, .top = 0.f, .bottom = 0.f };
         world->AddChild(typeRow, combo.id);
 
         ecs::Id value = {};
@@ -223,13 +227,14 @@ namespace se::editor::ui
         }
         else if (!variable.value.empty())
         {
-            AddText(scene, AddProperty(scene, content, "value"), variable.value, { .left = 0.35f, .right = 1.f, .top = 0.f, .bottom = 1.f });
+            const ecs::Id text = AddText(scene, AddProperty(scene, content, "value"), variable.value, { .left = properties::PropertyValueAnchor, .right = 1.f, .top = 0.f, .bottom = 1.f });
+            GetRect(text).minY = properties::PropertyTextOffset;
         }
 
         for (auto& toggle : actions.toggles)
         {
             const ecs::Id row = AddProperty(scene, content, toggle.label);
-            const ecs::Id box = CreateWidget(scene, row, { .left = 0.35f, .right = 0.35f, .top = 0.f, .bottom = 0.f });
+            const ecs::Id box = CreateWidget(scene, row, { .left = properties::PropertyValueAnchor, .right = properties::PropertyValueAnchor, .top = 0.f, .bottom = 0.f });
             GetRect(box).maxX = 18.f;
             GetRect(box).maxY = 18.f;
             AddIconButton(box, toggle.checked ? CheckedTexture : UncheckedTexture, std::move(toggle.toggle));
