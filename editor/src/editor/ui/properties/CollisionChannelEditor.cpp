@@ -4,8 +4,8 @@
 #include "engine/asset/AssetManager.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/util/ComboBoxUtil.h"
-#include "editor/Transactions.h"
 #include "editor/ui/Style.h"
+#include "editor/ui/properties/util/PropertyUtil.h"
 #include "engine/ui/components/TextComponent.h"
 
 namespace se::editor::ui::properties
@@ -34,15 +34,7 @@ namespace se::editor::ui::properties
             .options = { },
             .onItemSelected = [this, collisionSettings](int item)
             {
-                geo::CollisionChannel oldVal = *m_Value;
-                Transactions::Get()->PushAction([this, item, collisionSettings]()
-                {
-                    *m_Value = collisionSettings.GetChannel(item);
-                },
-                [oldVal, this]()
-                {
-                    *m_Value = oldVal;
-                });
+                util::PushValue<geo::CollisionChannel>(m_Target, *m_Value, collisionSettings.GetChannel(item));
             },
             .selectedIndex = static_cast<int>(collisionSettings.GetChannelIndex(m_Value->channel)),
             .scene = editor->GetEditorScene(),

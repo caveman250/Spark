@@ -1,7 +1,7 @@
 #include "BoolEditor.h"
 
-#include "editor/Transactions.h"
 #include "editor/ui/Style.h"
+#include "editor/ui/properties/util/PropertyUtil.h"
 #include "engine/Application.h"
 #include "engine/asset/AssetManager.h"
 #include "engine/ui/components/ButtonComponent.h"
@@ -50,16 +50,7 @@ namespace se::editor::ui::properties
         button->hoveredImage = *m_Value == true ? m_CheckedTexture : m_UncheckedTexture;
         button->onReleased.Subscribe([this](input::MouseButton, bool)
         {
-            bool oldVal = *m_Value;
-            bool newVal =  !(*m_Value);
-            Transactions::Get()->PushAction([value = m_Value, newVal]()
-            {
-                *value = newVal;
-            },
-            [value = m_Value, oldVal]()
-            {
-                *value = oldVal;
-            });
+            util::PushValue<bool>(m_Target, *m_Value, !*m_Value);
         });
         auto innerTransform = world->AddComponent<RectTransformComponent>(m_Tickbox);
         innerTransform->anchors = { .left = 0.f, .right = 1.f, .top = 0.f, .bottom = 1.f };

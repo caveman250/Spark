@@ -3,7 +3,6 @@
 #include "PropertyEditor.h"
 #include "util/PropertyUtil.h"
 #include "spark.h"
-#include "editor/Transactions.h"
 #include "editor/singleton_components/DragDropStateComponent.h"
 #include "editor/ui/Style.h"
 #include "editor/ui/util/SearchPopupUtil.h"
@@ -23,7 +22,6 @@
 #include "engine/ui/components/TextComponent.h"
 #include "engine/ui/components/WidgetComponent.h"
 #include "engine/ui/util/ContextMenuUtil.h"
-#include "editor/Transactions.h"
 
 namespace se::editor::ui::properties
 {
@@ -41,6 +39,7 @@ namespace se::editor::ui::properties
     private:
         void SetupIconAndText(TextComponent* text, ImageComponent* image);
         void UpdateThumbnail();
+        void PushAsset(const std::string& newAsset);
 
         asset::AssetReference<T>* m_Value = nullptr;
         asset::AssetReference<T> m_OldVal = {};
@@ -166,7 +165,7 @@ namespace se::editor::ui::properties
         auto* buttonTransform = world->AddComponent<RectTransformComponent>(button);
         buttonTransform->anchors = { 0.f, 1.f, 0.f, 1.f };
         auto* buttonComp = world->AddComponent<ButtonComponent>(button);
-        buttonComp->onReleased.Subscribe([this, input, value = m_Value](input::MouseButton button, bool)
+        buttonComp->onReleased.Subscribe([this, input](input::MouseButton button, bool)
         {
             if (button == input::MouseButton::Left)
             {
@@ -179,17 +178,11 @@ namespace se::editor::ui::properties
                     .mousePos = { input->mouseX, input->mouseY },
                     .scene = Application::Get()->GetEditor()->GetEditorScene()
                 };
-                params.AddOption("Reset", [value]()
+                params.AddOption("Reset", [target = m_Target, oldVal = *m_Value]()
                 {
-                    auto oldVal = *value;
-                    Transactions::Get()->PushAction([value]()
-                    {
-                        value->Reset();
-                    },
-                    [value, oldVal]()
-                    {
-                        *value = oldVal;
-                    });
+                    util::PushEdit(target,
+                    [](void* value) { static_cast<asset::AssetReference<T>*>(value)->Reset(); },
+                    [oldVal](void* value) { *static_cast<asset::AssetReference<T>*>(value) = oldVal; });
                 });
                 se::ui::util::CreateContextMenu(params);
             }
@@ -217,14 +210,7 @@ namespace se::editor::ui::properties
 
         if (const auto picked = ui::UpdateSearchPopup(m_Picker); picked && *picked != m_Value->GetAssetPath())
         {
-            Transactions::Get()->PushAction([value = m_Value, newAsset = *picked]()
-            {
-                value->Set(newAsset);
-            },
-            [value = m_Value, oldAsset = m_Value->GetAssetPath()]()
-            {
-                value->Set(oldAsset);
-            });
+            PushAsset(*picked);
         }
 
         if (!dragDropState->dragDropAsset)
@@ -257,16 +243,7 @@ namespace se::editor::ui::properties
                 {
                     if (inputComp->mouseButtonStates[static_cast<int>(se::input::MouseButton::Left)] != se::input::KeyState::Down)
                     {
-                        std::string currentAsset = m_Value->GetAssetPath();
-                        std::string newAsset = dragDropState->dragDropAsset->m_Path;
-                        Transactions::Get()->PushAction([this, newAsset]()
-                        {
-                            m_Value->Set(newAsset);
-                        },
-                        [currentAsset, this]()
-                        {
-                            m_Value->Set(currentAsset);
-                        });
+                        PushAsset(dragDropState->dragDropAsset->m_Path);
                     }
                 }
             }
@@ -286,6 +263,14 @@ namespace se::editor::ui::properties
         }
 
         UpdateThumbnail();
+    }
+
+    template<typename T>
+    void AssetReferenceEditor<T>::PushAsset(const std::string& newAsset)
+    {
+        util::PushEdit(m_Target,
+        [newAsset](void* value) { static_cast<asset::AssetReference<T>*>(value)->Set(newAsset); },
+        [oldAsset = m_Value->GetAssetPath()](void* value) { static_cast<asset::AssetReference<T>*>(value)->Set(oldAsset); });
     }
 
     template<typename T>

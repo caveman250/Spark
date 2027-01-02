@@ -48,6 +48,7 @@ namespace se::editor::ui::properties
         auto editor = app->GetEditor();
 
         m_Name = params.name;
+        m_Target = { .entity = params.entity, .resolve = params.resolve };
 
         m_TitleMode = params.titleModeOverride != PropertyTitleMode::None ?
             params.titleModeOverride :
@@ -288,7 +289,12 @@ namespace se::editor::ui::properties
         auto editor = std::shared_ptr<PropertyEditor>(static_cast<PropertyEditor*>(editor_type->heap_constructor()));
         editor->SetValue(params.value, params.type);
         editor->SetName(params.name);
-        editor->ConstructUI(params);
+        PropertyEditorParams resolvedParams = params;
+        if (!resolvedParams.resolve)
+        {
+            resolvedParams.resolve = [value = params.value](const ecs::Id&) { return value; };
+        }
+        editor->ConstructUI(resolvedParams);
         return editor;
     }
 }

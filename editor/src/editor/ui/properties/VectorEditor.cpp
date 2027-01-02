@@ -10,7 +10,6 @@
 #include "engine/render/Material.h"
 #include "engine/render/MaterialInstance.h"
 #include "engine/ui/components/TextComponent.h"
-#include "editor/Transactions.h"
 #include "editor/ui/Style.h"
 #include "editor/ui/util/ButtonUtil.h"
 
@@ -68,15 +67,9 @@ namespace se::editor::ui::properties
         ui::util::AddIconButton(newButtonEntity, "/engine_assets/textures/editor_plus.sass", [this]
         {
             size_t newIndex = m_VectorType->GetNumContainedElements(m_Value);
-            Transactions::Get()->PushAction([vectorType = m_VectorType, value = m_Value]()
-            {
-                vectorType->AddElement(value);
-            },
-            [vectorType = m_VectorType, value = m_Value, newIndex]()
-            {
-                vectorType->RemoveElementByIndex(value, newIndex);
-            });
-
+            util::PushEdit(m_Target,
+            [vectorType = m_VectorType](void* value) { vectorType->AddElement(value); },
+            [vectorType = m_VectorType, newIndex](void* value) { vectorType->RemoveElementByIndex(value, newIndex); });
         });
         auto newButtonRect = world->AddComponent<RectTransformComponent>(newButtonEntity);
         newButtonRect->anchors = { .left = 1.f, .right = 1.f, .top = 0.f, .bottom = 0.f };
@@ -190,26 +183,24 @@ namespace se::editor::ui::properties
             .withBackground = false,
             .constructTitle = true,
             .contextOptions = {
-                std::make_pair("Delete", [this, obj]()
+                std::make_pair("Delete", [target = m_Target, vectorType = m_VectorType, i]()
                 {
-                    auto it = std::ranges::find_if(m_Editors,
-                        [obj](const auto& propEd){ return propEd->GetValue() == obj; });
-                    if (SPARK_VERIFY(it != m_Editors.end()))
+                    void* vector = target.resolve(target.entity);
+                    if (!vector || i >= vectorType->GetNumContainedElements(vector))
                     {
-                        size_t index = it - m_Editors.begin();
-                        std::any oldVal = m_VectorType->GetContainedValueByIndexCopy(m_Value, index);
-
-                        Transactions::Get()->PushAction([weakthis = weak_from_this(), index, vectorType = m_VectorType, value = m_Value]()
-                        {
-                            vectorType->RemoveElementByIndex(value, index);
-                        },
-                        [weakthis = weak_from_this(), vectorType = m_VectorType, value = m_Value, index, oldVal]()
-                        {
-                            vectorType->AddElementAtIndex(value, oldVal, index);
-                        });
+                        return;
                     }
+                    const std::any oldVal = vectorType->GetContainedValueByIndexCopy(vector, i);
+                    util::PushEdit(target,
+                    [vectorType, i](void* value) { vectorType->RemoveElementByIndex(value, i); },
+                    [vectorType, i, oldVal](void* value) { vectorType->AddElementAtIndex(value, oldVal, i); });
                 })
-            }
+            },
+            .entity = m_Target.entity,
+            .resolve = util::ResolveChild(m_Target.resolve, [vectorType = m_VectorType, i](void* vector) -> void*
+            {
+                return i < vectorType->GetNumContainedElements(vector) ? vectorType->GetContainedValueByIndex(vector, i) : nullptr;
+            })
          };
         auto propertyEditor = CreatePropertyEditor(propertyParams);
         if (!propertyEditor)

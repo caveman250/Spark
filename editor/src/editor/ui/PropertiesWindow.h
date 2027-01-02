@@ -85,8 +85,7 @@ namespace se::editor::ui
         std::function<void()> m_OnClose = {};
         std::vector<const void*> m_InspectedComponents = {};
         ecs::Id m_Window;
-        // Never erased, as undo actions keep pointers to the values.
-        std::unordered_map<uint64_t, ReplicatedValue> m_ReplicatedValues = {};
+        std::unordered_map<uint64_t, std::shared_ptr<ReplicatedValue>> m_ReplicatedValues = {};
         std::unordered_map<std::string, bool> m_CollapsedComponents = {};
         std::vector<std::pair<std::string, ecs::Id>> m_ComponentHeaders = {};
         ecs::Id m_TitleText = ecs::InvalidEntity;

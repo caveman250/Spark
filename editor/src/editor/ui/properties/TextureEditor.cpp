@@ -27,6 +27,7 @@ namespace se::editor::ui::properties
         auto wrappedParams = params;
         wrappedParams.type = metaType;
         wrappedParams.value = meta.get();
+        wrappedParams.resolve = [meta](const ecs::Id&) { return meta.get(); };
         m_WrappedEditor = CreatePropertyEditor(wrappedParams);
 
         m_TitleMode = params.titleModeOverride != PropertyTitleMode::None ?

@@ -2,6 +2,7 @@
 
 #include "editor/Transactions.h"
 #include "editor/util/RectPlacementUtil.h"
+#include "editor/ui/properties/util/PropertyUtil.h"
 #include "engine/Application.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/VerticalBoxComponent.h"
@@ -94,10 +95,12 @@ namespace se::editor::ui::properties
 
     static void AddField(NumberEditor<float>& field,
                          const std::string& name,
-                         float* value,
+                         const PropertyEditorParams& params,
+                         float se::ui::Anchors::* side,
                          const ecs::Id& row,
                          const se::ui::Anchors& anchors)
     {
+        float* value = &(static_cast<se::ui::Anchors*>(params.value)->*side);
         field.SetValue(value, nullptr);
         field.ConstructUI({
             .name = name,
@@ -105,7 +108,9 @@ namespace se::editor::ui::properties
             .value = value,
             .anchors = anchors,
             .constructTitle = true,
-            .valueAnchor = 0.2f
+            .entity = params.entity,
+            .valueAnchor = 0.2f,
+            .resolve = util::ResolveChild(params.resolve, [side](void* parent) { return &(static_cast<se::ui::Anchors*>(parent)->*side); })
         });
         field.GetRectTransform()->minX = 2;
         field.GetRectTransform()->maxX = anchors.right > 0.5f ? 2.f : -2.f;
@@ -140,12 +145,12 @@ namespace se::editor::ui::properties
         world->AddComponent<se::ui::components::VerticalBoxComponent>(box)->spacing = 4;
 
         const ecs::Id horizontalRow = CreateRow("Anchors Editor Horizontal Row", box);
-        AddField(m_LeftEditor, "L", &m_Value->left, horizontalRow, { 0.f, 0.5f, 0.f, 1.f });
-        AddField(m_RightEditor, "R", &m_Value->right, horizontalRow, { 0.5f, 1.f, 0.f, 1.f });
+        AddField(m_LeftEditor, "L", params, &se::ui::Anchors::left, horizontalRow, { 0.f, 0.5f, 0.f, 1.f });
+        AddField(m_RightEditor, "R", params, &se::ui::Anchors::right, horizontalRow, { 0.5f, 1.f, 0.f, 1.f });
 
         const ecs::Id verticalRow = CreateRow("Anchors Editor Vertical Row", box);
-        AddField(m_TopEditor, "T", &m_Value->top, verticalRow, { 0.f, 0.5f, 0.f, 1.f });
-        AddField(m_BottomEditor, "B", &m_Value->bottom, verticalRow, { 0.5f, 1.f, 0.f, 1.f });
+        AddField(m_TopEditor, "T", params, &se::ui::Anchors::top, verticalRow, { 0.f, 0.5f, 0.f, 1.f });
+        AddField(m_BottomEditor, "B", params, &se::ui::Anchors::bottom, verticalRow, { 0.5f, 1.f, 0.f, 1.f });
 
         if (params.entity != ecs::InvalidEntity && se::editor::util::AreAnchorsEditable(params.entity))
         {

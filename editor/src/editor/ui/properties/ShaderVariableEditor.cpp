@@ -1,9 +1,9 @@
 #include "ShaderVariableEditor.h"
 
 #include "editor/Editor.h"
-#include "editor/Transactions.h"
 #include "editor/ui/ShaderNodeProperties.h"
 #include "editor/ui/Style.h"
+#include "editor/ui/properties/util/PropertyUtil.h"
 #include "engine/Application.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/components/TextComponent.h"
@@ -26,16 +26,11 @@ namespace se::editor::ui::properties
         {
             .fontSize = style::FontSize,
             .options = options,
-            .onItemSelected = [value = &m_Value->name, options](int item)
+            .onItemSelected = [this, options](int item)
             {
-                Transactions::Get()->PushAction([value, next = options[item]]()
-                {
-                    *value = next;
-                },
-                [value, previous = *value]()
-                {
-                    *value = previous;
-                });
+                util::PushEdit(m_Target,
+                [next = options[item]](void* value) { static_cast<ShaderVariableProperty*>(value)->name = next; },
+                [previous = m_Value->name](void* value) { static_cast<ShaderVariableProperty*>(value)->name = previous; });
             },
             .selectedIndex = selected == options.end() ? 0 : static_cast<int>(selected - options.begin()),
             .scene = app->GetEditor()->GetEditorScene(),

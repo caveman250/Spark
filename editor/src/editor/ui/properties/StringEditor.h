@@ -11,7 +11,6 @@
 #include "engine/asset/shader/Shader.h"
 #include "engine/render/Material.h"
 #include "engine/ui/util/EditableTextUtil.h"
-#include "editor/Transactions.h"
 #include "editor/ui/Style.h"
 
 namespace se::editor::ui::properties
@@ -59,14 +58,9 @@ namespace se::editor::ui::properties
         std::function cb = [this](std::string newVal)
         {
             S oldVal = *m_Value;
-            Transactions::Get()->PushAction([value = m_Value, newVal]()
-            {
-                *value = newVal.data();
-            },
-            [value = m_Value, oldVal]()
-            {
-                *value = oldVal;
-            });
+            util::PushEdit(m_Target,
+            [newVal](void* value) { *static_cast<S*>(value) = newVal.data(); },
+            [oldVal](void* value) { *static_cast<S*>(value) = oldVal; });
         };
         editText.text->onComitted.Subscribe(std::move(cb));
         editText.text->wrap = se::ui::text::WrapMode::Crop;

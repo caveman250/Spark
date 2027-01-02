@@ -8,7 +8,6 @@
 #include "engine/ui/components/ImageComponent.h"
 #include "engine/ui/components/EditableTextComponent.h"
 #include "inttypes.h"
-#include "editor/Transactions.h"
 #include "editor/ui/Style.h"
 #include "engine/asset/AssetManager.h"
 #include "engine/asset/shader/Shader.h"
@@ -169,14 +168,7 @@ namespace se::editor::ui::properties
 
             if (valid)
             {
-                Transactions::Get()->PushAction([value = m_Value, i]()
-                {
-                    *value = i;
-                },
-                [value = m_Value, oldVal]()
-                {
-                    *value = oldVal;
-                });
+                util::PushValue<N>(m_Target, oldVal, i);
             }
         };
         editText.text->onComitted.Subscribe(std::move(cb));
@@ -226,14 +218,7 @@ namespace se::editor::ui::properties
                 return;
             }
 
-            Transactions::Get()->PushAction([value = m_Value, newVal]()
-            {
-                *value = newVal;
-            },
-            [value = m_Value, oldVal]()
-            {
-                *value = oldVal;
-            });
+            util::PushValue<N>(m_Target, oldVal, newVal);
         });
 
         auto labelRect = world->AddComponent<RectTransformComponent>(m_Label);

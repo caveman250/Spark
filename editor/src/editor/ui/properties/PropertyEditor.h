@@ -60,6 +60,14 @@ namespace se::editor::ui::properties
     inline constexpr float PropertyRowHeight = 22.f;
     inline constexpr float PropertyTextOffset = 4.f;
 
+    using PropertyResolver = std::function<void*(const ecs::Id& entity)>;
+
+    struct PropertyTarget
+    {
+        ecs::Id entity = ecs::InvalidEntity;
+        PropertyResolver resolve = {};
+    };
+
     struct PropertyEditorParams
     {
         std::string name = {};
@@ -75,6 +83,7 @@ namespace se::editor::ui::properties
         ecs::Id entity = ecs::InvalidEntity;
         float valueAnchor = PropertyValueAnchor;
         std::optional<math::Vec4> accent = {};
+        PropertyResolver resolve = {};
     };
 
     using namespace se::ui::components;
@@ -105,6 +114,8 @@ namespace se::editor::ui::properties
         ecs::Id m_Title;
         RectTransformComponent* m_RectTransform = nullptr;
         std::string m_Name = {};
+        // Undo actions must copy this and never capture the editor or a pointer to its value.
+        PropertyTarget m_Target = {};
         uint64_t m_RenameComittedHandle = {};
         uint64_t m_RenameCancelledHandle = {};
         PropertyTitleMode m_TitleMode = PropertyTitleMode::Inline;

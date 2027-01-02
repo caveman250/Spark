@@ -45,7 +45,8 @@ namespace se::editor::ui::properties
                 .collapsed = true,
                 .withBackground = false,
                 .constructTitle = true,
-                .entity = params.entity
+                .entity = params.entity,
+                .resolve = util::ResolveChild(params.resolve, member.get)
             };
             if (auto propEditor = CreatePropertyEditor(memberParams))
             {

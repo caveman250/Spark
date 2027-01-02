@@ -83,22 +83,22 @@ namespace se::editor::ui
             }
         }
 
-        for (auto& [id, replicated] : m_ReplicatedValues)
+        for (const auto& [id, replicated] : m_ReplicatedValues)
         {
-            if (replicated.value == replicated.applied || !world->IsAlive(replicated.entity))
+            if (replicated->value == replicated->applied || !world->IsAlive(replicated->entity))
             {
                 continue;
             }
 
-            if (replicated.value)
+            if (replicated->value)
             {
-                bits::SetFlag(*replicated.entity.flags, ecs::IdFlags::Replicated);
+                bits::SetFlag(*replicated->entity.flags, ecs::IdFlags::Replicated);
             }
             else
             {
-                bits::UnsetFlag(*replicated.entity.flags, ecs::IdFlags::Replicated);
+                bits::UnsetFlag(*replicated->entity.flags, ecs::IdFlags::Replicated);
             }
-            replicated.applied = replicated.value;
+            replicated->applied = replicated->value;
         }
     }
 
@@ -367,7 +367,11 @@ namespace se::editor::ui
                         }
                     }
                 },
-                .entity = entity
+                .entity = entity,
+                .resolve = [world, component](const ecs::Id& target) -> void*
+                {
+                    return world->IsAlive(target) && world->HasComponent(target, component) ? world->GetComponent(target, component) : nullptr;
+                }
             };
             if (auto propEditor = properties::CreatePropertyEditor(params))
             {
@@ -437,17 +441,22 @@ namespace se::editor::ui
     void PropertiesWindow::AddReplicatedProperty(const ecs::Id& entity, ecs::World* world)
     {
         auto& replicated = m_ReplicatedValues[entity.id];
-        replicated.entity = entity;
-        replicated.value = replicated.applied = entity.HasFlag(ecs::IdFlags::Replicated);
+        if (!replicated)
+        {
+            replicated = std::make_shared<ReplicatedValue>();
+        }
+        replicated->entity = entity;
+        replicated->value = replicated->applied = entity.HasFlag(ecs::IdFlags::Replicated);
 
         properties::PropertyEditorParams params = {
             .name = "Replicated",
             .type = reflect::TypeResolver<bool>::Get(),
-            .value = &replicated.value,
+            .value = &replicated->value,
             .anchors = {0.f, 1.f, 0.f, 0.f},
             .collapsed = false,
             .withBackground = true,
             .constructTitle = true,
+            .resolve = [replicated](const ecs::Id&) { return &replicated->value; }
         };
         if (auto propEditor = properties::CreatePropertyEditor(params))
         {
@@ -560,6 +569,7 @@ namespace se::editor::ui
             .collapsed = false,
             .withBackground = true,
             .constructTitle = true,
+            .resolve = [asset](const ecs::Id&) { return asset.get(); }
         };
         if (auto propEditor = properties::CreatePropertyEditor(params))
         {

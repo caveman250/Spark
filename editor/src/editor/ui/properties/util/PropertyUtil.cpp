@@ -1,4 +1,5 @@
 #include "PropertyUtil.h"
+#include "editor/Transactions.h"
 #include "editor/ui/Style.h"
 #include "engine/Application.h"
 #include "engine/ui/components/TextComponent.h"
@@ -123,5 +124,32 @@ namespace se::editor::ui::properties::util
             typeName.remove_suffix(suffix.size());
         }
         return GetDisplayName(typeName);
+    }
+
+    PropertyResolver ResolveChild(const PropertyResolver& parent, std::function<void*(void*)> getChild)
+    {
+        return [parent, getChild = std::move(getChild)](const ecs::Id& entity) -> void*
+        {
+            void* value = parent(entity);
+            return value ? getChild(value) : nullptr;
+        };
+    }
+
+    static EntityAction CreateEdit(const PropertyResolver& resolve, std::function<void(void*)> edit)
+    {
+        return [resolve, edit = std::move(edit)](const TransactionEntities& entities)
+        {
+            if (void* value = resolve(entities[0]))
+            {
+                edit(value);
+            }
+        };
+    }
+
+    void PushEdit(const PropertyTarget& target, std::function<void(void*)> apply, std::function<void(void*)> undo)
+    {
+        Transactions::Get()->PushEntityAction({ target.entity },
+            CreateEdit(target.resolve, std::move(apply)),
+            CreateEdit(target.resolve, std::move(undo)));
     }
 }

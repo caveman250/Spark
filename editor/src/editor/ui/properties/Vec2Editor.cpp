@@ -27,9 +27,9 @@ namespace se::editor::ui::properties
         boxRect->anchors = { params.constructTitle ? params.valueAnchor : 0.f, 1.f, 0.f, 1.f };
         world->AddChild(m_Content, box);
 
-        util::AddAxis(m_XEditor, "X", &m_Value->x, box, { 0.f, 0.5f, 0.f, 1.f }, { 0.78f, 0.31f, 0.31f, 1.f });
+        util::AddAxis(m_XEditor, "X", params, 0, box, { 0.f, 0.5f, 0.f, 1.f }, { 0.78f, 0.31f, 0.31f, 1.f });
         m_XEditor.GetRectTransform()->maxX = -2;
-        util::AddAxis(m_YEditor, "Y", &m_Value->y, box, { 0.5f, 1.f, 0.f, 1.f }, { 0.37f, 0.67f, 0.33f, 1.f });
+        util::AddAxis(m_YEditor, "Y", params, 1, box, { 0.5f, 1.f, 0.f, 1.f }, { 0.37f, 0.67f, 0.33f, 1.f });
         m_YEditor.GetRectTransform()->minX = -2;
     }
 

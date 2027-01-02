@@ -997,7 +997,8 @@ namespace se::reflect
                 }
             }
 
-            typed->insert(std::make_pair(key, Y()));
+            const Y* value = std::any_cast<Y>(&element);
+            typed->insert(std::make_pair(key, value ? *value : Y()));
             return key;
         }
 
@@ -1334,7 +1335,8 @@ namespace se::reflect
                 }
             }
 
-            typed->insert(std::make_pair(key, Y()));
+            const Y* value = std::any_cast<Y>(&element);
+            typed->insert(std::make_pair(key, value ? *value : Y()));
             return key;
         }
 

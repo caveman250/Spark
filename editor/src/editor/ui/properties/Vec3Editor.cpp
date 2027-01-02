@@ -27,12 +27,12 @@ namespace se::editor::ui::properties
         boxRect->anchors = { params.constructTitle ? params.valueAnchor : 0.f, 1.f, 0.f, 1.f };
         world->AddChild(m_Content, box);
 
-        util::AddAxis(m_XEditor, "X", &m_Value->x, box, { 0.f, 0.3333f, 0.f, 1.f }, { 0.78f, 0.31f, 0.31f, 1.f });
+        util::AddAxis(m_XEditor, "X", params, 0, box, { 0.f, 0.3333f, 0.f, 1.f }, { 0.78f, 0.31f, 0.31f, 1.f });
         m_XEditor.GetRectTransform()->maxX = -2;
-        util::AddAxis(m_YEditor, "Y", &m_Value->y, box, { 0.3333f, 0.6667f, 0.f, 1.f }, { 0.37f, 0.67f, 0.33f, 1.f });
+        util::AddAxis(m_YEditor, "Y", params, 1, box, { 0.3333f, 0.6667f, 0.f, 1.f }, { 0.37f, 0.67f, 0.33f, 1.f });
         m_YEditor.GetRectTransform()->minX = 1;
         m_YEditor.GetRectTransform()->maxX = 1;
-        util::AddAxis(m_ZEditor, "Z", &m_Value->z, box, { 0.6667f, 1.f, 0.f, 1.f }, { 0.31f, 0.51f, 0.84f, 1.f });
+        util::AddAxis(m_ZEditor, "Z", params, 2, box, { 0.6667f, 1.f, 0.f, 1.f }, { 0.31f, 0.51f, 0.84f, 1.f });
         m_ZEditor.GetRectTransform()->minX = -2;
     }
 

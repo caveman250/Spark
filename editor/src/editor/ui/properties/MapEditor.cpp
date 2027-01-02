@@ -1,5 +1,4 @@
 #include "MapEditor.h"
-#include "editor/Transactions.h"
 #include "editor/ui/Style.h"
 #include "editor/ui/properties/util/PropertyUtil.h"
 #include "editor/ui/util/ButtonUtil.h"
@@ -79,17 +78,16 @@ namespace se::editor::ui::properties
             };
             for (auto* type : derivedTypes)
             {
-                params.AddOption(type->GetTypeName(nullptr), [this, type]()
+                params.AddOption(type->GetTypeName(nullptr), [target = m_Target, mapType = m_MapType, type]()
                 {
-                    std::any key = m_MapType->GetNextKey(m_Value);
-                    Transactions::Get()->PushAction([this, type]()
+                    void* map = target.resolve(target.entity);
+                    if (!map)
                     {
-                        std::any key = m_MapType->AddElement(m_Value, type);
-                    },
-                    [this, key]()
-                    {
-                        m_MapType->RemoveElementByKey(m_Value, key);
-                    });
+                        return;
+                    }
+                    util::PushEdit(target,
+                    [mapType, type](void* value) { mapType->AddElement(value, type); },
+                    [mapType, key = mapType->GetNextKey(map)](void* value) { mapType->RemoveElementByKey(value, key); });
                 });
             }
 
@@ -107,16 +105,21 @@ namespace se::editor::ui::properties
 
     void MapEditor::Update()
     {
-        for (const auto& editor : m_Editors | std::ranges::views::values)
-        {
-            editor->Update();
-        }
-
         size_t vectorSize = m_MapType->GetNumContainedElements(m_Value);
-        if (m_CachedMapSize != vectorSize)
+        const bool hasNames = m_MapType->GetContainedKeyType() == reflect::TypeResolver<std::string>::Get();
+        const bool renamed = hasNames && std::ranges::any_of(m_ElementNames | std::views::values, [this](const std::string& name)
+        {
+            return !m_MapType->GetContainedValueByKey(m_Value, name);
+        });
+        if (renamed || m_CachedMapSize != vectorSize)
         {
             RecreateElements();
             m_CachedMapSize = vectorSize;
+        }
+
+        for (const auto& editor : m_Editors | std::ranges::views::values)
+        {
+            editor->Update();
         }
     }
 
@@ -222,46 +225,12 @@ namespace se::editor::ui::properties
                     auto it = m_Editors.find(entity);
                     if (it != m_Editors.end())
                     {
-                        const auto nameIt = m_ElementNames.find(entity);
-                        std::string oldVal = nameIt->second;
+                        const std::string oldName = m_ElementNames.at(entity);
 
-                        auto onComitted = [this, world, entity, oldVal](const std::string& newText, EditableTextComponent*)
+                        auto onCancelled = [this, world, entity, oldName](EditableTextComponent* textComp)
                         {
-                            auto it = m_Editors.find(entity);
-                            const CollapsingHeaderComponent* collapsingHeader = world->GetComponent<CollapsingHeaderComponent>(it->second->GetWidgetId());
-                            WidgetComponent* buttonWidget = world->GetComponent<WidgetComponent>(collapsingHeader->titleButton);
-                            buttonWidget->updateEnabled = true;
-                            buttonWidget->visibility = se::ui::Visibility::Hidden;
-
-                            Transactions::Get()->PushAction([this, entity, newText, world]()
-                            {
-                                const auto nameIt = m_ElementNames.find(entity);
-                                m_MapType->ChangeKey(m_Value, nameIt->second, newText);
-                                const void* element = m_MapType->GetContainedValueByKey(m_Value, newText);
-                                nameIt->second = newText;
-
-                                auto it = m_Editors.find(entity);
-                                EditableTextComponent* text = world->GetComponent<EditableTextComponent>(it->second->GetTitleId());
-                                text->text = nameIt->second + ": " + m_MapType->GetContainedValueType(element)->GetTypeName(element);
-                            },
-                            [this, entity, oldVal, world]()
-                            {
-                                const auto nameIt = m_ElementNames.find(entity);
-                                m_MapType->ChangeKey(m_Value, nameIt->second, oldVal);
-                                const void* element = m_MapType->GetContainedValueByKey(m_Value, oldVal);
-                                nameIt->second = oldVal;
-
-                                auto it = m_Editors.find(entity);
-                                EditableTextComponent* text = world->GetComponent<EditableTextComponent>(it->second->GetTitleId());
-                                text->text = nameIt->second + ": " + m_MapType->GetContainedValueType(element)->GetTypeName(element);
-                            });
-                        };
-
-                        auto onCancelled = [this, world, entity](EditableTextComponent* textComp)
-                        {
-                            const auto nameIt = m_ElementNames.find(entity);
-                            const void* element = m_MapType->GetContainedValueByKey(m_Value, nameIt->second);
-                            textComp->text = nameIt->second + ": " + m_MapType->GetContainedValueType(element)->GetTypeName(element);
+                            const void* element = m_MapType->GetContainedValueByKey(m_Value, oldName);
+                            textComp->text = oldName + ": " + m_MapType->GetContainedValueType(element)->GetTypeName(element);
 
                             auto it = m_Editors.find(entity);
                             const CollapsingHeaderComponent* collapsingHeader = world->GetComponent<CollapsingHeaderComponent>(it->second->GetWidgetId());
@@ -270,28 +239,40 @@ namespace se::editor::ui::properties
                             buttonWidget->visibility = se::ui::Visibility::Hidden;
                         };
 
-                        it->second->BeginRename(nameIt->second, onComitted, onCancelled);
+                        auto onComitted = [this, oldName, onCancelled](const std::string& newName, EditableTextComponent* textComp)
+                        {
+                            onCancelled(textComp);
+                            if (m_MapType->GetContainedValueByKey(m_Value, newName))
+                            {
+                                return;
+                            }
+                            util::PushEdit(m_Target,
+                            [mapType = m_MapType, oldName, newName](void* value) { mapType->ChangeKey(value, oldName, newName); },
+                            [mapType = m_MapType, oldName, newName](void* value) { mapType->ChangeKey(value, newName, oldName); });
+                        };
+
+                        it->second->BeginRename(oldName, onComitted, onCancelled);
                     }
                 }),
-                std::make_pair("Delete", [this, entity]
+                std::make_pair("Delete", [target = m_Target, mapType = m_MapType, propName]
                 {
-                    const auto nameIt = m_ElementNames.find(entity);
-                    std::any oldKey = nameIt->second;
-                    std::any oldVal = m_MapType->GetContainedValueByKeyCopy(m_Value, oldKey);
-
-                    Transactions::Get()->PushAction([this, entity]()
+                    void* map = target.resolve(target.entity);
+                    if (!map || !mapType->GetContainedValueByKey(map, propName))
                     {
-                        const auto nameIt = m_ElementNames.find(entity);
-                        m_MapType->RemoveElementByKey(m_Value, nameIt->second);
-                    },
-                    [this, oldKey, oldVal, entity]()
+                        return;
+                    }
+                    const std::any oldVal = mapType->GetContainedValueByKeyCopy(map, propName);
+                    util::PushEdit(target,
+                    [mapType, propName](void* value) { mapType->RemoveElementByKey(value, propName); },
+                    [mapType, propName, oldVal](void* value)
                     {
-                        std::any key = m_MapType->AddElement(m_Value, oldVal);
-                        m_MapType->ChangeKey(m_Value, key, oldKey);
+                        const std::any key = mapType->AddElement(value, oldVal);
+                        mapType->ChangeKey(value, key, propName);
                     });
-
                 })
-            }
+            },
+            .entity = m_Target.entity,
+            .resolve = util::ResolveChild(m_Target.resolve, [mapType = m_MapType, propName](void* map) { return mapType->GetContainedValueByKey(map, propName); })
         };
         auto propertyEditor = CreatePropertyEditor(propertyParams);
         if (!propertyEditor)

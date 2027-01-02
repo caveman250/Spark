@@ -4,8 +4,8 @@
 #include "engine/asset/AssetManager.h"
 #include "engine/ui/components/RectTransformComponent.h"
 #include "engine/ui/util/ComboBoxUtil.h"
-#include "editor/Transactions.h"
 #include "editor/ui/Style.h"
+#include "editor/ui/properties/util/PropertyUtil.h"
 #include "engine/ui/components/TextComponent.h"
 
 namespace se::editor::ui::properties
@@ -33,14 +33,9 @@ namespace se::editor::ui::properties
             .onItemSelected = [this](int item)
             {
                 size_t oldVal = m_EnumType->GetIndexForValue(m_Value);
-                Transactions::Get()->PushAction([type = m_EnumType, value = m_Value, item]()
-                {
-                    type->SetValueFromIndex(item, value);
-                },
-                [type = m_EnumType, value = m_Value, oldVal]()
-                {
-                    type->SetValueFromIndex(oldVal, value);
-                });
+                util::PushEdit(m_Target,
+                [type = m_EnumType, item](void* value) { type->SetValueFromIndex(item, value); },
+                [type = m_EnumType, oldVal](void* value) { type->SetValueFromIndex(oldVal, value); });
             },
             .selectedIndex = static_cast<int>(m_EnumType->GetIndexForValue(m_Value)),
             .scene = editor->GetEditorScene(),

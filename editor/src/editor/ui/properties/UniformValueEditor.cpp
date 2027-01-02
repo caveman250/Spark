@@ -34,6 +34,7 @@ namespace se::editor::ui::properties
         auto wrappedParams = params;
         wrappedParams.type = m_Type->members[0].type;
         wrappedParams.value = m_Type->members[0].get(m_Value);
+        wrappedParams.resolve = util::ResolveChild(params.resolve, m_Type->members[0].get);
         m_WrappedEditor = CreatePropertyEditor(wrappedParams);
 
         m_TitleMode = params.titleModeOverride != PropertyTitleMode::None ?
